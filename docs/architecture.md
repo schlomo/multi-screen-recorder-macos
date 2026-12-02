@@ -86,7 +86,11 @@ D28).
   changes gets a new screen file (D30); HEVC in `.mov`, no tick ever
   dropped, a timecode track in every file (D21, D31); always SDR (D24).
   The recording resolution None records no screen and no camera:
-  audio only (D62, D74).
+  audio only (D62, D74). No file starts before the start gate's start:
+  every source expected has delivered and 3 s have passed, at most
+  10 s, then every file starts at the same tick; until then video holds
+  its newest frame and audio its last second, and a source still
+  missing joins as a late source does (D94).
 - Cameras (built in PR #27, D74): the camera mode none, default
   camera, all real (the default and auto mode's) or all (virtual
   cameras and iPhone cameras, Continuity Camera and Desk View, too);
@@ -102,7 +106,12 @@ D28).
   that pauses for 2 s is stalled, its file going on, and one that sends
   no frames for 10 s is a failing stream; a suspended one is not
   recorded; the Camera permission is asked only when a camera would be
-  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred).
+  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred). A calibrated
+  camera's frames are stamped earlier by its picture delay, measured per
+  camera and format against the host clock by a calibration run
+  (`msr calibrate`, the start window's "Calibrate cameras"), kept in the
+  calibration file and written as `pictureDelay` in the manifest; an
+  uncalibrated camera is recorded as it comes (D94).
 - Screens (built in PR #11, D45, D46, D47): a screen is known by its
   UUID; a stream starts only after a settle time; every frame is
   checked against its screen and a screen showing another screen's
@@ -128,7 +137,10 @@ D28).
   sound is missing, the inputs are compared pairwise and the sync
   moves to the input most others agree with (D90); a new file of an
   input carries its audio delay over (D80). A source's first 2 s are
-  not measured for its clock drift (D92).
+  not measured for its clock drift (D92). A calibrated microphone pins
+  the "Audio inputs" zero to the host clock, its audio delay less its
+  audio input delay, the reference first; without one the zero is the
+  earliest input's, as before (D94).
 - Audio: none, the default microphone, wired (the default microphone
   plus every built-in and wired input) or all inputs, with system audio
   and AGC as separate switches (D12, D44); one audio file per source, every

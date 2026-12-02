@@ -84,14 +84,18 @@ instead and only copies them into the checkout (D82).
 - Six scripts are Python, standard library only, and need Python 3.15
   or later as `python3` on the `PATH` (the runner image's; macOS ships
   an older one); see [delivery.md](design/delivery.md).
-- `msr` without arguments starts the app, and the app, `msr check` and
-  `msr record` run the ready check, which requests any never-asked
+- `msr` without arguments starts the app, and the app, `msr check`,
+  `msr record` and `msr calibrate` run the ready check, which requests any never-asked
   permission and captures one frame of a screen (not at the recording
   resolution None without the system audio), so macOS shows a
   prompt on the person's screen, and
   creates the output folder if it is missing; `msr record` and Start
   in the app record the screens and, by default, every real camera,
-  asking for the Camera permission if never asked (D74); `msr list`
+  asking for the Camera permission if never asked (D74); `msr calibrate`
+  and the app's "Calibrate cameras" record the same into a throwaway
+  folder while every screen goes black and flashes white 10 times and the
+  default output clicks, and write `calibration.json` beside the
+  settings file, `HOME` deciding where (D94); `msr list`
   reads the devices. An agent
   runs these on the owner's Mac only to test the roadmap's work, or
   through `scripts/update-homepage-screenshots --this-mac` to take the
@@ -102,7 +106,7 @@ instead and only copies them into the checkout (D82).
   folder too, so the owner's settings and last-recording notice are
   never overwritten or faked (the permissions do not depend on `HOME`;
   the settings fall back to their defaults), deleting the recordings once
-  checked and never changing settings or permissions (D48); before an agent starts a recording, opens a camera or plays a sound on the owner's Mac, the session running or briefing that test tells the owner, once before the test's first run (D56); on anyone else's Mac, never unasked. On start the app also reads
+  checked and never changing settings or permissions (D48); before an agent starts a recording or a calibration run, opens a camera, flashes the screens or plays a sound on the owner's Mac, the session running or briefing that test tells the owner, once before the test's first run (D56); on anyone else's Mac, never unasked. On start the app also reads
   `~/Library/Logs/DiagnosticReports`, may show the crash report dialog
   or the notice of the last recording's problems and open the browser
   and Finder, and may write `state.json` and a text copy under

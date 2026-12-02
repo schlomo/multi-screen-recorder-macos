@@ -16,7 +16,9 @@ audio file, guide track, clock drift; D45, D49), labels (D55), the
 banner, the recording log and the error detail (D64), the timeline file
 (D68), the level meter, the input volume and no audio (D69), cameras,
 camera files and the camera mode (D74), the orientation (D76), the audio
-delay and the lag (D77, D80), recovered (D78), and the end-to-end
+delay and the lag (D77, D80), recovered (D78), the picture delay, the
+audio input delay, the calibration run, the calibration file and the
+start gate (D94), and the end-to-end
 tests' first named scenarios, with the restore file, virtual screens and
 the test tone (D63).
 
@@ -289,6 +291,14 @@ even number (D11, D25, D30, D44).
 One of the instants, 1/30 s apart from the recording's start, at which
 every screen file and every camera file gets a frame (D11, D21, D74).
 
+## Start gate
+
+The rule for when a recording's files start: no screen file, camera
+file or audio file starts before every source expected at the start has
+delivered and 3 s have passed, at the latest 10 s; all then start at the
+same tick, and a source still missing joins as a late source does
+(D94).
+
 ## Decision delay
 
 How long after its time a camera file's tick waits for a frame captured
@@ -489,6 +499,39 @@ sound is later than the reference's in the latest 10 s
 A window of an audio delay measurement whose match is clear enough to
 count, its peak of |correlation| at least 12 times its median (D77):
 only counted windows give a lag.
+
+## Picture delay
+
+How much later a camera's picture arrives than the host clock says it
+was captured, in seconds, measured against the host clock by a
+calibration run for a camera in the format it is recorded in. A
+calibrated camera's frames are stamped earlier by it; it is the camera
+file's `pictureDelay` in the recording manifest, null when the camera
+is not calibrated (D94). Not the audio delay.
+
+## Audio input delay
+
+How much later a microphone's sound arrives than the host clock says,
+in seconds, measured against the host clock by a calibration run. It
+pins the "Audio inputs" guide track's zero to the host clock: the
+zero is the input's audio delay less its audio input delay. Not the
+audio delay, which is between audio inputs, measured while recording
+(D94).
+
+## Calibration run
+
+`msr calibrate`, or the start window's "Calibrate cameras" button and
+its wizard: the recorder records the settings' sources into a throwaway
+folder while every screen flashes white 10 times and the default output
+clicks, then the picture delay of each camera and the audio input delay
+of each microphone are measured and merged into the calibration file. A
+source not measured keeps its earlier value (D94).
+
+## Calibration file
+
+`calibration.json`, beside the settings file: the picture delay of each
+camera per format and the audio input delay of each microphone, each
+with its day. A recording reads it at its start (D94).
 
 ## Recording resolution
 
