@@ -20,9 +20,14 @@ public final class CalibrationSignals {
     /// About one flash a second, never more than 3 (photosensitivity), apart by more than the longest delay looked for.
     public static let flashCount = 10
     static let flashLength = 0.1
-    /// The tone pip played with each flash: its length in seconds and its level, well below full scale.
-    static let pipLength = 0.06
-    static let pipLevel: Float = 0.3
+    /// The click played with each flash, a short tone: its length in seconds, its level well below full scale, its
+    /// pitch, and its ramps in and out in seconds.
+    static let clickLength = 0.06
+    static let clickLevel: Float = 0.3
+    static let clickPitch: Float = 1_000
+    static let clickRampIn: Float = 0.001
+    static let clickRampOut: Float = 0.01
+    static let clickSampleRate = 48_000.0
     static let spacing = 1.2...1.6
 
     /// Whether the default output's delay can be known: a built-in or wired output, not Bluetooth, AirPlay, a virtual or
@@ -55,15 +60,15 @@ public final class CalibrationSignals {
     /// `message` is shown on every screen; clicks only when `withClicks` and the output is wired.
     public init(message: String, withClicks: Bool) throws {
         clicks = withClicks && Self.outputIsWired
-        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
-        let length = Int(Self.pipLength * 48_000)
+        let format = AVAudioFormat(standardFormatWithSampleRate: Self.clickSampleRate, channels: 1)!
+        let rate = Float(Self.clickSampleRate)
+        let length = Int(Self.clickLength * Self.clickSampleRate)
         click = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(length))!
         click.frameLength = AVAudioFrameCount(length)
-        // A short 1 kHz tone: a clear onset a microphone's noise suppression keeps, ramped over 1 ms in and 10 ms out so
-        // the speaker does not crackle.
+        // A tone with a clear onset, ramped in and out so the speaker does not crackle as a noise burst did.
         for index in 0..<length {
-            let envelope = min(1, Float(index) / 48, Float(length - index) / 480)
-            click.floatChannelData![0][index] = Self.pipLevel * envelope * sinf(Float(index) * 2 * .pi * 1_000 / 48_000)
+            let envelope = min(1, Float(index) / (Self.clickRampIn * rate), Float(length - index) / (Self.clickRampOut * rate))
+            click.floatChannelData![0][index] = Self.clickLevel * envelope * sinf(Float(index) * 2 * .pi * Self.clickPitch / rate)
         }
         if clicks {
             engine.attach(player)

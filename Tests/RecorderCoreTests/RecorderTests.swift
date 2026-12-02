@@ -1528,7 +1528,10 @@ extension GlobalRecordingLog {
             let summary = await stop()
             let cameraStart = try #require(summary.manifest.cameraFiles.first?.start)
             #expect(cameraStart >= 0.5 && cameraStart < 1)
-            #expect(recorder.cameraFileFormats.keys.sorted() == summary.manifest.cameraFiles.map(\.name))
+            // The format a calibration run keys a camera file's value by is the one that file was recorded in.
+            let file = try #require(summary.manifest.cameraFiles.first)
+            let format = try #require(recorder.cameraFileFormats[file.name])
+            #expect([format.size.width, format.size.height] == file.frameSize)
         }
 
         @Test func anUncalibratedCameraIsRecordedAsCaptured() async throws {

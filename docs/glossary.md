@@ -535,6 +535,12 @@ clicks, then the picture delay of each camera and the audio input delay
 of each microphone are measured and merged into the calibration file. A
 source not measured keeps its earlier value (D94).
 
+## Click
+
+The sound a calibration run plays with each flash: a 60 ms 1 kHz tone,
+ramped in over 1 ms, its onset what a microphone's audio input delay is
+measured by; played only on a built-in or wired output (D94).
+
 ## Calibration file
 
 `calibration.json`, beside the settings file: the picture delay of each

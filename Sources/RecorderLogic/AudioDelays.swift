@@ -224,8 +224,10 @@ public struct AudioDelays: Sendable {
             apart[name] = mixedDelays.values.map { abs(delay - $0) }.max()
         }
         earlierBy = outcome.earlierBy
-        let earliestName = mixedDelays.min { $0.value < $1.value }.map { self.newest[$0.key]! }
-        let latestName = mixedDelays.max { $0.value < $1.value }.map { self.newest[$0.key]! }
+        // By delay, then by file name, so inputs with the same delay name the same zero every time.
+        let byDelay = mixedDelays.map { (delay: $0.value, name: self.newest[$0.key]!) }.sorted { ($0.delay, $0.name) < ($1.delay, $1.name) }
+        let earliestName = byDelay.first?.name
+        let latestName = byDelay.last?.name
         let zeroName: String? = switch (pin, pinned) {
         case let (pin?, pinned?) where zero == pinned: "the host clock by the calibration of \(self.newest[pin]!)"
         case let (pin?, _?): zero == earliest

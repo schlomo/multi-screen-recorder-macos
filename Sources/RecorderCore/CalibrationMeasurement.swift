@@ -9,6 +9,13 @@ public struct CalibrationOutcome: Sendable {
     public var microphonesNotMeasured: [String]
     /// Whether clicks were played: not on a speaker that is not built in or wired.
     public var clicksPlayed: Bool
+
+    public init(calibration: Calibration, camerasNotMeasured: [String], microphonesNotMeasured: [String], clicksPlayed: Bool) {
+        self.calibration = calibration
+        self.camerasNotMeasured = camerasNotMeasured
+        self.microphonesNotMeasured = microphonesNotMeasured
+        self.clicksPlayed = clicksPlayed
+    }
 }
 
 public enum CalibrationMeasurement {

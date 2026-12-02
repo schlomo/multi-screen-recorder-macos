@@ -3569,7 +3569,7 @@ architect's reading.
     longer fits keeps the inputs in line with each other.
   - Clicks play only on a built-in or wired output, not also on a
     virtual or aggregate one or one whose transport can't be read. The
-    click is a 60 ms 1 kHz beep, not noise, which sounded like a broken
+    click is a 60 ms 1 kHz tone, not noise, which sounded like a broken
     speaker.
   - The moment of the common start is the term "common start", not
     "the recording's start" (t0). An input's silence counts as
