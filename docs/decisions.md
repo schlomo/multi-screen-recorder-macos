@@ -3524,7 +3524,8 @@ architect's reading.
   but not possible with laptop camera of course"):
   - The reference is the host clock, which every source is already
     stamped on; screens are taken as stamped.
-  - **Calibration run** (`msr calibrate`, `msr calibrate --auto`, the
+  - **Calibration run** (`msr calibrate`, `msr calibrate --unattended`
+    for a fixed setup, not `--auto`, which is auto mode; the
     start window's calibration button and its wizard with a preview of
     every selected camera): about 10 s of flashes on every screen, about
     one a second, each with a short click on the default output, while

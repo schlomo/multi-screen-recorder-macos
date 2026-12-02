@@ -288,6 +288,12 @@ public final class Recorder {
     /// Seconds since the recording started, on the shared clock.
     public var elapsedSeconds: Double { Double(context.now()) / 1_000_000_000 }
 
+    /// Seconds on the recording's shared clock of a host clock time in nanoseconds.
+    public func seconds(sinceStartOfHost host: UInt64) -> Double { Double(context.clock.sinceStart(host: host)) / 1_000_000_000 }
+
+    /// The format each camera was last started in, by its unique ID: what a calibration run measures (D94).
+    public private(set) var cameraFormats: [String: CameraFormat] = [:]
+
     /// The status window's problem lines, read now: only problems whose call to action was given (D78, D91).
     public func problemLines() -> [String] { problemsTold.lines(now: context.now()) }
 
@@ -834,6 +840,7 @@ public final class Recorder {
             category: "recorder")
         switch action {
         case .start(let uniqueID, let format, let setsFormat, let frameSize, let number, let name, let isContinuity):
+            cameraFormats[uniqueID] = format
             captureCount += 1
             let captureNumber = captureCount
             // Read before the callbacks capture self: Swift 6.3 rejects a use of self after them as a data race.

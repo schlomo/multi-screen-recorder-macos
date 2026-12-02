@@ -11,7 +11,7 @@ struct CommandLineInterface: AsyncParsableCommand {
             Without arguments, msr starts the app. A settings flag changes the settings for that one run; only `msr settings` saves them. \
             An unset HOME makes every command that reads the settings exit 78.
             """,
-        subcommands: [List.self, Check.self, Record.self, SettingsCommand.self, Timeline.self, Version.self]
+        subcommands: [List.self, Check.self, Record.self, Calibrate.self, SettingsCommand.self, Timeline.self, Version.self]
     )
 }
 

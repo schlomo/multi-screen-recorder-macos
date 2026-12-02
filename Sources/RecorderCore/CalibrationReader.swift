@@ -1,0 +1,70 @@
+import AVFoundation
+import RecorderLogic
+
+/// Reads a calibration run's files back (D94): a camera file's brightness per
+/// frame and an audio file's sound, with their times in the file.
+enum CalibrationReader {
+    /// Each frame's time in the file, seconds, and its mean brightness from 0 to 1, from every 8th pixel of every 8th row.
+    static func brightness(of url: URL) async throws -> (times: [Double], lumas: [Double]) {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return ([], []) }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(
+            track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
+        var times: [Double] = []
+        var lumas: [Double] = []
+        while let sample = output.copyNextSampleBuffer() {
+            guard let picture = CMSampleBufferGetImageBuffer(sample) else { continue }
+            CVPixelBufferLockBaseAddress(picture, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(picture, 0) else { continue }
+            let width = CVPixelBufferGetWidthOfPlane(picture, 0)
+            let height = CVPixelBufferGetHeightOfPlane(picture, 0)
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
+            let bytes = base.assumingMemoryBound(to: UInt8.self)
+            var sum = 0
+            var count = 0
+            for row in Swift.stride(from: 0, to: height, by: 8) {
+                for column in Swift.stride(from: 0, to: width, by: 8) {
+                    sum += Int(bytes[row * stride + column])
+                    count += 1
+                }
+            }
+            times.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+            lumas.append(Double(sum) / Double(max(count, 1)) / 255)
+        }
+        if reader.status == .failed { throw reader.error ?? CocoaError(.fileReadUnknown) }
+        guard let first = times.first else { return ([], []) }
+        return (times.map { $0 - first }, lumas)
+    }
+
+    /// The file's first audio track mixed to one channel, and its sample rate.
+    static func sound(of url: URL) async throws -> (samples: [Float], sampleRate: Double) {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return ([], 48_000) }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false, AVNumberOfChannelsKey: 1,
+        ])
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
+        var samples: [Float] = []
+        var sampleRate = 48_000.0
+        while let sample = output.copyNextSampleBuffer() {
+            if let format = CMSampleBufferGetFormatDescription(sample),
+               let description = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
+                sampleRate = description.pointee.mSampleRate
+            }
+            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+            let length = CMBlockBufferGetDataLength(block)
+            var chunk = [Float](repeating: 0, count: length / MemoryLayout<Float>.size)
+            chunk.withUnsafeMutableBytes { _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
+            samples += chunk
+        }
+        if reader.status == .failed { throw reader.error ?? CocoaError(.fileReadUnknown) }
+        return (samples, sampleRate)
+    }
+}

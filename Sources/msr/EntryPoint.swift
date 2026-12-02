@@ -17,6 +17,10 @@ enum EntryPoint {
             // A full AppKit app without a Dock icon; the icon shows once the recording starts.
             EventLoop.run(delegate, activationPolicy: .accessory)
             exit(delegate.exitStatus)
+        case .calibrate(let command):
+            let delegate = CalibrateCommandDelegate(command: command)
+            EventLoop.run(delegate, activationPolicy: .accessory)
+            exit(delegate.exitStatus)
         case .command(let command):
             runWithoutEventLoop(command)
         case .failed(let error):
@@ -47,6 +51,7 @@ enum EntryPoint {
 enum EntryRoute {
     case app
     case record(CommandLineInterface.Record)
+    case calibrate(CommandLineInterface.Calibrate)
     case command(any ParsableCommand)
     /// Wrong arguments, or `--help`: the parser's own exit.
     case failed(any Error)
@@ -58,7 +63,11 @@ enum EntryRoute {
         }
         do {
             let command = try CommandLineInterface.parseAsRoot(arguments)
-            self = if let record = command as? CommandLineInterface.Record { .record(record) } else { .command(command) }
+            self = switch command {
+            case let record as CommandLineInterface.Record: .record(record)
+            case let calibrate as CommandLineInterface.Calibrate: .calibrate(calibrate)
+            default: .command(command)
+            }
         } catch {
             self = .failed(error)
         }

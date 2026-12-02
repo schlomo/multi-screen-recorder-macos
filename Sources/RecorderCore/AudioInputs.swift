@@ -64,7 +64,7 @@ func audioInputs(
 
 /// The transport type of a device, as Core Audio's four-character code;
 /// nil when it cannot be read.
-private func audioDeviceTransportType(_ id: AudioObjectID) -> UInt32? {
+func audioDeviceTransportType(_ id: AudioObjectID) -> UInt32? {
     var address = address(kAudioDevicePropertyTransportType)
     var value: UInt32 = 0
     var size = UInt32(MemoryLayout<UInt32>.size)
