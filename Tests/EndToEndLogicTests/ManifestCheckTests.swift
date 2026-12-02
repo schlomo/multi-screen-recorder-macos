@@ -30,6 +30,7 @@ struct SampleRecording {
             if let uid {
                 entry["audioSourceUID"] = uid
                 entry["inputVolume"] = 1.0
+                entry["audioInputDelay"] = NSNull()
             }
             return entry
         }
