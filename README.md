@@ -281,7 +281,7 @@ so it shows the app's version and runs with its signature.
 | `msr list` | Shows what will be recorded, the same table as `msr check` (the settings line, the screens by number, then the cameras by number, then the audio sources by number, the system audio first; a camera or an audio input not recorded comes last and is named with its reason, such as `(virtual)`), without the ready check and without asking for a permission, and whether the program running `msr` (a terminal app) may record the system audio; then, for each recorded camera, its calibration (D94) |
 | `msr check [flags] [--debug]` | Prints the banner (name, version, build date, homepage) and what will be recorded, then, for each recorded camera, its calibration (D94), then runs the ready check; exits 0 when ready, 1 when not; creates the output folder if it is missing |
 | `msr record [flags] [--duration 1h30m] [--debug \| --quiet]` | Prints the banner and what will be recorded and runs the ready check, then records until Ctrl-C, the duration or Stop in the status window (click the Dock icon); shows the app's Dock icon while it records and prints each event; standard output carries one line, the recording folder's path, when recording starts, and everything for people (banner, table, ready check, events, summary, with `--debug` the detail lines) goes to standard error, where a terminal also gets the status line, redrawn once a second: the count of problems whose call to action was given, if any, then time, size, files, free space, CPU and sources; `--quiet` leaves out all of it but the path, and on standard error a failing ready check, errors, the settings file note, each problem you have to do something about as it is told, and the summary of a run that exits 3 or asks to report it, and is refused together with `--debug`; `--duration` without a suffix is minutes; exits 0 when every file is finalized and no problem called for action (a camera stall, a failure that came back within 10 s, an unplugged microphone, a gap, no audio or a change of an input volume is listed in the recording log and `recording.json` but still exits 0), 1 when not ready, 3 when a problem called for action (such as a full disk, or a source not back within 10 s), a file is not finalized, the recording manifest could not be written at the end, or the recording could not start |
-| `msr calibrate [flags] [--unattended]` | Runs the ready check, then measures how late each recorded camera's picture and each recorded microphone's sound come, against the host clock, and saves the values in the calibration file, `~/Library/Application Support/Multi Screen Recorder/calibration.json`, keeping those of a source it did not measure (D94). It records the settings' sources into a throwaway folder, deleted afterwards, while every screen goes black and flashes white 10 times and the default output plays a calibration tone with each flash (only on a built-in or wired output, not over Bluetooth, AirPlay or a virtual or aggregate output, so no microphone is measured then); each camera must see a screen. Without `--unattended` it waits for Return first; it is refused while the screen is locked; exits 0 when every camera was measured, 1 when not ready, 3 when a camera was not measured or the run failed |
+| `msr calibrate [flags] [--unattended]` | Runs the ready check, then measures how late each recorded camera's picture and each recorded microphone's sound come, against the host clock, and saves the values in the calibration file, `~/Library/Application Support/Multi Screen Recorder/calibration.json`, keeping those of a source it did not measure (D94). It records the settings' sources into a throwaway folder, deleted afterwards, while every screen goes black, counts down and flashes white 10 times and the default output plays a calibration tone with each flash (only on a built-in or wired output, not over Bluetooth, AirPlay or a virtual or aggregate output, so no microphone is measured then); each camera must see a screen. A value needs at least 6 of the 10 signals to agree; the run says how many did. Without `--unattended` it waits for Return first; it is refused while the screen is locked; exits 0 when every camera was measured, 1 when not ready, 3 when a camera was not measured or the run failed |
 | `msr settings [flags]` | Without flags prints the effective settings as JSON; with a settings flag saves the effective settings into the settings file and prints them, the only way a command writes it |
 | `msr timeline <folder>` | Writes the [OpenTimelineIO](http://opentimeline.io/) timeline file of a recording folder from its `recording.json` (the app and `msr record` write it at Stop), replacing an older one, and prints its path; writes nothing else; exits 1 with the error when `recording.json` cannot be read, a file's length cannot be read or the file cannot be written |
 | `msr version` | Prints the version and commit |
@@ -320,7 +320,10 @@ after the moment it saw, a microphone its sound too, and the delays
 differ per device. `msr calibrate` measures them once, and every
 recording after it stamps a calibrated camera's frames earlier by its
 picture delay and puts the "Audio inputs" guide track on the host
-clock. Point every camera at a screen, keep quiet, and run it:
+clock, and a calibrated microphone's file starts with the sound of
+the common start, so raw files stack in an editor without timecode.
+Turn each camera so it can see a screen, or a room lit by one, stay
+quiet, and run it:
 
 ```sh
 msr calibrate                    # waits for Return, then flashes the screens for about 20 s
@@ -329,8 +332,10 @@ msr list                         # the "Calibration" section shows each camera's
 ```
 
 A camera is calibrated per format, so run it again once a change makes
-a camera record another format. A built-in camera cannot see
-its own screen and stays not calibrated, recorded as it comes. The
+a camera record another format. The built-in camera can't see
+its own screen, so it isn't calibrated and is recorded as it comes.
+The run says how many of the 10 flashes or calibration tones agreed
+for each source, and lists one refused with its best group. The
 start window has a "Calibrate cameras" button for the same, green when
 every recorded camera is calibrated, yellow when one was calibrated in
 another format, red when one never was.

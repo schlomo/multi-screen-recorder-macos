@@ -3580,3 +3580,47 @@ architect's reading.
     recorded in.
   - Not done here, for the owner: the timeline file's audio still
     follows D80's earliest-input zero.
+- **Amended after the clap test (2026-12-02):** with the Osmo at 208 ms
+  and the BRIO at 81 ms, the frame where the hands meet was the nearest
+  frame to the clap sound for 7 of 7 Osmo claps (-16 to +8 ms) and 6 of
+  6 BRIO claps; the camera files' guide tracks hear the clap 7 to 27 ms
+  after that frame. The owner decided, after the clap test and a review
+  of two open-source sync tools:
+  - The calibration tone is a sweep, 120 ms rising from 600 to 2400 Hz at
+    0.3 of full scale with raised-cosine edges of 5 ms, in place of the
+    60 ms 1 kHz tone, and a microphone's sound is searched for it by its
+    shape (normalized cross-correlation, a match of at least 0.3; a
+    microphone hearing it matches about 0.5 to 0.7, silence below 0.1),
+    so a cough, a key press or an echo is not taken for it. One
+    definition (`CalibrationAnalysis.tone`) is both played and matched.
+  - A value needs at least 6 of the 10 signals agreeing within one frame,
+    not 3: a camera's frame of its own format, a microphone's 1/30 s, as
+    an Osmo's microphone wanders by tens of ms within a run. A picture
+    delay is kept only at 0 to 400 ms, an audio input delay only at -20
+    to 800 ms (a little below 0 is the speaker's reported delay being
+    slightly off). The result says how many agreed, and a source refused
+    is listed with its best group, so a person can tell a near miss from
+    nothing heard.
+  - A calibrated microphone's audio is placed earlier by its audio input
+    delay as it comes, after the clock drift correction, so its file
+    starts with the sound of the common start and raw files stack in an
+    editor without timecode. The guide track and the audio delay
+    measurement get the same shifted sound; the recorder gives
+    `AudioDelays` each calibrated input's delay as 0, as it is already on
+    the host clock.
+  - Every audio file still being written at Stop ends at the stop moment
+    (`stoppedAt`); a calibrated input records on until its sound of that
+    moment came, plus a margin of 200 ms (`RecorderValues.audioEndMargin`).
+    Measured on the owner's Mac: all files start at 3.0 s, audio ends at
+    35.108 s, video at 35.133 s (video ends at its next tick).
+  - Between two calibrated inputs (the input and the reference) a lag
+    measured live is taken as 0 and logged: a repeating test beep fooled
+    the window measurement by about 120 ms on the owner's Mac, and two
+    calibrated inputs are both on the host clock, so the calibration
+    decides.
+  - The calibration screens show a large countdown of whole seconds to
+    the run's end (the last flash plus 1 s) with "Please stay quiet." and
+    "Keep the cameras pointed at the screens." below it, from the run's
+    start (the sources' start time, 4 s, is now the signals' lead); the
+    wizard and the prompt of `msr calibrate` say it in plainer words.
+

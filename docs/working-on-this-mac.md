@@ -93,8 +93,8 @@ instead and only copies them into the checkout (D82).
   in the app record the screens and, by default, every real camera,
   asking for the Camera permission if never asked (D74); `msr calibrate`
   and the app's "Calibrate cameras" record the same into a throwaway
-  folder while every screen goes black and flashes white 10 times and the
-  default output plays calibration tones, and write `calibration.json` beside the
+  folder while every screen goes black, counts down and flashes white 10 times and the
+  default output plays calibration tones (sweeps, found by their shape), and write `calibration.json` beside the
   settings file, `HOME` deciding where (D94); `msr list`
   reads the devices. An agent
   runs these on the owner's Mac only to test the roadmap's work, or

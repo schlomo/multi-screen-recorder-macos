@@ -520,27 +520,33 @@ is not calibrated (D94). Not the audio delay.
 
 How much later a microphone's sound arrives than the host clock says,
 in seconds, measured against the host clock by a calibration run. It
-pins the "Audio inputs" guide track's zero to the host clock: the
-zero is the input's audio delay less its audio input delay, kept at or
-before the earliest input's and at most 0.8 s before the latest's. Not the
-audio delay, which is between audio inputs, measured while recording
-(D94).
+puts a calibrated microphone's audio on the host clock: it is placed
+earlier by it as it comes, so its file starts with the sound of the
+common start, and the "Audio inputs" guide track's zero is the input's
+audio delay, kept at or before the earliest input's and at most 0.8 s
+before the latest's. Not the audio delay, which is between audio inputs, measured while recording (D94).
 
 ## Calibration run
 
 `msr calibrate`, or the start window's "Calibrate cameras" button and
 its wizard: the recorder records the settings' sources into a throwaway
-folder while every screen flashes white 10 times and the default output
-plays a calibration tone with each flash, then the picture delay of each
-camera and the audio input delay of each microphone are measured and
-merged into the calibration file. A source not measured keeps its
-earlier value (D94).
+folder while every screen flashes white 10 times, with a countdown to
+the run's end, and the default output plays a calibration tone with each
+flash, then the picture delay of each camera and the audio input delay of
+each microphone are measured and merged into the calibration file. A
+value needs at least 6 of the 10 signals agreeing within a frame (a
+microphone's 1/30 s); the result says how many agreed. A source not
+measured keeps its earlier value (D94).
 
 ## Calibration tone
 
-The sound a calibration run plays with each flash: a 60 ms 1 kHz tone
-at 0.3 of full scale, ramped in over 1 ms and out over 10 ms, its onset what a microphone's audio input delay is
-measured by; played only on a built-in or wired output (D94).
+The sound a calibration run plays with each flash: a sweep rising from
+600 to 2400 Hz over 120 ms at 0.3 of full scale, with raised-cosine
+edges of 5 ms. A microphone's sound is searched for it by its shape
+(normalized cross-correlation, a match of at least 0.3), so a cough, a
+key press or an echo is not taken for it; its onset is what the audio
+input delay is measured by. One definition is both played and matched;
+played only on a built-in or wired output (D94).
 
 ## Calibration file
 
