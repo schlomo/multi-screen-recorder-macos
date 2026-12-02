@@ -533,8 +533,8 @@ folder while every screen flashes white 10 times, with a countdown to
 the run's end, and the default output plays a calibration tone with each
 flash, then the picture delay of each camera and the audio input delay of
 each microphone are measured and merged into the calibration file. A
-value needs at least 6 of the 10 signals agreeing within a frame (a
-microphone's 1/30 s); the result says how many agreed. A source not
+value needs at least 6 of the 10 signals agreeing within a frame of the
+recording, 1/30 s; the result says how many agreed. A source not
 measured keeps its earlier value (D94).
 
 ## Calibration tone
@@ -551,7 +551,8 @@ played only on a built-in or wired output (D94).
 
 `calibration.json`, beside the settings file: the picture delay of each
 camera per format and the audio input delay of each microphone, each
-with its day. A recording reads it at its start (D94).
+with its day; a value outside what a calibration run keeps makes it
+unreadable. A recording reads it at its start (D94).
 
 ## Recording resolution
 

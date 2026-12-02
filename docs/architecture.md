@@ -137,11 +137,11 @@ D28).
   sound is missing, the inputs are compared pairwise and the sync
   moves to the input most others agree with (D90); a new file of an
   input carries its audio delay over (D80). A source's first 2 s are
-  not measured for its clock drift (D92). A calibrated microphone pins
-  the "Audio inputs" zero to the host clock, its audio delay less its
-  audio input delay, the reference first, kept at or before the
-  earliest input's and at most 0.8 s before the latest's; without one
-  the zero is the earliest input's, as before (D94).
+  not measured for its clock drift (D92). A calibrated microphone's
+  audio is placed earlier by its audio input delay as it comes, so its
+  own file is on the host clock and the "Audio inputs" zero stays the
+  earliest input's; a live lag between two calibrated inputs is taken
+  as 0 (D94). Every audio file ends at the stop moment (D94).
 - Audio: none, the default microphone, wired (the default microphone
   plus every built-in and wired input) or all inputs, with system audio
   and AGC as separate switches (D12, D44); one audio file per source, every

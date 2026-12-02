@@ -3501,9 +3501,10 @@ architect's reading.
 ## D94: Every source on the host clock by measured delays; one calibration run; every file starts together (2026-12-02)
 
 - **Status:** in force; the owner's ruling. Revives deferred item 22
-  (A/V sync of cameras) with a new design; amends D80's mix zero ("the
-  earliest input is not moved") where a calibrated microphone is in the
-  mix.
+  (A/V sync of cameras) with a new design. It first amended D80's mix
+  zero where a calibrated microphone is in the mix; since the clap test
+  amendment below, D80's zero holds again, as a calibrated microphone's
+  own audio is shifted instead.
 - **Context:** The owner, 2026-12-02: lip-synced camera files for
   people without technical skills, "raw footage works for simple cases"
   is very valuable, the timeline only matters for editors; "we are not
@@ -3593,9 +3594,10 @@ architect's reading.
     microphone hearing it matches about 0.5 to 0.7, silence below 0.1),
     so a cough, a key press or an echo is not taken for it. One
     definition (`CalibrationAnalysis.tone`) is both played and matched.
-  - A value needs at least 6 of the 10 signals agreeing within one frame,
-    not 3: a camera's frame of its own format, a microphone's 1/30 s, as
-    an Osmo's microphone wanders by tens of ms within a run. A picture
+  - A value needs at least 6 of the 10 signals agreeing within one frame
+    of the recording, 1/30 s, not 3, as an Osmo's microphone wanders by
+    tens of ms within a run and a camera file's frames are on its 30 fps
+    ticks. A picture
     delay is kept only at 0 to 400 ms, an audio input delay only at -20
     to 800 ms (a little below 0 is the speaker's reported delay being
     slightly off). The result says how many agreed, and a source refused
@@ -3620,10 +3622,16 @@ architect's reading.
     moment is told to every audio capture as Stop is pressed: no audio
     at or after it is placed. A file with less sound than the stop
     moment is not padded to it (known limit).
-  - Cameras too need their flashes within 1/30 s, not a frame of their
-    own format: a camera file's frames are on its 30 fps ticks. The
-    flashes start 1 s after the common start, not at a fixed 4 s, so a
-    slow camera's late start loses none.
+  - The calibration screens go up once the common start has passed,
+    not after a fixed 4 s, and the first flash comes 2 s later, so a
+    slow camera's late start loses no flash and the cameras' exposure
+    settles on the black screens first.
+  - A calibration file with a value outside these ranges cannot be read,
+    like a damaged one, rather than its value being applied or skipped
+    silently: a recording applies each value as read, and none can make
+    Stop wait long.
+  - No audio file starts for sound at or after the stop moment, though a
+    file starts with the zeros before its sound.
   - Between two calibrated inputs (the input and the reference) a lag
     measured live is taken as 0 and logged: a repeating test beep fooled
     the window measurement by about 120 ms on the owner's Mac, and two
@@ -3631,6 +3639,6 @@ architect's reading.
     decides.
   - The calibration screens show a large countdown of whole seconds to
     the run's end (the last flash plus 1 s) with "Please stay quiet." and
-    "Keep the cameras pointed at the screens." below it, from the first
-    flash's lead; the wizard and the prompt of `msr calibrate` say it in plainer words.
+    "Keep the cameras pointed at the screens." below it, from the moment
+    they go up; the wizard and the prompt of `msr calibrate` say it in plainer words.
 

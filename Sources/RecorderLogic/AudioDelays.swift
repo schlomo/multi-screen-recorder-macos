@@ -213,8 +213,7 @@ public struct AudioDelays: Sendable {
         let delays = Dictionary(uniqueKeysWithValues: self.newest.compactMap { uid, name in delay(of: name).map { (uid, $0) } })
         let mixed = GuideTrackMembership.mixed(delays, reference: referenceUID)
         let mixedDelays = delays.filter { mixed.contains($0.key) }
-        // A calibrated input's sound is already on the host clock (D94), so no input is earlier than it: the earliest is
-        // the zero.
+        // The earliest input is the zero (D80); a calibrated input's sound is already shifted onto the host clock (D94).
         let zero = mixedDelays.values.min() ?? 0
         var outcome = Outcome()
         apart = [:]

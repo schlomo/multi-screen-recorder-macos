@@ -243,6 +243,8 @@ final class AudioCapture: @unchecked Sendable {
     /// How late its sound comes by its calibration (D94), in nanoseconds: its audio is placed that much earlier, so its
     /// file starts with the sound of the common start; 0 when not calibrated.
     private let audioInputDelay: Int64
+    /// Its calibration's audio input delay in seconds, as `recording.json` lists it; nil when not calibrated.
+    private let calibratedDelay: Double?
     /// Where its files end once the recording stops: the stop moment, on the shared clock.
     private var endAt: Int64?
     /// The audio to place, as it came while the common start was not decided, its latest second.
@@ -255,7 +257,7 @@ final class AudioCapture: @unchecked Sendable {
         drainTimeout: Duration = .seconds(RecorderValues.audioWaitBoundSeconds),
         now: (@Sendable () -> Int64)? = nil,
         inputVolume: (@Sendable () -> Double?)? = nil,
-        audioInputDelay: Double = 0,
+        audioInputDelay: Double? = nil,
         delays: AudioDelayFeed? = nil,
         makeWriter: MakeWriter? = nil
     ) {
@@ -276,7 +278,8 @@ final class AudioCapture: @unchecked Sendable {
         self.makeWriter = makeWriter ?? Self.audioFileWriter(timecode: context.timecode)
         queue = DispatchQueue(label: "msr.audio.\(number)", qos: .userInteractive)
         gateSource = context.startGate.expect()
-        self.audioInputDelay = Int64((audioInputDelay * 1_000_000_000).rounded())
+        calibratedDelay = audioInputDelay
+        self.audioInputDelay = Int64(((audioInputDelay ?? 0) * 1_000_000_000).rounded())
     }
 
     /// The writer of a recording: an `AudioFileWriter`. A function, not a
@@ -492,6 +495,11 @@ final class AudioCapture: @unchecked Sendable {
         fileApplied.end = applied
         guard case .write(let silence, let firstSample, let position) = placement.action else { return true }
         if open == nil {
+            // A file starts with the zeros before its sound: none starts for sound at or after the stop moment.
+            if let endAt {
+                let sound = channels.compactMap { $0.firstIndex { $0 != 0 } }.min()
+                guard let sound, time + Int64(sound) * 1_000_000_000 / Int64(RecorderValues.audioSampleRate) < endAt else { return true }
+            }
             guard openFile(firstTick: timeline!.firstTick!) else { return true }
         }
         if silence > 0 { open!.addSilence(silence, at: position - silence) }
@@ -559,7 +567,7 @@ final class AudioCapture: @unchecked Sendable {
                 channels: description.channels, start: TickGrid.recording.seconds(ofTick: firstTick),
                 timecode: context.timecode.text(ofTick: firstTick))
             entry.inputVolume = inputVolume?().map(InputVolumeChanges.rounded)
-            if case .input = id, audioInputDelay != 0 { entry.audioInputDelay = Double(audioInputDelay) / 1e9 }
+            entry.audioInputDelay = calibratedDelay
             open = OpenFile(writer: writer, entry: entry)
             reports.fileStarted(entry)
             return true

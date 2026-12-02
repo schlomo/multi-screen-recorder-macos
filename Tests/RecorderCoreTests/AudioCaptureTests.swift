@@ -166,7 +166,7 @@ import Testing
 
     private func capture(
         _ id: AudioTracker.SourceID = .input("Razer"), drainTimeout: Duration = .seconds(2),
-        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, audioInputDelay: Double = 0
+        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, audioInputDelay: Double? = nil
     ) -> AudioCapture {
         let context = RecordingContext(
             folder: FileManager.default.temporaryDirectory, started: Date(), timeZone: TimeZone(identifier: "Europe/Berlin")!,
@@ -708,18 +708,40 @@ import Testing
         #expect(writer.endPosition == .some(Int64(RecorderValues.audioSampleRate)))
     }
 
-    /// Sound after the stop moment starts no file and adds to none (D94): every file ends at Stop.
-    @Test func soundAfterTheStopMomentStartsNoFile() async throws {
+    /// Sound after the stop moment starts no file (D94), even one buffer after it, where a file would start with the
+    /// zeros before the sound, from before the stop moment.
+    @Test(arguments: [1, 5]) func soundAfterTheStopMomentStartsNoFile(buffersBefore: Int) async throws {
         let capture = capture()
         try send(0.25, buffers: 0..<10)
         try send(0, buffers: 10..<(10 + buffersOfNoAudio + 10))
         try await reported.waitForFileEnds(1)
         let restart = 10 + buffersOfNoAudio + 10
-        capture.stopping(at: time(ofBuffer: restart - 5))
+        capture.stopping(at: time(ofBuffer: restart - buffersBefore))
         try send(0.25, buffers: restart..<(restart + 10))
         await capture.stop()
         #expect(reported.started.count == 1)
         #expect(reported.ended.count == 1)
+    }
+
+    /// A file that ends by itself after the stop moment, before its capture stops, ends at the stop moment (D94).
+    @Test func aFileEndingByItselfAfterTheStopMomentEndsThere() async throws {
+        let capture = capture()
+        capture.stopping(at: time(ofBuffer: 5) + time(ofBuffer: 1) / 2)
+        try send(0.25, buffers: 0..<10)
+        try send(0, buffers: 10..<(10 + buffersOfNoAudio + 10))
+        try await reported.waitForFileEnds(1)
+        let file = try #require(reported.ended.first?.file)
+        let end = try #require(file.end)
+        #expect(abs(end - Double(time(ofBuffer: 5) + time(ofBuffer: 1) / 2) / 1e9) < 0.001, "\(end)")
+        await capture.stop()
+    }
+
+    /// A microphone calibrated at exactly 0 is listed as calibrated (D94).
+    @Test func anInputCalibratedAtZeroListsItsAudioInputDelay() async throws {
+        let capture = capture(audioInputDelay: 0)
+        try send(0.25, buffers: 0..<10)
+        await capture.stop()
+        #expect(try #require(reported.ended.first?.file).audioInputDelay == 0)
     }
 
     @Test func noAudioEndsTheFileAndTheSoundStartsTheNext() async throws {

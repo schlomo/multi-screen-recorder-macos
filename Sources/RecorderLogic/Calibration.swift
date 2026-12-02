@@ -74,35 +74,44 @@ public struct Calibration: Codable, Equatable, Sendable {
         self.microphones = microphones
     }
 
+    /// A value outside what a calibration run keeps, as from a hand-edited file.
+    public struct OutOfRange: LocalizedError, Equatable, CustomStringConvertible {
+        public var problem: String
+        public var description: String { problem }
+        public var errorDescription: String? { problem }
+    }
+
+    /// Every value must be one a calibration run keeps: a recording applies it as read.
     public init(json: Data) throws {
         let container = try JSONDecoder().decode(Stored.self, from: json)
         self.init(cameras: container.cameras ?? [], microphones: container.microphones ?? [])
+        func milliseconds(_ seconds: Double) -> String { "\(Int((seconds * 1000).rounded())) ms" }
+        func check(_ name: String, _ what: String, _ value: Double, _ range: ClosedRange<Double>) throws(OutOfRange) {
+            guard !range.contains(value) else { return }
+            throw OutOfRange(problem: "\(name): \(what) \(milliseconds(value)), not \(Int(range.lowerBound * 1000)) to \(milliseconds(range.upperBound)); calibrate again")
+        }
+        for camera in cameras { try check(camera.name, "picture delay", camera.pictureDelay, Self.pictureDelays) }
+        for microphone in microphones { try check(microphone.name, "audio input delay", microphone.audioInputDelay, Self.audioInputDelays) }
     }
 
     public func jsonData() throws -> Data {
         try prettyJSON(self)
     }
 
-    /// The picture delays a calibration run keeps: a camera's frames wait at most `cameraDecisionDelay` for their tick.
+    /// The picture delays a calibration run keeps, and the calibration file holds: a camera's frames wait at most
+    /// `cameraDecisionDelay` for their tick.
     public static let pictureDelays = 0.0...0.4
-    /// The audio input delays a calibration run keeps: a little below 0 is the speaker's reported delay being a little
+    /// The audio input delays a calibration run keeps, and the calibration file holds, so none makes Stop wait long: a
+    /// little below 0 is the speaker's reported delay being a little
     /// off; more means the reference is wrong.
     public static let audioInputDelays = -0.02...0.8
 
-    /// The picture delay a recording applies: one in the range a calibration run keeps.
     public func pictureDelay(uniqueID: String, format: CameraFormat) -> Double? {
-        guard case .calibrated(let camera) = state(uniqueID: uniqueID, format: format) else { return nil }
-        return Self.pictureDelays.contains(camera.pictureDelay) ? camera.pictureDelay : nil
+        if case .calibrated(let camera) = state(uniqueID: uniqueID, format: format) { camera.pictureDelay } else { nil }
     }
 
     public func audioInputDelay(uid: String) -> Double? {
         microphones.first { $0.uid == uid }?.audioInputDelay
-    }
-
-    /// The audio input delay a recording applies: one in the range a calibration run keeps, so a hand-edited value
-    /// cannot make Stop wait for minutes.
-    public func appliedAudioInputDelay(uid: String) -> Double? {
-        audioInputDelay(uid: uid).flatMap { Self.audioInputDelays.contains($0) ? $0 : nil }
     }
 
     public func state(uniqueID: String, format: CameraFormat) -> CameraState {

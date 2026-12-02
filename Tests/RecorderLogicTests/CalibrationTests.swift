@@ -48,6 +48,30 @@ import Testing
         #expect(String(decoding: try calibration.jsonData(), as: UTF8.self).contains(#""pictureDelay" : 0.185"#))
     }
 
+    /// A value outside what a calibration run keeps cannot be read, rather than be applied or skipped silently (D94).
+    @Test(arguments: [
+        (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: 0.41, measured: "d")]),
+         "Osmo: picture delay 410 ms, not 0 to 400 ms; calibrate again"),
+        (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: -0.001, measured: "d")]),
+         "Osmo: picture delay -1 ms, not 0 to 400 ms; calibrate again"),
+        (Calibration(microphones: [.init(uid: "R", name: "Razer", audioInputDelay: 0.81, measured: "d")]),
+         "Razer: audio input delay 810 ms, not -20 to 800 ms; calibrate again"),
+        (Calibration(microphones: [.init(uid: "R", name: "Razer", audioInputDelay: -0.021, measured: "d")]),
+         "Razer: audio input delay -21 ms, not -20 to 800 ms; calibrate again"),
+    ])
+    func aValueOutOfRangeCannotBeRead(calibration: Calibration, problem: String) throws {
+        #expect(throws: Calibration.OutOfRange(problem: problem)) { try Calibration(json: calibration.jsonData()) }
+    }
+
+    @Test func valuesAtTheRangesEdgesAreRead() throws {
+        let edges = Calibration(
+            cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: 0, measured: "d"),
+                      .init(uniqueID: "B", name: "BRIO", format: "f", pictureDelay: 0.4, measured: "d")],
+            microphones: [.init(uid: "R", name: "Razer", audioInputDelay: -0.02, measured: "d"),
+                          .init(uid: "O", name: "Osmo", audioInputDelay: 0.8, measured: "d")])
+        #expect(try Calibration(json: edges.jsonData()) == edges)
+    }
+
     @Test func aMicrophoneHasItsAudioInputDelay() {
         let calibration = Calibration(microphones: [Self.razer])
         #expect(calibration.audioInputDelay(uid: "Razer") == 0.004)

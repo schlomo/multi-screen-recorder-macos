@@ -18,6 +18,9 @@ final class CalibrationRun: RecorderObserver {
         self.tell = tell
     }
 
+    /// Seconds from the black screens to the first flash, so the cameras' exposure settles on them.
+    static let lead = 2.0
+
     func run(settings: Settings, homeFolder: URL, readyCheckFacts: ReadyCheckFacts) async throws -> CalibrationOutcome {
         guard !CalibrationSignals.screenIsLocked else { throw ScreenLocked() }
         let scratch = FileManager.default.temporaryDirectory.appending(path: "msr-calibration-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -32,10 +35,9 @@ final class CalibrationRun: RecorderObserver {
             readyCheckFacts: readyCheckFacts, observer: self, calibration: Calibration())
         let times: CalibrationSignals.Times
         do {
-            let signals = try CalibrationSignals(message: Self.message)
-            // The flashes start once every file has started, by the common start's maximum at the latest.
-            while !recorder.commonStartPassed { try? await Task.sleep(for: .milliseconds(100)) }
-            times = await signals.run()
+            // The screens go black, counting down, once the files have started: by the common start's maximum at the latest.
+            while !recorder.commonStartPassed { try await Task.sleep(for: .milliseconds(100)) }
+            times = try await CalibrationSignals(message: Self.message).run(lead: Self.lead)
             try await Task.sleep(for: .seconds(1))
         } catch {
             _ = await recorder.stop()
