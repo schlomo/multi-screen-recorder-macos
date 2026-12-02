@@ -21,7 +21,7 @@ import Testing
             """)
     }
 
-    @Test func microphonesWithoutClicksPlayedAreToldWhy() {
+    @Test func microphonesWithoutCalibrationTonesPlayedAreToldWhy() {
         let outcome = CalibrationOutcome(
             calibration: Calibration(), camerasNotMeasured: [], microphonesNotMeasured: ["Razer Seiren V3 Mini"], tonesPlayed: false)
         #expect(outcome.text == "Not measured, no calibration tone is played on a speaker that is not built in or wired: Razer Seiren V3 Mini.\n")

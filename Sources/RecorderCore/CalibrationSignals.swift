@@ -5,7 +5,7 @@ import QuartzCore
 import RecorderLogic
 
 /// A calibration run's signals (D94): a black window on every screen with
-/// the instruction, white flashes on all of them, each with a tone on the
+/// the instruction, white flashes on all of them, each with a calibration tone on the
 /// default output aimed at the moment the flash is shown. The times are on
 /// the host clock, in nanoseconds.
 @MainActor
@@ -13,7 +13,7 @@ public final class CalibrationSignals {
     public struct Times: Sendable {
         /// When each flash was shown, the screens' average.
         public var flashes: [UInt64]
-        /// When each tone was aimed to come out of the speaker; empty when the output's delay is unknown.
+        /// When each calibration tone was aimed to come out of the speaker; empty when the output's delay is unknown.
         public var tones: [UInt64]
     }
 
@@ -57,9 +57,9 @@ public final class CalibrationSignals {
     private let playsTones: Bool
     private var finished: CheckedContinuation<Void, Never>?
 
-    /// `message` is shown on every screen; tones only when `withTones` and the output is wired.
-    public init(message: String, withTones: Bool) throws {
-        playsTones = withTones && Self.outputIsWired
+    /// `message` is shown on every screen; calibration tones play only when the output is wired.
+    public init(message: String) throws {
+        playsTones = Self.outputIsWired
         let format = AVAudioFormat(standardFormatWithSampleRate: Self.toneSampleRate, channels: 1)!
         let rate = Float(Self.toneSampleRate)
         let length = Int(Self.toneLength * Self.toneSampleRate)

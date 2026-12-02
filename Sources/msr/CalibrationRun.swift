@@ -35,7 +35,7 @@ final class CalibrationRun: RecorderObserver {
         let times: CalibrationSignals.Times
         do {
             try await Task.sleep(for: Self.startTime)
-            times = try await CalibrationSignals(message: Self.message, withTones: true).run()
+            times = try await CalibrationSignals(message: Self.message).run()
             try await Task.sleep(for: .seconds(1))
         } catch {
             _ = await recorder.stop()

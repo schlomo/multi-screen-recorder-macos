@@ -36,8 +36,8 @@ import Testing
         #expect(abs(delay - 0.2) < 1e-9)
     }
 
-    /// A microphone's sound at 48 kHz: faint noise, each tone 0.558 s after its aimed time, its echo 20 ms later.
-    @Test func aMicrophoneHearingTheClicksHasItsAudioInputDelayAndTheEchoIsIgnored() throws {
+    /// A microphone's sound at 48 kHz: faint noise, each calibration tone 0.558 s after its aimed time, its echo 20 ms later.
+    @Test func aMicrophoneHearingTheCalibrationTonesHasItsAudioInputDelayAndTheEchoIsIgnored() throws {
         let rate = 48_000.0
         var generator = SystemRandomNumberGenerator()
         var samples = (0..<Int(10 * rate)).map { _ in Float.random(in: -0.005...0.005, using: &generator) }
@@ -53,7 +53,7 @@ import Testing
         #expect(abs(delay - 0.558) < 0.002)
     }
 
-    @Test func aMicrophoneHearingOnlyNoiseHasNoClicks() {
+    @Test func aMicrophoneHearingOnlyNoiseHasNoCalibrationTones() {
         var generator = SystemRandomNumberGenerator()
         let samples = (0..<480_000).map { _ in Float.random(in: -0.1...0.1, using: &generator) }
         #expect(CalibrationAnalysis.tones(samples: samples, start: 0, sampleRate: 48_000, aimed: Self.aimed).isEmpty)

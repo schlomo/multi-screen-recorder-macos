@@ -1,5 +1,5 @@
 /// Finds a calibration run's flashes in a camera file's pictures and its
-/// tones in an audio input's sound, and the delay they agree on (D94).
+/// calibration tones in an audio input's sound, and the delay they agree on (D94).
 /// Times are seconds on the recording's shared clock.
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing within `agreement`.

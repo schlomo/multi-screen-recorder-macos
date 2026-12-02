@@ -7,7 +7,7 @@ public struct CalibrationOutcome: Sendable {
     public var calibration: Calibration
     public var camerasNotMeasured: [String]
     public var microphonesNotMeasured: [String]
-    /// Whether tones were played: not on a speaker that is not built in or wired.
+    /// Whether calibration tones were played: not on a speaker that is not built in or wired.
     public var tonesPlayed: Bool
 
     public init(calibration: Calibration, camerasNotMeasured: [String], microphonesNotMeasured: [String], tonesPlayed: Bool) {
@@ -23,7 +23,7 @@ public enum CalibrationMeasurement {
     public static let longestPictureDelay = 0.4
 
     /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file, against
-    /// the flashes and tones (seconds on the recording's shared clock); `formats` are the camera files' formats, by file name.
+    /// the flashes and calibration tones (seconds on the recording's shared clock); `formats` are the camera files' formats, by file name.
     public static func measure(
         folder: URL, manifest: RecordingManifest, flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
     ) async throws -> CalibrationOutcome {
