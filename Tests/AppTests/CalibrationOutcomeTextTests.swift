@@ -11,19 +11,19 @@ import Testing
 
     @Test func eachValueAndWhatWasNotMeasuredWithWhy() {
         let outcome = CalibrationOutcome(
-            calibration: measured, camerasNotMeasured: ["FaceTime HD Camera"], microphonesNotMeasured: ["CalDigit"], clicksPlayed: true)
+            calibration: measured, camerasNotMeasured: ["FaceTime HD Camera"], microphonesNotMeasured: ["CalDigit"], tonesPlayed: true)
         #expect(outcome.text == """
             OsmoPocket4P: picture 206 ms late
             Razer Seiren V3 Mini: sound 19 ms late
             Not measured, saw no flash, or not 0 to 400 ms after it: FaceTime HD Camera. Point it at a screen and calibrate again.
-            Not measured, heard no click: CalDigit.
+            Not measured, heard no calibration tone: CalDigit.
 
             """)
     }
 
     @Test func microphonesWithoutClicksPlayedAreToldWhy() {
         let outcome = CalibrationOutcome(
-            calibration: Calibration(), camerasNotMeasured: [], microphonesNotMeasured: ["Razer Seiren V3 Mini"], clicksPlayed: false)
-        #expect(outcome.text == "Not measured, no click is played on a speaker that is not built in or wired: Razer Seiren V3 Mini.\n")
+            calibration: Calibration(), camerasNotMeasured: [], microphonesNotMeasured: ["Razer Seiren V3 Mini"], tonesPlayed: false)
+        #expect(outcome.text == "Not measured, no calibration tone is played on a speaker that is not built in or wired: Razer Seiren V3 Mini.\n")
     }
 }

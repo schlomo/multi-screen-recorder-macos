@@ -5,7 +5,7 @@ import QuartzCore
 import RecorderLogic
 
 /// A calibration run's signals (D94): a black window on every screen with
-/// the instruction, white flashes on all of them, each with a click on the
+/// the instruction, white flashes on all of them, each with a tone on the
 /// default output aimed at the moment the flash is shown. The times are on
 /// the host clock, in nanoseconds.
 @MainActor
@@ -13,21 +13,21 @@ public final class CalibrationSignals {
     public struct Times: Sendable {
         /// When each flash was shown, the screens' average.
         public var flashes: [UInt64]
-        /// When each click was aimed to come out of the speaker; empty when the output's delay is unknown.
-        public var clicks: [UInt64]
+        /// When each tone was aimed to come out of the speaker; empty when the output's delay is unknown.
+        public var tones: [UInt64]
     }
 
     /// About one flash a second, never more than 3 (photosensitivity), apart by more than the longest delay looked for.
     public static let flashCount = 10
     static let flashLength = 0.1
-    /// The click played with each flash, a short tone: its length in seconds, its level well below full scale, its
+    /// The calibration tone played with each flash: its length in seconds, its level well below full scale, its
     /// pitch, and its ramps in and out in seconds.
-    static let clickLength = 0.06
-    static let clickLevel: Float = 0.3
-    static let clickPitch: Float = 1_000
-    static let clickRampIn: Float = 0.001
-    static let clickRampOut: Float = 0.01
-    static let clickSampleRate = 48_000.0
+    static let toneLength = 0.06
+    static let toneLevel: Float = 0.3
+    static let tonePitch: Float = 1_000
+    static let toneRampIn: Float = 0.001
+    static let toneRampOut: Float = 0.01
+    static let toneSampleRate = 48_000.0
     static let spacing = 1.2...1.6
 
     /// Whether the default output's delay can be known: a built-in or wired output, not Bluetooth, AirPlay, a virtual or
@@ -50,27 +50,27 @@ public final class CalibrationSignals {
     /// Per screen's display link: the next flash it shows, and until when it is white.
     private var nextFlash: [ObjectIdentifier: Int] = [:]
     private var whiteUntil: [ObjectIdentifier: Double] = [:]
-    private var clicked: Set<Double> = []
+    private var played: Set<Double> = []
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
-    private let click: AVAudioPCMBuffer
-    private let clicks: Bool
+    private let tone: AVAudioPCMBuffer
+    private let playsTones: Bool
     private var finished: CheckedContinuation<Void, Never>?
 
-    /// `message` is shown on every screen; clicks only when `withClicks` and the output is wired.
-    public init(message: String, withClicks: Bool) throws {
-        clicks = withClicks && Self.outputIsWired
-        let format = AVAudioFormat(standardFormatWithSampleRate: Self.clickSampleRate, channels: 1)!
-        let rate = Float(Self.clickSampleRate)
-        let length = Int(Self.clickLength * Self.clickSampleRate)
-        click = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(length))!
-        click.frameLength = AVAudioFrameCount(length)
+    /// `message` is shown on every screen; tones only when `withTones` and the output is wired.
+    public init(message: String, withTones: Bool) throws {
+        playsTones = withTones && Self.outputIsWired
+        let format = AVAudioFormat(standardFormatWithSampleRate: Self.toneSampleRate, channels: 1)!
+        let rate = Float(Self.toneSampleRate)
+        let length = Int(Self.toneLength * Self.toneSampleRate)
+        tone = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(length))!
+        tone.frameLength = AVAudioFrameCount(length)
         // A tone with a clear onset, ramped in and out so the speaker does not crackle as a noise burst did.
         for index in 0..<length {
-            let envelope = min(1, Float(index) / (Self.clickRampIn * rate), Float(length - index) / (Self.clickRampOut * rate))
-            click.floatChannelData![0][index] = Self.clickLevel * envelope * sinf(Float(index) * 2 * .pi * Self.clickPitch / rate)
+            let envelope = min(1, Float(index) / (Self.toneRampIn * rate), Float(length - index) / (Self.toneRampOut * rate))
+            tone.floatChannelData![0][index] = Self.toneLevel * envelope * sinf(Float(index) * 2 * .pi * Self.tonePitch / rate)
         }
-        if clicks {
+        if playsTones {
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: format)
             try engine.start()
@@ -122,17 +122,17 @@ public final class CalibrationSignals {
             flashes: aimed.compactMap { target in
                 shown[target].map { UInt64($0.reduce(0, +) / Double($0.count) * 1_000_000_000) }
             },
-            clicks: clicks ? aimed.map { UInt64($0 * 1_000_000_000) } : [])
+            tones: playsTones ? aimed.map { UInt64($0 * 1_000_000_000) } : [])
     }
 
     @objc private func tick(_ link: CADisplayLink) {
         guard let index = links.firstIndex(where: { $0 === link }) else { return }
         let at = link.targetTimestamp
         let key = ObjectIdentifier(link)
-        if clicks, let next = targets.first(where: { !clicked.contains($0) }), next - at < 0.3 {
-            clicked.insert(next)
+        if playsTones, let next = targets.first(where: { !played.contains($0) }), next - at < 0.3 {
+            played.insert(next)
             let latency = engine.outputNode.presentationLatency
-            player.scheduleBuffer(click, at: AVAudioTime(hostTime: hostTicks(seconds: next - latency)))
+            player.scheduleBuffer(tone, at: AVAudioTime(hostTime: hostTicks(seconds: next - latency)))
         }
         let flash = nextFlash[key, default: 0]
         if flash < targets.count, at >= targets[flash] - link.duration / 2 {

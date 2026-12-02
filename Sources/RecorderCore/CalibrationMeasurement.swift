@@ -7,14 +7,14 @@ public struct CalibrationOutcome: Sendable {
     public var calibration: Calibration
     public var camerasNotMeasured: [String]
     public var microphonesNotMeasured: [String]
-    /// Whether clicks were played: not on a speaker that is not built in or wired.
-    public var clicksPlayed: Bool
+    /// Whether tones were played: not on a speaker that is not built in or wired.
+    public var tonesPlayed: Bool
 
-    public init(calibration: Calibration, camerasNotMeasured: [String], microphonesNotMeasured: [String], clicksPlayed: Bool) {
+    public init(calibration: Calibration, camerasNotMeasured: [String], microphonesNotMeasured: [String], tonesPlayed: Bool) {
         self.calibration = calibration
         self.camerasNotMeasured = camerasNotMeasured
         self.microphonesNotMeasured = microphonesNotMeasured
-        self.clicksPlayed = clicksPlayed
+        self.tonesPlayed = tonesPlayed
     }
 }
 
@@ -23,12 +23,12 @@ public enum CalibrationMeasurement {
     public static let longestPictureDelay = 0.4
 
     /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file, against
-    /// the flashes and clicks (seconds on the recording's shared clock); `formats` are the camera files' formats, by file name.
+    /// the flashes and tones (seconds on the recording's shared clock); `formats` are the camera files' formats, by file name.
     public static func measure(
-        folder: URL, manifest: RecordingManifest, flashes: [Double], clicks: [Double], formats: [String: CameraFormat], day: String
+        folder: URL, manifest: RecordingManifest, flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
     ) async throws -> CalibrationOutcome {
         var outcome = CalibrationOutcome(
-            calibration: Calibration(), camerasNotMeasured: [], microphonesNotMeasured: [], clicksPlayed: !clicks.isEmpty)
+            calibration: Calibration(), camerasNotMeasured: [], microphonesNotMeasured: [], tonesPlayed: !tones.isEmpty)
         var seen = Set<String>()
         for file in manifest.cameraFiles where seen.insert(file.cameraUniqueID).inserted {
             let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: file.name))
@@ -44,8 +44,8 @@ public enum CalibrationMeasurement {
         for file in manifest.audioFiles {
             guard let uid = file.audioSourceUID, seen.insert(uid).inserted else { continue }
             let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
-            let found = CalibrationAnalysis.clicks(samples: samples, start: file.start, sampleRate: sampleRate, aimed: clicks)
-            if let delay = CalibrationAnalysis.delay(of: found, aimed: clicks) {
+            let found = CalibrationAnalysis.tones(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
+            if let delay = CalibrationAnalysis.delay(of: found, aimed: tones) {
                 outcome.calibration.microphones.append(Calibration.Microphone(
                     uid: uid, name: file.audioSource, audioInputDelay: delay, measured: day))
             } else {

@@ -1,5 +1,5 @@
 /// Finds a calibration run's flashes in a camera file's pictures and its
-/// clicks in an audio input's sound, and the delay they agree on (D94).
+/// tones in an audio input's sound, and the delay they agree on (D94).
 /// Times are seconds on the recording's shared clock.
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing within `agreement`.
@@ -19,7 +19,7 @@ public enum CalibrationAnalysis {
 
     /// For each aimed time, the onset of the loudest sound shortly after it: the first millisecond above a quarter of the
     /// way from the window's typical level to its peak, when the peak stands out at least `clarity` times.
-    public static func clicks(
+    public static func tones(
         samples: [Float], start: Double, sampleRate: Double, aimed: [Double], clarity: Float = 8
     ) -> [Double] {
         let block = max(1, Int(sampleRate / 1000))

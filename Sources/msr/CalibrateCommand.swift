@@ -8,8 +8,8 @@ extension CommandLineInterface {
     struct Calibrate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Measure how late each camera's picture and each microphone's sound come, so recordings are lip-synced.",
-            discussion: "Runs the ready check, asks to point every camera at a screen and press Return, then flashes every screen and "
-                + "clicks on the speaker for about 20 seconds while it records into a throwaway folder. Saves what it measured to the "
+            discussion: "Runs the ready check, asks to point every camera at a screen and press Return, then flashes every screen, each flash with "
+                + "a calibration tone on the speaker, for about 20 seconds while it records into a throwaway folder. Saves what it measured to the "
                 + "calibration file beside the settings. A camera that is not measured is recorded as it comes. "
                 + "Exits 0 when every camera was measured, 1 when not ready, 3 when a camera was not measured or the run failed.")
 

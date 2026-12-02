@@ -1531,6 +1531,7 @@ extension GlobalRecordingLog {
             // The format a calibration run keys a camera file's value by is the one that file was recorded in.
             let file = try #require(summary.manifest.cameraFiles.first)
             let format = try #require(recorder.cameraFileFormats[file.name])
+            // Equal only because the stand-in camera delivers its format unscaled.
             #expect([format.size.width, format.size.height] == file.frameSize)
         }
 

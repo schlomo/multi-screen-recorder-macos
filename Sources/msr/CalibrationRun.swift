@@ -4,7 +4,7 @@ import RecorderLogic
 
 /// One calibration run (D94), for `msr calibrate` and the app's wizard: the
 /// recorder records the settings' sources into a throwaway folder without
-/// calibration while every screen flashes and the speaker clicks; the delays
+/// calibration while every screen flashes and the speaker plays a calibration tone; the delays
 /// found are merged into the calibration file and the folder is deleted.
 @MainActor
 final class CalibrationRun: RecorderObserver {
@@ -35,7 +35,7 @@ final class CalibrationRun: RecorderObserver {
         let times: CalibrationSignals.Times
         do {
             try await Task.sleep(for: Self.startTime)
-            times = try await CalibrationSignals(message: Self.message, withClicks: true).run()
+            times = try await CalibrationSignals(message: Self.message, withTones: true).run()
             try await Task.sleep(for: .seconds(1))
         } catch {
             _ = await recorder.stop()
@@ -45,7 +45,7 @@ final class CalibrationRun: RecorderObserver {
         return try await CalibrationMeasurement.measure(
             folder: recorder.folder, manifest: summary.manifest,
             flashes: times.flashes.map(recorder.seconds(sinceStartOfHost:)),
-            clicks: times.clicks.map(recorder.seconds(sinceStartOfHost:)),
+            tones: times.tones.map(recorder.seconds(sinceStartOfHost:)),
             formats: recorder.cameraFileFormats, day: Date.now.formatted(.iso8601.year().month().day()))
     }
 
@@ -74,9 +74,9 @@ extension CalibrationOutcome {
             lines.append("Not measured, saw no flash, or not 0 to \(Int(CalibrationMeasurement.longestPictureDelay * 1000)) ms after it: \(camerasNotMeasured.joined(separator: ", ")). Point it at a screen and calibrate again.")
         }
         if !microphonesNotMeasured.isEmpty {
-            lines.append(clicksPlayed
-                ? "Not measured, heard no click: \(microphonesNotMeasured.joined(separator: ", "))."
-                : "Not measured, no click is played on a speaker that is not built in or wired: \(microphonesNotMeasured.joined(separator: ", ")).")
+            lines.append(tonesPlayed
+                ? "Not measured, heard no calibration tone: \(microphonesNotMeasured.joined(separator: ", "))."
+                : "Not measured, no calibration tone is played on a speaker that is not built in or wired: \(microphonesNotMeasured.joined(separator: ", ")).")
         }
         return lines.joined(separator: "\n") + "\n"
     }

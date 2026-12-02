@@ -531,14 +531,15 @@ audio delay, which is between audio inputs, measured while recording
 `msr calibrate`, or the start window's "Calibrate cameras" button and
 its wizard: the recorder records the settings' sources into a throwaway
 folder while every screen flashes white 10 times and the default output
-clicks, then the picture delay of each camera and the audio input delay
-of each microphone are measured and merged into the calibration file. A
-source not measured keeps its earlier value (D94).
+plays a calibration tone with each flash, then the picture delay of each
+camera and the audio input delay of each microphone are measured and
+merged into the calibration file. A source not measured keeps its
+earlier value (D94).
 
-## Click
+## Calibration tone
 
-The sound a calibration run plays with each flash: a 60 ms 1 kHz tone,
-ramped in over 1 ms, its onset what a microphone's audio input delay is
+The sound a calibration run plays with each flash: a 60 ms 1 kHz tone
+at 0.3 of full scale, ramped in over 1 ms and out over 10 ms, its onset what a microphone's audio input delay is
 measured by; played only on a built-in or wired output (D94).
 
 ## Calibration file

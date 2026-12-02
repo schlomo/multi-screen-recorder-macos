@@ -3567,10 +3567,11 @@ architect's reading.
   - The calibrated zero is kept at or before the earliest mixed input
     and at most 0.8 s before the latest, so a calibration that no
     longer fits keeps the inputs in line with each other.
-  - Clicks play only on a built-in or wired output, not also on a
-    virtual or aggregate one or one whose transport can't be read. The
-    click is a 60 ms 1 kHz tone, not noise, which sounded like a broken
-    speaker.
+  - The click is named the calibration tone, as "click" already means
+    the end-to-end test tone's impulse. It plays only on a built-in or
+    wired output, not also on a virtual or aggregate one or one whose
+    transport can't be read, and is a 60 ms 1 kHz tone, not noise,
+    which sounded like a broken speaker.
   - The moment of the common start is the term "common start", not
     "the recording's start" (t0). An input's silence counts as
     delivered. A capture that ends before it delivered is no longer
