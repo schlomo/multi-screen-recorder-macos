@@ -199,7 +199,12 @@ public struct AudioDelays: Sendable {
                 lines.append("\(name): lag \(AudioDelay.text(lag)) dropped, \(why)")
                 continue
             }
-            files[name]!.applied.add(lag + base, at: at, against: referenceUID)
+            // Two calibrated inputs are both on the host clock: the calibration decides (D94).
+            let bothCalibrated = audioInputDelays[newest[name]!] != nil && audioInputDelays[referenceUID] != nil
+            if bothCalibrated, lag != 0 {
+                lines.append("\(name): lag \(AudioDelay.text(lag)) taken as 0, as \(name) and \(reference) are both calibrated")
+            }
+            files[name]!.applied.add((bothCalibrated ? 0 : lag) + base, at: at, against: referenceUID)
             countedWindows[files[name]!.uid, default: 0] += 1
             if let decision = files[name]!.applied.decision { lines.append("\(name): audio delay \(decision)") }
         }

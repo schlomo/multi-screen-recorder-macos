@@ -1,14 +1,41 @@
+import Accelerate
+
 /// Finds a calibration run's flashes in a camera file's pictures and its
 /// calibration tones in an audio input's sound, and the delay they agree on (D94).
 /// Times are seconds on the recording's shared clock.
 public enum CalibrationAnalysis {
-    /// A delay needs this many signals agreeing within `agreement`.
-    public static let signalsNeeded = 3
-    public static let agreement = 1.0 / 30
+    /// A delay needs this many signals agreeing: most of the 10 a run shows, so a chance group cannot pass.
+    public static let signalsNeeded = 6
+    /// Microphones' signals agree within a frame at 30 fps, in seconds: an Osmo's microphone wanders by tens of
+    /// milliseconds within a run. A camera's agree within one frame of its format.
+    public static let toneAgreement = 1.0 / 30
     /// How far after its aimed time a signal is looked for: the Osmo's microphone comes about 0.56 s late.
     public static let longestDelay = 0.8
     /// How far before its aimed time a signal is looked for.
     public static let earliest = 0.1
+    /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
+    /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
+    public static let toneMatchNeeded: Float = 0.3
+
+    /// The calibration tone (D94): a sweep rising from `toneLowest` to `toneHighest` Hz in `toneLength` seconds, at
+    /// `toneLevel` of full scale, with soft edges of `toneEdge` seconds so the speaker does not crackle.
+    public static let toneLength = 0.12
+    public static let toneLowest = 600.0
+    public static let toneHighest = 2_400.0
+    public static let toneLevel = 0.3
+    public static let toneEdge = 0.005
+
+    /// The calibration tone's samples at `sampleRate`: what the speaker plays and what a microphone's sound is matched against.
+    public static func tone(sampleRate: Double) -> [Float] {
+        let count = Int(toneLength * sampleRate)
+        let sweepRate = (toneHighest - toneLowest) / toneLength
+        return (0..<count).map { index in
+            let time = Double(index) / sampleRate
+            let edge = min(1, time / toneEdge, (toneLength - time) / toneEdge)
+            let envelope = 0.5 - 0.5 * cos(Double.pi * edge)
+            return Float(toneLevel * envelope * sin(2 * Double.pi * (toneLowest * time + sweepRate * time * time / 2)))
+        }
+    }
 
     /// The time of each frame whose brightness rose by at least half the series' range, a range of at least
     /// `minimumRange` (0 to 1); a camera that does not see a screen has none.
@@ -17,34 +44,54 @@ public enum CalibrationAnalysis {
         return lumas.indices.dropFirst().filter { lumas[$0] - lumas[$0 - 1] >= (high - low) / 2 }.map { times[$0] }
     }
 
-    /// For each aimed time, the onset of the loudest sound shortly after it: the first millisecond above a quarter of the
-    /// way from the window's typical level to its peak, when the peak stands out at least `clarity` times.
-    public static func tones(
-        samples: [Float], start: Double, sampleRate: Double, aimed: [Double], clarity: Float = 8
-    ) -> [Double] {
-        let block = max(1, Int(sampleRate / 1000))
+    /// For each aimed time, where the calibration tone starts in the sound shortly after it: the best match of the
+    /// tone's shape, when it matches at least `toneMatchNeeded`. A cough, a key press or an echo has another shape.
+    public static func tones(samples: [Float], start: Double, sampleRate: Double, aimed: [Double]) -> [Double] {
+        let tone = tone(sampleRate: sampleRate)
+        var toneEnergy: Float = 0
+        vDSP_svesq(tone, 1, &toneEnergy, vDSP_Length(tone.count))
         return aimed.compactMap { time in
             let first = max(0, Int(((time - earliest - start) * sampleRate).rounded()))
-            let end = min(samples.count, Int(((time + longestDelay - start) * sampleRate).rounded()))
-            guard end - first >= block * 10 else { return nil }
-            let levels = stride(from: first, to: end - block + 1, by: block).map { index in
-                samples[index..<index + block].reduce(Float(0)) { max($0, abs($1)) }
+            let end = min(samples.count, Int(((time + longestDelay - start) * sampleRate).rounded()) + tone.count)
+            guard end - first > tone.count else { return nil }
+            let window = Array(samples[first..<end])
+            let lags = window.count - tone.count + 1
+            var products = [Float](repeating: 0, count: lags)
+            vDSP_conv(window, 1, tone, 1, &products, 1, vDSP_Length(lags), vDSP_Length(tone.count))
+            var squares = [Float](repeating: 0, count: window.count)
+            vDSP_vsq(window, 1, &squares, 1, vDSP_Length(window.count))
+            var energy = squares[0..<tone.count].reduce(0, +)
+            var best: (lag: Int, match: Float) = (0, 0)
+            for lag in 0..<lags {
+                if lag > 0 { energy += squares[lag + tone.count - 1] - squares[lag - 1] }
+                let match = products[lag] / (toneEnergy * max(energy, 1e-12)).squareRoot()
+                if match > best.match { best = (lag, match) }
             }
-            let typical = levels.sorted()[levels.count / 2]
-            guard let peak = levels.max(), peak >= clarity * max(typical, 1e-6) else { return nil }
-            guard let onset = levels.firstIndex(where: { $0 >= typical + (peak - typical) / 4 }) else { return nil }
-            return start + Double(first + onset * block) / sampleRate
+            guard best.match >= toneMatchNeeded else { return nil }
+            return start + Double(first + best.lag) / sampleRate
         }
     }
 
-    /// The delay the signals agree on: each signal paired with the aimed time it follows within the search window, the
-    /// median of the largest group within `agreement` of each other, nil with fewer than `signalsNeeded` in it.
-    public static func delay(of signals: [Double], aimed: [Double]) -> Double? {
+    /// The delay most signals agree on: the median of the largest group within `agreement` of each other, with how
+    /// many are in it.
+    public struct Agreement: Equatable, Sendable {
+        public var delay: Double
+        public var agreeing: Int
+
+        public init(delay: Double, agreeing: Int) {
+            self.delay = delay
+            self.agreeing = agreeing
+        }
+    }
+
+    /// Each signal paired with the aimed time it follows within the search window; the largest group within
+    /// `agreement` of each other, nil without signals. A value needs `signalsNeeded` in it.
+    public static func delay(of signals: [Double], aimed: [Double], agreement: Double) -> Agreement? {
         let delays = aimed.compactMap { time in
             signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
         }.sorted()
         let groups = delays.map { center in delays.filter { abs($0 - center) <= agreement / 2 } }
-        guard let group = groups.max(by: { $0.count < $1.count }), group.count >= signalsNeeded else { return nil }
-        return group[group.count / 2]
+        guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
+        return Agreement(delay: group[group.count / 2], agreeing: group.count)
     }
 }

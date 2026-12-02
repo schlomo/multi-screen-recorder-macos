@@ -18,9 +18,10 @@ struct CalibrationWizard: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Calibrate cameras").font(.title2)
             Text("""
-                Point every camera at a screen so that it sees the screen's light change. \
-                For about 20 seconds the screens flash white, each flash with a calibration tone from the speaker: keep quiet meanwhile. \
-                A built-in camera cannot see its own screen and stays not calibrated.
+                Turn each camera so it can see a screen, or a room lit by one. \
+                The screens then flash white for about 20 seconds, with a short sound each time. Please stay quiet while it runs.
+
+                The built-in camera can't see its own screen, so it isn't calibrated.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             if previewing {

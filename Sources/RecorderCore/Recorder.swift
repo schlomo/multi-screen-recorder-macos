@@ -125,6 +125,8 @@ public final class Recorder {
     private var cameraWatch: CameraWatch?
     private var isLowOnDisk = false
     private var isStopped = false
+    /// The moment the recording stopped, on the shared clock: where every audio file ends (D94).
+    private var stoppedAt: Int64?
     private var screenChangePending = false
     private var audioTracker: AudioTracker
     /// The running capture of each audio source, with its number among all audio captures.
@@ -191,8 +193,9 @@ public final class Recorder {
     ) throws(RecorderStartError) {
         self.devices = devices
         self.calibration = calibration
+        // A calibrated input's sound is placed earlier by its delay as it comes: its file is on the host clock (D94).
         audioDelays = AudioDelays(audioInputDelays: Dictionary(
-            calibration.microphones.map { ($0.uid, $0.audioInputDelay) }, uniquingKeysWith: { first, _ in first }))
+            calibration.microphones.map { ($0.uid, 0) }, uniquingKeysWith: { first, _ in first }))
         self.cameraFrameWatch = cameraFrameWatch
         self.audioDelayInterval = audioDelayInterval
         self.unrecoveredAfter = unrecoveredAfter
@@ -444,6 +447,7 @@ public final class Recorder {
     public func stop() async -> RecordingSummary {
         if !isStopped {
             isStopped = true
+            stoppedAt = context.now()
             dueTask?.cancel()
             cameraDueTask?.cancel()
             audioDueTask?.cancel()
@@ -1024,7 +1028,7 @@ public final class Recorder {
         case .stop(let id):
             guard let (number, capture) = audioCaptures.removeValue(forKey: id) else { return }
             unfollowInputVolume(id, captureNumber: number)
-            stopInProgress { await capture.stop() }
+            stopInProgress { [stoppedAt] in await capture.stop(endAt: stoppedAt) }
             audioInputCaptureEnded(id)
         }
     }
@@ -1054,9 +1058,12 @@ public final class Recorder {
             control = devices.inputVolume(uid, name)
             followInputVolume(uid, name: name, control: control, captureNumber: number)
         }
+        let audioInputDelay: Double = if case .input(let uid) = id {
+            calibration.microphones.first { $0.uid == uid }?.audioInputDelay ?? 0
+        } else { 0 }
         let capture = AudioCapture(
             id: id, number: sourceNumber, name: name, source: source, context: context, guides: guides, reports: reports,
-            inputVolume: { [control] in control?.read() }, delays: audioDelayFeed)
+            inputVolume: { [control] in control?.read() }, audioInputDelay: audioInputDelay, delays: audioDelayFeed)
         audioCaptures[id] = (number, capture)
         capture.start()
     }

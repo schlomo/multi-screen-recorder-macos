@@ -49,6 +49,15 @@ import Testing
         #expect(measured.lines.contains { $0.hasSuffix("(the mix's zero: the host clock by the calibration of r.mov)") }, "\(measured.lines)")
     }
 
+    /// Two calibrated inputs are both on the host clock: a lag measured between them is taken as 0, as a repeating sound
+    /// can fool the measurement by a hundred milliseconds (D94); an input not calibrated is placed by its lag.
+    @Test func aLagBetweenTwoCalibratedInputsIsTakenAsZero() {
+        var delays = AudioDelays(audioInputDelays: ["R": 0, "A": 0])
+        let outcome = delays.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.12, "b.mov": 0.3], at: 20)
+        #expect(rounded(outcome.earlierBy) == ["r.mov": 0, "a.mov": 0, "b.mov": 0.3])
+        #expect(outcome.lines.contains("a.mov: lag 120 ms late taken as 0, as a.mov and r.mov are both calibrated"), "\(outcome.lines)")
+    }
+
     /// An input whose file had sound in 3 measurements without a counted window has no clear sound to sync; it
     /// joins the guide track once a window counts (D80).
     @Test func anInputWithSoundButNoCountedWindowHasNoClearSoundToSync() {

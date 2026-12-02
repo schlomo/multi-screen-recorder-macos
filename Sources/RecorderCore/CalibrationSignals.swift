@@ -5,7 +5,7 @@ import QuartzCore
 import RecorderLogic
 
 /// A calibration run's signals (D94): a black window on every screen with
-/// the instruction, white flashes on all of them, each with a calibration tone on the
+/// a countdown to the last flash and the instruction below it, white flashes on all of them, each with a calibration tone on the
 /// default output aimed at the moment the flash is shown. The times are on
 /// the host clock, in nanoseconds.
 @MainActor
@@ -20,13 +20,6 @@ public final class CalibrationSignals {
     /// About one flash a second, never more than 3 (photosensitivity), apart by more than the longest delay looked for.
     public static let flashCount = 10
     static let flashLength = 0.1
-    /// The calibration tone played with each flash: its length in seconds, its level well below full scale, its
-    /// pitch, and its ramps in and out in seconds.
-    static let toneLength = 0.06
-    static let toneLevel: Float = 0.3
-    static let tonePitch: Float = 1_000
-    static let toneRampIn: Float = 0.001
-    static let toneRampOut: Float = 0.01
     static let toneSampleRate = 48_000.0
     static let spacing = 1.2...1.6
 
@@ -44,6 +37,9 @@ public final class CalibrationSignals {
     }
 
     private var windows: [NSWindow] = []
+    private var countdowns: [NSTextField] = []
+    /// When the run ends, on the host clock in seconds.
+    private var end = 0.0
     private var links: [CADisplayLink] = []
     private var targets: [Double] = []
     private var shown: [Double: [Double]] = [:]
@@ -61,15 +57,10 @@ public final class CalibrationSignals {
     public init(message: String) throws {
         playsTones = Self.outputIsWired
         let format = AVAudioFormat(standardFormatWithSampleRate: Self.toneSampleRate, channels: 1)!
-        let rate = Float(Self.toneSampleRate)
-        let length = Int(Self.toneLength * Self.toneSampleRate)
-        tone = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(length))!
-        tone.frameLength = AVAudioFrameCount(length)
-        // A tone with a clear onset, ramped in and out so the speaker does not crackle as a noise burst did.
-        for index in 0..<length {
-            let envelope = min(1, Float(index) / (Self.toneRampIn * rate), Float(length - index) / (Self.toneRampOut * rate))
-            tone.floatChannelData![0][index] = Self.toneLevel * envelope * sinf(Float(index) * 2 * .pi * Self.tonePitch / rate)
-        }
+        let samples = CalibrationAnalysis.tone(sampleRate: Self.toneSampleRate)
+        tone = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+        tone.frameLength = AVAudioFrameCount(samples.count)
+        for (index, sample) in samples.enumerated() { tone.floatChannelData![0][index] = sample }
         if playsTones {
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: format)
@@ -81,12 +72,19 @@ public final class CalibrationSignals {
             window.level = .screenSaver
             window.backgroundColor = .black
             window.isReleasedWhenClosed = false
-            let label = NSTextField(labelWithString: message)
+            let countdown = NSTextField(labelWithString: "")
+            countdown.font = .monospacedDigitSystemFont(ofSize: 160, weight: .semibold)
+            countdown.textColor = .gray
+            countdown.alignment = .center
+            countdown.frame = NSRect(x: 0, y: screen.frame.height / 2 - 20, width: screen.frame.width, height: 200)
+            let label = NSTextField(wrappingLabelWithString: message)
             label.font = .systemFont(ofSize: 36, weight: .medium)
             label.textColor = .gray
             label.alignment = .center
-            label.frame = NSRect(x: 0, y: screen.frame.height / 2 - 60, width: screen.frame.width, height: 120)
+            label.frame = NSRect(x: 0, y: screen.frame.height / 2 - 140, width: screen.frame.width, height: 120)
+            window.contentView?.addSubview(countdown)
             window.contentView?.addSubview(label)
+            countdowns.append(countdown)
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
             windows.append(window)
@@ -101,6 +99,8 @@ public final class CalibrationSignals {
             time += Double.random(in: Self.spacing)
         }
         let aimed = targets
+        end = (targets.last ?? time) + 1
+        showCountdown(at: CACurrentMediaTime())
         // A screen asleep calls its display link no more: the run ends by the clock then.
         let limit = Task { [weak self] in
             try? await Task.sleep(for: .seconds(time - CACurrentMediaTime() + 2))
@@ -141,7 +141,14 @@ public final class CalibrationSignals {
             nextFlash[key] = flash + 1
         }
         windows[index].backgroundColor = at < (whiteUntil[key] ?? 0) ? .white : .black
-        if let last = targets.last, at > last + 1 { finish() }
+        showCountdown(at: at)
+        if at > end { finish() }
+    }
+
+    /// The whole seconds left until the run ends, on every screen.
+    private func showCountdown(at time: Double) {
+        let text = "\(max(0, Int((end - time).rounded(.up))))"
+        for countdown in countdowns where countdown.stringValue != text { countdown.stringValue = text }
     }
 
     private func finish() {

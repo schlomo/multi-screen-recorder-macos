@@ -166,7 +166,7 @@ import Testing
 
     private func capture(
         _ id: AudioTracker.SourceID = .input("Razer"), drainTimeout: Duration = .seconds(2),
-        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open
+        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, audioInputDelay: Double = 0
     ) -> AudioCapture {
         let context = RecordingContext(
             folder: FileManager.default.temporaryDirectory, started: Date(), timeZone: TimeZone(identifier: "Europe/Berlin")!,
@@ -176,7 +176,7 @@ import Testing
         let capture = AudioCapture(
             id: id, number: id == .systemAudio ? 0 : 2, name: id == .systemAudio ? "System audio" : "Razer Seiren V3 Mini", source: source, context: context,
             guides: GuideTrackFeed(tracks: [], now: { 0 }), reports: reported.reports, drainTimeout: drainTimeout,
-            now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume,
+            now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume, audioInputDelay: audioInputDelay,
             makeWriter: { _, _, firstTick in
                 writer.firstTick.withLock { $0 = $0 ?? firstTick }
                 return writer
@@ -667,6 +667,44 @@ import Testing
         #expect(reported.started.count == 1)
         let file = try #require(reported.ended.first?.file)
         #expect(abs(file.start - 1) < 0.04)
+    }
+
+    /// Sound up to 0.9 s, a pause until 1.5 s, sound up to 3 s; the common start at 1 s.
+    private func soundWithAPauseAtTheCommonStart(audioInputDelay: Double) throws -> AudioCapture {
+        let capture = capture(startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), audioInputDelay: audioInputDelay)
+        try send(0.25, buffers: 0..<27)
+        try send(0, buffers: 27..<45)
+        try send(0.25, buffers: 45..<90)
+        return capture
+    }
+
+    @Test func anInputsFileStartsAtTheCommonStartWithItsSoundThen() async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: 0)
+        await capture.stop()
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+        let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
+        #expect(abs(firstSound - 0.5) < 0.04)
+    }
+
+    /// A calibrated input's sound comes its audio input delay late: its file starts with the sound that came then (D94).
+    @Test func aCalibratedInputsFileStartsWithTheSoundOfTheCommonStart() async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: 0.5)
+        await capture.stop()
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+        let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
+        #expect(firstSound < 0.01)
+    }
+
+    /// Every file ends at the moment the recording stopped: a calibrated input's with the sound that came its delay later (D94).
+    @Test(arguments: [0, 0.5]) func aStopEndsTheFileAtTheStopMoment(delay: Double) async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: delay)
+        await capture.stop(endAt: 2_000_000_000)
+        let file = try #require(reported.ended.first?.file)
+        let end = try #require(file.end)
+        #expect(abs(end - 2) < 0.001)
+        #expect(writer.endPosition == .some(Int64(RecorderValues.audioSampleRate)))
     }
 
     @Test func noAudioEndsTheFileAndTheSoundStartsTheNext() async throws {

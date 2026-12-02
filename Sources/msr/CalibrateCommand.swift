@@ -8,9 +8,9 @@ extension CommandLineInterface {
     struct Calibrate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Measure how late each camera's picture and each microphone's sound come, so recordings are lip-synced.",
-            discussion: "Runs the ready check, asks to point every camera at a screen and press Return, then flashes every screen, each flash with "
-                + "a calibration tone on the speaker, for about 20 seconds while it records into a throwaway folder. Saves what it measured to the "
-                + "calibration file beside the settings. A camera that is not measured is recorded as it comes. "
+            discussion: "Runs the ready check and asks you to point every camera at a screen and press Return. Then the screens flash "
+                + "white for about 20 seconds, with a calibration tone from the speaker each time, while it records into a throwaway folder. "
+                + "What it measured goes into the calibration file beside the settings. A camera without a value is recorded as it comes. "
                 + "Exits 0 when every camera was measured, 1 when not ready, 3 when a camera was not measured or the run failed.")
 
         @OptionGroup var flags: SettingsFlags
@@ -69,7 +69,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             return recordingEndedWithErrorExitCode
         }
         if !command.unattended {
-            printError("Point every camera at a screen and keep quiet, then press Return.\n")
+            printError("Turn each camera so it can see a screen, then press Return.\n")
             _ = await Task.detached { readLine() }.value
         }
         printError("Calibrating…\n")

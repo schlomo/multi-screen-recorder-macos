@@ -8,10 +8,10 @@ import RecorderLogic
 /// found are merged into the calibration file and the folder is deleted.
 @MainActor
 final class CalibrationRun: RecorderObserver {
-    /// What the screens say during the run.
-    static let message = "Calibrating: keep quiet, and keep every camera pointed at a screen. About 20 seconds."
-    /// How long the sources get to start before the first flash: past the common start's minimum.
-    static let startTime = RecorderValues.commonStartMinimum + .seconds(1)
+    /// What the screens say below the countdown.
+    static let message = "Please stay quiet.\nKeep the cameras pointed at the screens."
+    /// How long the sources get to start before the first flash, in seconds: past the common start's minimum.
+    static let startTime = Double(RecorderValues.commonStartMinimum.components.seconds) + 1
 
     private let tell: @MainActor (String) -> Void
 
@@ -34,8 +34,7 @@ final class CalibrationRun: RecorderObserver {
             readyCheckFacts: readyCheckFacts, observer: self, calibration: Calibration())
         let times: CalibrationSignals.Times
         do {
-            try await Task.sleep(for: Self.startTime)
-            times = try await CalibrationSignals(message: Self.message).run()
+            times = try await CalibrationSignals(message: Self.message).run(lead: Self.startTime)
             try await Task.sleep(for: .seconds(1))
         } catch {
             _ = await recorder.stop()
@@ -68,16 +67,32 @@ struct ScreenLocked: LocalizedError {
 extension CalibrationOutcome {
     /// The run's result for people: each value measured, then what was not.
     var text: String {
-        var lines = calibration.cameras.map { "\($0.name): picture \(Int(($0.pictureDelay * 1000).rounded())) ms late" }
-            + calibration.microphones.map { "\($0.name): sound \(Int(($0.audioInputDelay * 1000).rounded())) ms late" }
+        let needed = "fewer than \(CalibrationAnalysis.signalsNeeded) of"
+        var lines = calibration.cameras.map {
+            "\($0.name): picture \(ms($0.pictureDelay)) ms late, \(flashesAgreeing[$0.uniqueID] ?? 0) of \(flashesShown) flashes agree"
+        } + calibration.microphones.map {
+            "\($0.name): sound \(ms($0.audioInputDelay)) ms late, \(tonesAgreeing[$0.uid] ?? 0) of \(tonesAimed) calibration tones agree"
+        }
         if !camerasNotMeasured.isEmpty {
-            lines.append("Not measured, saw no flash, or not 0 to \(Int(CalibrationMeasurement.longestPictureDelay * 1000)) ms after it: \(camerasNotMeasured.joined(separator: ", ")). Point it at a screen and calibrate again.")
+            let range = CalibrationMeasurement.pictureDelays
+            lines.append("Not measured, \(needed) \(flashesShown) flashes agree within a frame, or not \(ms(range.lowerBound)) to \(ms(range.upperBound)) ms after them: \(list(camerasNotMeasured)). Point it at a screen and calibrate again.")
         }
         if !microphonesNotMeasured.isEmpty {
+            let range = CalibrationMeasurement.audioInputDelays
             lines.append(tonesPlayed
-                ? "Not measured, heard no calibration tone: \(microphonesNotMeasured.joined(separator: ", "))."
-                : "Not measured, no calibration tone is played on a speaker that is not built in or wired: \(microphonesNotMeasured.joined(separator: ", ")).")
+                ? "Not measured, \(needed) \(tonesAimed) calibration tones agree within a frame, or not \(ms(range.lowerBound)) to \(ms(range.upperBound)) ms after them: \(list(microphonesNotMeasured))."
+                : "Not measured, no calibration tone is played on a speaker that is not built in or wired: \(microphonesNotMeasured.map(\.name).joined(separator: ", ")).")
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
+
+    /// "OsmoPocket4P (4 agree at 212 ms), Logitech BRIO (none found)".
+    private func list(_ sources: [NotMeasured]) -> String {
+        sources.map { source in
+            let best = source.best.map { "\($0.agreeing) \($0.agreeing == 1 ? "agrees" : "agree") at \(ms($0.delay)) ms" } ?? "none found"
+            return "\(source.name) (\(best))"
+        }.joined(separator: ", ")
     }
 }

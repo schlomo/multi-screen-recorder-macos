@@ -1,24 +1,40 @@
+import Foundation
 import Testing
 @testable import RecorderLogic
 
 @Suite struct CalibrationAnalysisTests {
-    static let aimed = [2.0, 3.5, 5.0, 6.5, 8.0]
+    static let aimed = [2.0, 3.4, 4.9, 6.2, 7.7, 9.0, 10.5, 11.8, 13.3, 14.6]
+    static let rate = 48_000.0
 
-    /// A camera's frames at 30 fps, bright from 0.185 s after each aimed time for 0.1 s.
+    /// A camera's frames at 30 fps, bright from `delay` after each aimed time for 0.1 s.
     private func cameraSeeing(delay: Double, contrast: Double) -> (times: [Double], lumas: [Double]) {
-        let times = (0..<300).map { Double($0) / 30 }
+        let times = (0..<480).map { Double($0) / 30 }
         let lumas = times.map { time in
             Self.aimed.contains { time >= $0 + delay && time < $0 + delay + 0.1 } ? 0.2 + contrast : 0.2
         }
         return (times, lumas)
     }
 
-    @Test func aCameraSeeingTheFlashesHasItsPictureDelayWithinAFrame() throws {
+    /// Faint noise from 0.5 s on, with `sounds` added: each a shape at an offset after every aimed time.
+    private func microphoneHearing(_ sounds: [(shape: [Float], offset: Double, level: Float)], noise: Float = 0.005) -> [Float] {
+        var generator = SystemRandomNumberGenerator()
+        var samples = (0..<Int(16 * Self.rate)).map { _ in Float.random(in: -noise...noise, using: &generator) }
+        for time in Self.aimed {
+            for sound in sounds {
+                let first = Int(((time + sound.offset - 0.5) * Self.rate).rounded())
+                for (index, value) in sound.shape.enumerated() { samples[first + index] += sound.level * value }
+            }
+        }
+        return samples
+    }
+
+    @Test func aCameraSeeingTheFlashesHasItsPictureDelayWithinAFrameAndAllAgree() throws {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
         let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas)
-        #expect(flashes.count == 5)
-        let delay = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed))
-        #expect(abs(delay - 0.185) < 1.0 / 30)
+        #expect(flashes.count == 10)
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed, agreement: 1.0 / 30))
+        #expect(abs(found.delay - 0.185) < 1.0 / 30)
+        #expect(found.agreeing == 10)
     }
 
     @Test func aCameraNotSeeingTheFlashesHasNone() {
@@ -26,36 +42,68 @@ import Testing
         #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas).isEmpty)
     }
 
-    @Test func fewerThanThreeAgreeingSignalsGiveNoDelay() {
-        #expect(CalibrationAnalysis.delay(of: [2.2, 3.7], aimed: Self.aimed) == nil)
-        #expect(CalibrationAnalysis.delay(of: [2.2, 3.9, 5.5, 6.6], aimed: Self.aimed) == nil)
+    @Test func theLargestGroupCountsItsSignals() throws {
+        let fiveAgree = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.2 : 0.05 * Double($0.offset)) }
+        let found = try #require(CalibrationAnalysis.delay(of: fiveAgree, aimed: Self.aimed, agreement: 1.0 / 30))
+        #expect(found.agreeing == 5)
+        #expect(CalibrationAnalysis.delay(of: [], aimed: Self.aimed, agreement: 1.0 / 30) == nil)
     }
 
-    @Test func anOutlierDoesNotMoveTheDelay() throws {
-        let delay = try #require(CalibrationAnalysis.delay(of: [2.2, 3.7, 5.2, 6.5, 8.6], aimed: Self.aimed))
-        #expect(abs(delay - 0.2) < 1e-9)
+    @Test func outliersDoNotMoveTheDelay() throws {
+        let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 7 ? 0.2 : 0.6 - 0.1 * Double($0.offset - 7)) }
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, agreement: 1.0 / 30))
+        #expect(abs(found.delay - 0.2) < 1e-9)
+        #expect(found.agreeing == 7)
     }
 
-    /// A microphone's sound at 48 kHz: faint noise, each calibration tone 0.558 s after its aimed time, its echo 20 ms later.
-    @Test func aMicrophoneHearingTheCalibrationTonesHasItsAudioInputDelayAndTheEchoIsIgnored() throws {
-        let rate = 48_000.0
-        var generator = SystemRandomNumberGenerator()
-        var samples = (0..<Int(10 * rate)).map { _ in Float.random(in: -0.005...0.005, using: &generator) }
-        for time in Self.aimed {
-            for (offset, level) in [(0.558, Float(0.5)), (0.578, Float(0.3))] {
-                let first = Int((time + offset - 0.5) * rate)
-                for index in first..<first + 480 { samples[index] += level * (index % 2 == 0 ? 1 : -1) }
-            }
+    /// A delay longer than the search window pairs each signal with the next aimed time, at scattered delays: no
+    /// group has the signals needed.
+    @Test func aDelayBeyondTheSearchWindowHasTooFewAgreeing() {
+        let signals = Self.aimed.map { $0 + 1.45 }
+        for agreement in [CalibrationAnalysis.toneAgreement, 1.0 / 30] {
+            let found = CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, agreement: agreement)
+            #expect((found?.agreeing ?? 0) < CalibrationAnalysis.signalsNeeded)
         }
-        let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: rate, aimed: Self.aimed)
-        #expect(tones.count == 5)
-        let delay = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed))
-        #expect(abs(delay - 0.558) < 0.002)
+    }
+
+    @Test func theToneIsTheSweepAtItsLevelWithSoftEdges() {
+        let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
+        #expect(tone.count == 5_760)
+        #expect(tone.first == 0)
+        #expect(abs(tone.last ?? 1) < 0.001)
+        #expect(abs((tone.map(abs).max() ?? 0) - 0.3) < 0.001)
+    }
+
+    /// The calibration tone 0.558 s after each aimed time, its echo 20 ms later.
+    @Test func aMicrophoneHearingTheCalibrationTonesHasItsAudioInputDelayAndTheEchoIsIgnored() throws {
+        let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
+        let samples = microphoneHearing([(tone, 0.558, 1.5), (tone, 0.578, 0.9)])
+        let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        #expect(tones.count == 10)
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed, agreement: CalibrationAnalysis.toneAgreement))
+        #expect(abs(found.delay - 0.558) < 0.0005)
+        #expect(found.agreeing == 10)
+    }
+
+    /// A key press: a loud click, much louder than the calibration tone and before it, is not taken for it.
+    @Test func aLouderClickIsNotTakenForTheCalibrationTone() throws {
+        let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
+        let click = (0..<240).map { Float($0 % 2 == 0 ? 1 : -1) }
+        let samples = microphoneHearing([(tone, 0.3, 0.5), (click, 0.1, 0.9)])
+        let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed, agreement: CalibrationAnalysis.toneAgreement))
+        #expect(abs(found.delay - 0.3) < 0.0005)
     }
 
     @Test func aMicrophoneHearingOnlyNoiseHasNoCalibrationTones() {
-        var generator = SystemRandomNumberGenerator()
-        let samples = (0..<480_000).map { _ in Float.random(in: -0.1...0.1, using: &generator) }
-        #expect(CalibrationAnalysis.tones(samples: samples, start: 0, sampleRate: 48_000, aimed: Self.aimed).isEmpty)
+        let samples = microphoneHearing([], noise: 0.1)
+        #expect(CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed).isEmpty)
+    }
+
+    /// A steady 1 kHz hum is not the sweep.
+    @Test func aSteadyToneIsNotTheCalibrationTone() {
+        let hum = (0..<5_760).map { Float(0.3 * sin(2 * Double.pi * 1_000 * Double($0) / Self.rate)) }
+        let samples = microphoneHearing([(hum, 0.3, 1)])
+        #expect(CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed).isEmpty)
     }
 }
