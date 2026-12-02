@@ -96,6 +96,15 @@ func loadSettings(from file: SettingsFile) -> Settings {
     return read.settings
 }
 
+/// The recorded cameras' calibration (D94), or why the calibration file cannot be read.
+func calibrationText(_ shown: WhatWillBeRecorded, homeFolder: URL) -> String {
+    do {
+        return shown.calibrationText(try CalibrationFile(homeFolder: homeFolder).load())
+    } catch {
+        return "Calibration\n  \(error.description)\n"
+    }
+}
+
 func standardSettingsFile() throws -> SettingsFile {
     SettingsFile.standard(homeFolder: try homeFolderOrExit())
 }
@@ -110,14 +119,20 @@ extension CommandLineInterface {
             let settings = loadSettings(from: file)
             let screens = try await currentScreens()
             let audioInputs = try currentAudioInputs()
+            let cameras = currentCameras()
+            let cameraPermissionDenied = cameraPermissionIsDenied()
             print(renderList(
                 settings: settings,
                 screens: screens,
                 audioInputs: audioInputs,
-                cameras: currentCameras(),
-                cameraPermissionDenied: cameraPermissionIsDenied(),
+                cameras: cameras,
+                cameraPermissionDenied: cameraPermissionDenied,
                 systemAudioAvailable: screenRecordingIsGranted()
             ), terminator: "")
+            let shown = WhatWillBeRecorded(
+                settings: settings, screens: .success(screens), audioInputs: .success(audioInputs), cameras: cameras,
+                cameraPermissionDenied: cameraPermissionDenied, outputFolder: nil)
+            print(calibrationText(shown, homeFolder: try homeFolderOrExit()), terminator: "")
             if !unreadableRecordedInputs(audioInputs, settings: settings).isEmpty { throw ExitCode(1) }
         }
     }
@@ -139,7 +154,10 @@ extension CommandLineInterface {
             let facts = await probeReadyCheckFacts(proof: .captureOneFrame, settings: settings, homeFolder: home)
             let result = ReadyCheck.evaluate(facts, settings: settings)
             print(runningVersion.banner, terminator: "")
-            print(WhatWillBeRecorded(settings: settings, facts: facts).text, terminator: "\n")
+            let shown = WhatWillBeRecorded(settings: settings, facts: facts)
+            print(shown.text, terminator: "\n")
+            let calibration = calibrationText(shown, homeFolder: home)
+            if !calibration.isEmpty { print(calibration) }
             print(result.text, terminator: "")
             if !result.isReady { throw ExitCode(1) }
         }

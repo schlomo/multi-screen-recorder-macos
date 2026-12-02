@@ -391,6 +391,26 @@ import Testing
         #expect(lines.contains { $0.hasPrefix("  " + String(repeating: " ", count: "Camera 1 - ".count) + "OBS Virtual Camera (virtual)") })
     }
 
+    /// Each recorded camera's calibration follows the table (D94); the worst one colours the start window's button.
+    @Test func eachRecordedCameraShowsItsCalibration() throws {
+        let shown = WhatWillBeRecorded(
+            settings: .defaults, screens: .success(DesignExample.screens), audioInputs: .success(DesignExample.audioInputs),
+            cameras: [Self.obs, Self.brio, Self.builtInCamera], outputFolder: nil)
+        let format = try #require(Self.builtInCamera.chosenFormat(resolution: Settings.defaults.effectiveResolution))
+        let calibration = Calibration(cameras: [
+            .init(uniqueID: "A", name: "FaceTime HD Camera", format: format.description, pictureDelay: 0.042, measured: "2026-12-02"),
+            .init(uniqueID: "B", name: "Logitech BRIO", format: "1280×720 at 30 fps", pictureDelay: 0.04, measured: "2026-12-01"),
+        ])
+        #expect(shown.calibrationText(calibration) == """
+            Calibration
+              Camera 1 - FaceTime HD Camera (default): picture 42 ms late, measured 2026-12-02
+              Camera 2 - Logitech BRIO: calibrated in 1280×720 at 30 fps, calibrate again
+
+            """)
+        #expect(Calibration.Urgency(of: shown.calibrationStates(calibration).map(\.state)) == .recommended)
+        #expect(Calibration.Urgency(of: shown.calibrationStates(Calibration()).map(\.state)) == .needed)
+    }
+
     @Test func underAllTheVirtualCameraIsRecordedAndAtTheResolutionNoneNoCamera() {
         var all = Settings.defaults
         all.auto = false

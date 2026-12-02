@@ -50,6 +50,9 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
         public var recordsAt: String
         public var gigabytesPerHour: String
         public var details = ""
+        public var uniqueID = ""
+        /// The format it is recorded in; nil when it is not recorded.
+        public var format: CameraFormat?
         public var isRecorded: Bool { source.number != nil }
     }
 
@@ -234,13 +237,38 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
             } else { nil }
             let source = SourceCell.camera(nil, name: camera.shownName + (reason.map { " (\($0))" } ?? ""))
             return Camera(source: source, recordsAt: notRecorded, gigabytesPerHour: notRecorded,
-                          details: SourceDetails.camera(label: source.text, camera, settings: settings))
+                          details: SourceDetails.camera(label: source.text, camera, settings: settings), uniqueID: camera.uniqueID)
         }
         let source = SourceCell.camera(number, name: camera.shownName)
         return Camera(
             source: source, recordsAt: "\(frameSize)",
             gigabytesPerHour: DiskEstimate.gigabytesPerHour(DiskEstimate.videoFileBytesPerHour(frameSize: frameSize, settings: settings)),
-            details: SourceDetails.camera(label: source.text, camera, settings: settings))
+            details: SourceDetails.camera(label: source.text, camera, settings: settings), uniqueID: camera.uniqueID,
+            format: camera.chosenFormat(resolution: settings.effectiveResolution, limited: settings.limitCameras))
+    }
+
+    /// Each recorded camera's calibration for the format it is recorded in (D94), with its label.
+    public func calibrationStates(_ calibration: Calibration) -> [(label: String, state: Calibration.CameraState)] {
+        cameras.compactMap { camera in
+            camera.format.map { (camera.source.text, calibration.state(uniqueID: camera.uniqueID, format: $0)) }
+        }
+    }
+
+    /// What `msr list` and `msr check` print after the table: each recorded camera's calibration; empty without one.
+    public func calibrationText(_ calibration: Calibration) -> String {
+        let states = calibrationStates(calibration)
+        guard !states.isEmpty else { return "" }
+        let lines = states.map { label, state in
+            switch state {
+            case .calibrated(let camera):
+                "  \(label): picture \(Int((camera.pictureDelay * 1000).rounded())) ms late, measured \(camera.measured)"
+            case .setupChanged(let camera):
+                "  \(label): calibrated in \(camera.format), calibrate again"
+            case .never:
+                "  \(label): not calibrated"
+            }
+        }
+        return (["Calibration"] + lines).joined(separator: "\n") + "\n"
     }
 
     /// At the recording resolution None a screen not recorded: no number, `-` for Records at and GB/h max.
