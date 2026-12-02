@@ -24,17 +24,20 @@ struct CalibrationWizard: View {
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             if previewing {
-                HStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                     ForEach(cameras, id: \.uniqueID) { camera in
                         VStack {
-                            CameraPreview(session: previews.session(for: camera.uniqueID)).frame(width: 240, height: 135).background(.black)
+                            CameraPreview(session: previews.session(for: camera.uniqueID)).aspectRatio(16 / 9, contentMode: .fit)
+                                .background(.black)
                             Text(camera.source.text).font(.caption)
                         }
                     }
                 }
             }
             if model.isCalibrating { ProgressView("Calibrating…") }
-            if let result { Text(result).textSelection(.enabled).font(.body.monospaced()) }
+            if let result {
+                Text(result).textSelection(.enabled).font(.body.monospaced()).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Spacer()
                 Button(result == nil ? "Cancel" : "Done") { dismiss() }
@@ -56,7 +59,8 @@ struct CalibrationWizard: View {
             }
         }
         .padding(TableLayout.windowPadding)
-        .frame(minWidth: 520)
+        // A fixed width: a long result wraps instead of widening the start window.
+        .frame(width: 520)
         .onDisappear { Task { await previews.stop() } }
     }
 }
