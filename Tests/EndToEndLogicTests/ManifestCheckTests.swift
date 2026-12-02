@@ -45,10 +45,10 @@ struct SampleRecording {
                 screen("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov", screen: "DELL P3421W",
                        uuid: "A95C2BA6-2796-4EDF-919B-66A6C21CE71F", size: [1920, 802], start: 0.1333333, end: 17.0333333,
                        timecode: "08:27:21:25"),
-                audio("2026-11-19 08.27.22 Audio 0 - System.mov", source: "System audio", uid: nil, channels: "stereo",
-                      start: 0.4, end: 17.08, timecode: "08:27:22:03"),
-                audio("2026-11-19 08.27.22 Audio 1 - BlackHole 2ch.mov", source: "BlackHole 2ch", uid: "BlackHole2ch_UID",
-                      channels: 2, start: 0.4, end: 17.08, timecode: "08:27:22:03"),
+                audio("2026-11-19 08.27.21 Audio 0 - System.mov", source: "System audio", uid: nil, channels: "stereo",
+                      start: 0.1333333, end: 17.08, timecode: "08:27:21:25"),
+                audio("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov", source: "BlackHole 2ch", uid: "BlackHole2ch_UID",
+                      channels: 2, start: 0.1333333, end: 17.08, timecode: "08:27:21:25"),
                 screen("2026-11-19 08.27.25 Screen 2 - Portable Monitor.mov", screen: "Portable Monitor", uuid: Self.virtualUUID,
                        size: [1280, 720], start: 3.4, end: 7.3, timecode: "08:27:25:03"),
                 screen("2026-11-19 08.27.29 Screen 2 - Portable Monitor.mov", screen: "Portable Monitor", uuid: Self.virtualUUID,
@@ -138,7 +138,7 @@ struct SampleRecording {
         let extra = sample.check(folder: sample.folder + ["2026-11-19 08.27.30 Screen 3 - Other.mov"]).failures
         #expect(extra == ["2026-11-19 08.27.30 Screen 3 - Other.mov is in the recording folder but not in files"])
         let missing = sample.check(folder: sample.folder.filter { !$0.contains("System") }).failures
-        #expect(missing == ["2026-11-19 08.27.22 Audio 0 - System.mov is in files but not in the recording folder"])
+        #expect(missing == ["2026-11-19 08.27.21 Audio 0 - System.mov is in files but not in the recording folder"])
         let noManifest = sample.check(folder: sample.folder.filter { $0 != "recording.json" }).failures
         #expect(noManifest == ["the recording folder has no recording.json"])
         let noLog = sample.check(folder: sample.folder.filter { $0 != "recording.log" }).failures
@@ -169,7 +169,7 @@ struct SampleRecording {
         let failures = sample.check().failures
         #expect(failures.contains { $0.hasPrefix("recording.json has the keys") })
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the keys are") })
-        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.22 Audio 1 - BlackHole 2ch.mov: the keys are") })
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: the keys are") })
     }
 
     @Test func aWrongTimecodeFails() {
@@ -201,11 +201,11 @@ struct SampleRecording {
 
     @Test func aLabelThatIsNotTheSourcesFails() {
         var sample = SampleRecording()
-        sample.files[1]["name"] = "2026-11-19 08.27.22 Audio 3 - System.mov"
-        sample.files[2]["name"] = "2026-11-19 08.27.22 Audio 1 - BlackHole.mov"
+        sample.files[1]["name"] = "2026-11-19 08.27.21 Audio 3 - System.mov"
+        sample.files[2]["name"] = "2026-11-19 08.27.21 Audio 1 - BlackHole.mov"
         let failures = sample.check().failures
-        #expect(failures.contains("2026-11-19 08.27.22 Audio 3 - System.mov: the label is not Audio 0 - System"))
-        #expect(failures.contains("2026-11-19 08.27.22 Audio 1 - BlackHole.mov: the label is not \"Audio <n> - BlackHole 2ch\""))
+        #expect(failures.contains("2026-11-19 08.27.21 Audio 3 - System.mov: the label is not Audio 0 - System"))
+        #expect(failures.contains("2026-11-19 08.27.21 Audio 1 - BlackHole.mov: the label is not \"Audio <n> - BlackHole 2ch\""))
     }
 
     @Test func aSlashOrColonInANameBecomesADash() {
@@ -354,7 +354,7 @@ struct SampleRecording {
         sample.files[2]["channels"] = 1
         var noSystemAudio = SampleRecording()
         noSystemAudio.files.remove(at: 1)
-        #expect(sample.check().failures == ["2026-11-19 08.27.22 Audio 1 - BlackHole 2ch.mov: channels 1, expected 2"])
+        #expect(sample.check().failures == ["2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: channels 1, expected 2"])
         #expect(noSystemAudio.check().failures == ["the system audio has 0 audio files, expected 1"])
     }
 
@@ -398,13 +398,13 @@ struct SampleRecording {
             sample.files[1]["end"] = end
             return sample.check().failures.filter { $0.contains(": ends at") }
         }
-        #expect(endFailures(16.4) == ["2026-11-19 08.27.22 Audio 0 - System.mov: ends at 16.4 s, expected 16.5 s to 20.0 s, the stop"])
+        #expect(endFailures(16.4) == ["2026-11-19 08.27.21 Audio 0 - System.mov: ends at 16.4 s, expected 16.5 s to 20.0 s, the stop"])
         #expect(endFailures(16.6) == [])
         #expect(endFailures(19.9) == [])
-        #expect(endFailures(20.1) == ["2026-11-19 08.27.22 Audio 0 - System.mov: ends at 20.1 s, expected 16.5 s to 20.0 s, the stop"])
+        #expect(endFailures(20.1) == ["2026-11-19 08.27.21 Audio 0 - System.mov: ends at 20.1 s, expected 16.5 s to 20.0 s, the stop"])
     }
 
-    @Test func aFileWithoutEventsRunsFromTheStartToTheStop() {
+    @Test func aFileWithoutEventsRunsFromTheCommonStartToTheStop() {
         var sample = SampleRecording()
         sample.files[0]["start"] = 10.6
         sample.files[0]["timecode"] = "08:27:32:09"
@@ -414,11 +414,20 @@ struct SampleRecording {
         let failures = sample.check().failures.filter { $0.contains(": starts at") || $0.contains(": ends at") }
         #expect(failures == [
             "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov: starts at 10.6 s, expected by 10.5 s, the latest common start and the tolerance",
-            "2026-11-19 08.27.22 Audio 0 - System.mov: ends at 12.0 s, expected 16.5 s to 20.0 s, the stop",
+            "2026-11-19 08.27.21 Audio 0 - System.mov: ends at 12.0 s, expected 16.5 s to 20.0 s, the stop",
         ])
     }
 
-    @Test func thePlayedInputIsRecordedFromTheStart() {
+    /// The files of sources no event names start together, at the common start (D94).
+    @Test func filesWithoutEventsStartTogether() {
+        var sample = SampleRecording()
+        sample.files[1]["start"] = 0.1666667
+        sample.files[1]["timecode"] = "08:27:21:26"
+        #expect(sample.check().failures.contains(
+            "the files of sources no event names start at 0.133 s to 0.167 s, expected together at the common start"), "\(sample.check().failures)")
+    }
+
+    @Test func thePlayedInputIsRecordedFromTheCommonStart() {
         var sample = SampleRecording()
         sample.files[2]["start"] = 11.0
         sample.files[2]["timecode"] = "08:27:32:21"

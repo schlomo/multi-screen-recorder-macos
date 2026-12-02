@@ -98,7 +98,6 @@ func loadSettings(from file: SettingsFile) -> Settings {
 
 /// The recorded cameras' calibration (D94), or why the calibration file cannot be read.
 func calibrationText(_ shown: WhatWillBeRecorded, homeFolder: URL) -> String {
-    guard shown.cameras.contains(where: \.isRecorded) else { return "" }
     do {
         return shown.calibrationText(try CalibrationFile(homeFolder: homeFolder).load())
     } catch {

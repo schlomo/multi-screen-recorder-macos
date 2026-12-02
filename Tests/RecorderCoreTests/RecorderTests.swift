@@ -1515,6 +1515,22 @@ extension GlobalRecordingLog {
             #expect(cameraStart < 2)
         }
 
+        /// A source whose one frame came before the common start, as a screen whose picture does not change: its file
+        /// starts at the common start without a further frame (D94).
+        @Test func aSingleFrameBeforeTheCommonStartStartsItsFileThen() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real, startGate: StartGate(minimum: .milliseconds(500), maximum: .seconds(3)))
+            let camera = try #require(cameras.last)
+            try await wait("the camera's capture") { (try? camera.sendFrame()) != nil }
+            // The audio input delivers once too; after it nothing but the camera file's timer asks for the common start.
+            try send(0.5, buffers: 1, from: Int64(readClocks().host) - 20_000_000)
+            try await wait("the camera file") { (try? manifestOnDisk())?.cameraFiles.count == 1 }
+            let summary = await stop()
+            let cameraStart = try #require(summary.manifest.cameraFiles.first?.start)
+            #expect(cameraStart >= 0.5 && cameraStart < 1)
+            #expect(recorder.cameraFileFormats.keys.sorted() == summary.manifest.cameraFiles.map(\.name))
+        }
+
         @Test func anUncalibratedCameraIsRecordedAsCaptured() async throws {
             cameras.connected.withLock { $0 = [Self.camera] }
             try start(cameraMode: .real)

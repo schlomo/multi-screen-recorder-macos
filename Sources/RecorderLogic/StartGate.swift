@@ -18,10 +18,10 @@ public final class StartGate: Sendable {
         var start: Int64?
     }
 
-    /// A gate whose start is t0: every source starts at its own first tick.
+    /// A gate whose common start is t0: every source starts its file at its own first tick.
     public static let open = StartGate(minimum: .zero, maximum: .zero)
 
-    public init(minimum: Duration = RecorderValues.startMinimum, maximum: Duration = RecorderValues.startMaximum) {
+    public init(minimum: Duration = RecorderValues.commonStartMinimum, maximum: Duration = RecorderValues.commonStartMaximum) {
         self.minimum = minimum.nanoseconds
         self.maximum = maximum.nanoseconds
         if maximum == .zero { state.withLock { $0.start = 0 } }
@@ -37,10 +37,13 @@ public final class StartGate: Sendable {
         }
     }
 
-    /// A source that ended before it delivered is waited for no more.
-    public func withdraw(_ source: Int?) {
+    /// A source that ended at `now` before it delivered is waited for no more; the common start is not before `now`, so
+    /// the files the others held start together.
+    public func withdraw(_ source: Int?, at now: Int64) {
         guard let source else { return }
-        state.withLock { _ = $0.expected.remove(source) }
+        state.withLock { state in
+            if state.expected.remove(source) != nil { state.latestDelivery = max(state.latestDelivery, now) }
+        }
     }
 
     /// The common start, nil while it is not decided; `source` delivered at `now`, nil for a source not waited for.

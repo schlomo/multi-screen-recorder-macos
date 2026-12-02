@@ -20,6 +20,9 @@ public final class CalibrationSignals {
     /// About one flash a second, never more than 3 (photosensitivity), apart by more than the longest delay looked for.
     public static let flashCount = 10
     static let flashLength = 0.1
+    /// The tone pip played with each flash: its length in seconds and its level, well below full scale.
+    static let pipLength = 0.06
+    static let pipLevel: Float = 0.3
     static let spacing = 1.2...1.6
 
     /// Whether the default output's delay can be known: a built-in or wired output, not Bluetooth, AirPlay, a virtual or
@@ -53,11 +56,14 @@ public final class CalibrationSignals {
     public init(message: String, withClicks: Bool) throws {
         clicks = withClicks && Self.outputIsWired
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
-        click = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_440)!
-        click.frameLength = 1_440
-        // 30 ms of noise, full at once and fading: a sharp onset that noise suppression keeps.
-        for index in 0..<1_440 {
-            click.floatChannelData![0][index] = Float.random(in: -0.6...0.6) * Float(1_440 - index) / 1_440
+        let length = Int(Self.pipLength * 48_000)
+        click = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(length))!
+        click.frameLength = AVAudioFrameCount(length)
+        // A short 1 kHz tone: a clear onset a microphone's noise suppression keeps, ramped over 1 ms in and 10 ms out so
+        // the speaker does not crackle.
+        for index in 0..<length {
+            let envelope = min(1, Float(index) / 48, Float(length - index) / 480)
+            click.floatChannelData![0][index] = Self.pipLevel * envelope * sinf(Float(index) * 2 * .pi * 1_000 / 48_000)
         }
         if clicks {
             engine.attach(player)

@@ -3563,3 +3563,19 @@ architect's reading.
   delay from content without claps" stays deferred.
 - **Evidence:** the session's measurements above; the research and the
   Fable analysis are session documents.
+- **Amended after review (2026-12-02):**
+  - The calibrated zero is kept at or before the earliest mixed input
+    and at most 0.8 s before the latest, so a calibration that no
+    longer fits keeps the inputs in line with each other.
+  - Clicks play only on a built-in or wired output, not also on a
+    virtual or aggregate one or one whose transport can't be read. The
+    click is a 60 ms 1 kHz beep, not noise, which sounded like a broken
+    speaker.
+  - The moment of the common start is the term "common start", not
+    "the recording's start" (t0). An input's silence counts as
+    delivered. A capture that ends before it delivered is no longer
+    waited for, and the common start is then not before that moment.
+  - A camera's value is keyed by the format its measured file was
+    recorded in.
+  - Not done here, for the owner: the timeline file's audio still
+    follows D80's earliest-input zero.

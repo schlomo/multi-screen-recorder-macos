@@ -295,8 +295,8 @@ public final class Recorder {
     /// Seconds on the recording's shared clock of a host clock time in nanoseconds.
     public func seconds(sinceStartOfHost host: UInt64) -> Double { Double(context.clock.sinceStart(host: host)) / 1_000_000_000 }
 
-    /// The format each camera was last started in, by its unique ID: what a calibration run measures (D94).
-    public private(set) var cameraFormats: [String: CameraFormat] = [:]
+    /// The format each camera file was recorded in, by its name: what a calibration run measures (D94).
+    public private(set) var cameraFileFormats: [String: CameraFormat] = [:]
 
     /// The status window's problem lines, read now: only problems whose call to action was given (D78, D91).
     public func problemLines() -> [String] { problemsTold.lines(now: context.now()) }
@@ -844,7 +844,6 @@ public final class Recorder {
             category: "recorder")
         switch action {
         case .start(let uniqueID, let format, let setsFormat, let frameSize, let number, let name, let isContinuity):
-            if cameraFormats[uniqueID] == nil { cameraFormats[uniqueID] = format }
             captureCount += 1
             let captureNumber = captureCount
             // Read before the callbacks capture self: Swift 6.3 rejects a use of self after them as a data race.
@@ -855,7 +854,7 @@ public final class Recorder {
                 source: devices.cameraSource(uniqueID, setsFormat ? format : nil, frameSize), context: context, guides: guides,
                 frameWatch: cameraFrameWatch,
                 onFileStarted: { [weak self] file in
-                    Task { @MainActor in self?.cameraFileStarted(file, uniqueID: uniqueID) }
+                    Task { @MainActor in self?.cameraFileStarted(file, uniqueID: uniqueID, format: format) }
                 },
                 onStalled: { [weak self] in
                     Task { @MainActor in self?.cameraStalled(uniqueID: uniqueID, captureNumber: captureNumber) }
@@ -893,8 +892,9 @@ public final class Recorder {
     }
 
     /// As a screen file's start (`fileStarted`).
-    private func cameraFileStarted(_ file: RecordingManifest.CameraFile, uniqueID: String) {
+    private func cameraFileStarted(_ file: RecordingManifest.CameraFile, uniqueID: String, format: CameraFormat) {
         RecorderLog.detail("file started: \(file.name)", category: "recorder")
+        cameraFileFormats[file.name] = format
         cameraTracker.fileStarted(uniqueID)
         problemsTold.cleared(.cameraNotCaptured(uniqueID), at: context.now())
         problemsTold.cleared(.cameraStalled(uniqueID), at: context.now())

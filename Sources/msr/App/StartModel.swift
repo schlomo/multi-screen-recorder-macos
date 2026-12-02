@@ -87,9 +87,14 @@ final class StartModel {
     /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.
     func calibrate() async -> String {
         guard let facts = readyCheckFacts, readyCheck?.isReady == true else { return "Not ready: see the ready check." }
+        loadCalibration()
         if let calibrationError { return calibrationError }
         isCalibrating = true
-        defer { isCalibrating = false }
+        defer {
+            isCalibrating = false
+            // Device changes during the run were not checked.
+            checkAgain()
+        }
         var problems: [String] = []
         do {
             let outcome = try await CalibrationRun { problems.append($0) }

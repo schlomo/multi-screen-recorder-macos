@@ -252,7 +252,7 @@ public final class VideoFileTicker<File: VideoFileEntry> {
         now: Int64, writeWaitingTicks: Bool,
         lastMix: (_ videoEnd: Int64) async -> GuideLastMix = { _ in GuideLastMix(pending: [], peeks: [:]) }
     ) async -> VideoFileEnd<File>? {
-        if !isStarted { startGate.withdraw(gateSource) }
+        if !isStarted { startGate.withdraw(gateSource, at: now) }
         guard let writer, var file = entry else { return nil }
         var cut: [GuideTrackCut] = []
         if writerError == nil, writeWaitingTicks {

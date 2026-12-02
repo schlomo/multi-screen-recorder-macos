@@ -50,9 +50,9 @@ public enum RecorderValues {
     /// How long a camera file's tick waits for a frame captured after it (D74).
     public static let cameraDecisionDelay = Duration.milliseconds(500)
     /// The common start is not before this, nor before every source expected before it has delivered (D94).
-    public static let startMinimum = Duration.seconds(3)
+    public static let commonStartMinimum = Duration.seconds(3)
     /// The common start is by this at the latest; a source not up yet starts its file when it delivers (D94).
-    public static let startMaximum = Duration.seconds(10)
+    public static let commonStartMaximum = Duration.seconds(10)
     /// How much of an audio source's sound is held until the common start, for its first tick (D94).
     public static let audioHeldBeforeTheCommonStart = Duration.seconds(1)
     /// How often the free space in the recording folder is checked.

@@ -34,8 +34,8 @@ public struct AudioDelays: Sendable {
     }
 
     public struct Outcome: Equatable, Sendable {
-        /// Each device's newest file: the seconds the guide track places it earlier, its audio delay less the
-        /// smallest of those mixed; nil while it is not mixed.
+        /// Each device's newest file: the seconds the guide track places it earlier, its audio delay less the mix's
+        /// zero (the smallest of those mixed, or a calibrated input's, D94); nil while it is not mixed.
         public var earlierBy: [String: Double?] = [:]
         /// Each file with an audio delay against the anchor, the anchor's own files at 0.
         public var delays: [String: Entry] = [:]
@@ -213,9 +213,9 @@ public struct AudioDelays: Sendable {
         let pin = mixedDelays[referenceUID] != nil && audioInputDelays[referenceUID] != nil
             ? referenceUID : mixedDelays.keys.filter { audioInputDelays[$0] != nil }.sorted().first
         let earliest = mixedDelays.values.min() ?? 0
-        let zero = pin.map {
-            min(earliest, max((mixedDelays.values.max() ?? 0) - RecorderValues.guideTrackSyncLimit, mixedDelays[$0]! - audioInputDelays[$0]!))
-        } ?? earliest
+        let latest = mixedDelays.values.max() ?? 0
+        let pinned = pin.map { mixedDelays[$0]! - audioInputDelays[$0]! }
+        let zero = pinned.map { min(earliest, max(latest - RecorderValues.guideTrackSyncLimit, $0)) } ?? earliest
         var outcome = Outcome()
         apart = [:]
         for (uid, name) in self.newest {
@@ -224,8 +224,15 @@ public struct AudioDelays: Sendable {
             apart[name] = mixedDelays.values.map { abs(delay - $0) }.max()
         }
         earlierBy = outcome.earlierBy
-        let zeroName = pin.map { "the host clock by the calibration of \(self.newest[$0]!)" }
-            ?? mixedDelays.min { $0.value < $1.value }.map { self.newest[$0.key]! }
+        let earliestName = mixedDelays.min { $0.value < $1.value }.map { self.newest[$0.key]! }
+        let latestName = mixedDelays.max { $0.value < $1.value }.map { self.newest[$0.key]! }
+        let zeroName: String? = switch (pin, pinned) {
+        case let (pin?, pinned?) where zero == pinned: "the host clock by the calibration of \(self.newest[pin]!)"
+        case let (pin?, _?): zero == earliest
+            ? "\(earliestName!), as the calibration of \(self.newest[pin]!) no longer fits"
+            : "\(latestName!) less the sync limit, as the calibration of \(self.newest[pin]!) no longer fits"
+        default: earliestName
+        }
         for name in carriedOver {
             lines.append("\(name): \(apart[name] == nil ? "in the guide track" : "not in the guide track") with the carried-over audio delay")
         }

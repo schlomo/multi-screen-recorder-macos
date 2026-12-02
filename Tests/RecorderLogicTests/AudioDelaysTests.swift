@@ -44,6 +44,9 @@ import Testing
         var calibratedFarLate = AudioDelays(audioInputDelays: ["R": 2])
         let farLate = calibratedFarLate.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.5], at: 20)
         #expect(rounded(farLate.earlierBy) == ["r.mov": 0.3, "a.mov": 0.8])
+        #expect(farLate.lines.contains { $0.hasSuffix("(the mix's zero: a.mov less the sync limit, as the calibration of r.mov no longer fits)") },
+                "\(farLate.lines)")
+        #expect(measured.lines.contains { $0.hasSuffix("(the mix's zero: the host clock by the calibration of r.mov)") }, "\(measured.lines)")
     }
 
     /// An input whose file had sound in 3 measurements without a counted window has no clear sound to sync; it

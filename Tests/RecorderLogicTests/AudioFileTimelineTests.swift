@@ -19,7 +19,7 @@ import Testing
         #expect(RecorderValues.guideTrackDelay == .seconds(1))
     }
 
-    /// No file starts before the recording's start (D94): the buffers before it are trimmed.
+    /// No file starts before the common start (D94): the buffers before it are trimmed.
     @Test func theFileStartsNoEarlierThanTheRecordingsStart() {
         let start = 3_000 * millisecond
         var timeline = AudioFileTimeline(notBefore: start)

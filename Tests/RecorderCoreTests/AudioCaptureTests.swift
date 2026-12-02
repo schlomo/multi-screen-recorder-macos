@@ -166,11 +166,11 @@ import Testing
 
     private func capture(
         _ id: AudioTracker.SourceID = .input("Razer"), drainTimeout: Duration = .seconds(2),
-        inputVolume: (@Sendable () -> Double?)? = nil
+        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open
     ) -> AudioCapture {
         let context = RecordingContext(
             folder: FileManager.default.temporaryDirectory, started: Date(), timeZone: TimeZone(identifier: "Europe/Berlin")!,
-            clock: SharedClock(reading: reading), app: "Multi Screen Recorder (tests)")
+            clock: SharedClock(reading: reading), app: "Multi Screen Recorder (tests)", startGate: startGate)
         let writer = writer
         let arrival = arrival
         let capture = AudioCapture(
@@ -653,6 +653,20 @@ import Testing
         #expect(reported.events.isEmpty)
         #expect(reported.started.count == 1)
         #expect(reported.ended.count == 1)
+    }
+
+    /// A pause of exact zeros in the audio held until the common start is no gap: the file starts at the common start
+    /// with nothing missing (D94).
+    @Test func aPauseInTheAudioHeldUntilTheCommonStartIsNoGap() async throws {
+        let capture = capture(startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)))
+        try send(0.25, buffers: 0..<25)
+        try send(0, buffers: 25..<29)
+        try send(0.25, buffers: 29..<60)
+        await capture.stop()
+        #expect(reported.events.isEmpty)
+        #expect(reported.started.count == 1)
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
     }
 
     @Test func noAudioEndsTheFileAndTheSoundStartsTheNext() async throws {

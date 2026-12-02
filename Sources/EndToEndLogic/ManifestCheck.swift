@@ -8,6 +8,7 @@ public struct ListedFile: Sendable, Equatable {
         case systemAudio
 
         public var isAudio: Bool { if case .screen = self { false } else { true } }
+        public var isAudioInput: Bool { if case .audioInput = self { true } else { false } }
     }
 
     /// The name events give its source: the screen's or the audio source's.
@@ -378,6 +379,11 @@ public struct ManifestCheck {
     private mutating func checkSpan(_ events: JSONValue?) {
         let named = Set((events?.array ?? []).flatMap { [$0["screen"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
         let latestStart = expectation.latestCommonStart + expectation.timeTolerance
+        // An audio input's file starts with its sound (D69), so only screens and the system audio start at the common start.
+        let starts = files.filter { !named.contains($0.sourceName) && !$0.source.isAudioInput }.map(\.start)
+        if let first = starts.min(), let last = starts.max(), last - first > 0.001 {
+            fail("the files of sources no event names start at \(String(format: "%.3f", first)) s to \(String(format: "%.3f", last)) s, expected together at the common start")
+        }
         for file in files where !named.contains(file.sourceName) {
             if file.start > latestStart {
                 fail("\(file.name): starts at \(Self.seconds(file.start)) s, expected by \(Self.seconds(latestStart)) s, the latest common start and the tolerance")

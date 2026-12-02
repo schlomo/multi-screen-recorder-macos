@@ -11,7 +11,7 @@ final class CalibrationRun: RecorderObserver {
     /// What the screens say during the run.
     static let message = "Calibrating: keep quiet, and keep every camera pointed at a screen. About 20 seconds."
     /// How long the sources get to start before the first flash: past the common start's minimum.
-    static let startTime = RecorderValues.startMinimum + .seconds(1)
+    static let startTime = RecorderValues.commonStartMinimum + .seconds(1)
 
     private let tell: @MainActor (String) -> Void
 
@@ -46,7 +46,7 @@ final class CalibrationRun: RecorderObserver {
             folder: recorder.folder, manifest: summary.manifest,
             flashes: times.flashes.map(recorder.seconds(sinceStartOfHost:)),
             clicks: times.clicks.map(recorder.seconds(sinceStartOfHost:)),
-            formats: recorder.cameraFormats, day: Date.now.formatted(.iso8601.year().month().day()))
+            formats: recorder.cameraFileFormats, day: Date.now.formatted(.iso8601.year().month().day()))
     }
 
     func recorder(_ recorder: Recorder, callToAction problem: RecordingProblem) {}
@@ -74,7 +74,9 @@ extension CalibrationOutcome {
             lines.append("Not measured, saw no flash, or not 0 to \(Int(CalibrationMeasurement.longestPictureDelay * 1000)) ms after it: \(camerasNotMeasured.joined(separator: ", ")). Point it at a screen and calibrate again.")
         }
         if !microphonesNotMeasured.isEmpty {
-            lines.append("Not measured, heard no click (none is played on a speaker that is not built in or wired): \(microphonesNotMeasured.joined(separator: ", ")).")
+            lines.append(clicksPlayed
+                ? "Not measured, heard no click: \(microphonesNotMeasured.joined(separator: ", "))."
+                : "Not measured, no click is played on a speaker that is not built in or wired: \(microphonesNotMeasured.joined(separator: ", ")).")
         }
         return lines.joined(separator: "\n") + "\n"
     }

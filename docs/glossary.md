@@ -293,12 +293,14 @@ every screen file and every camera file gets a frame (D11, D21, D74).
 
 ## Common start
 
-The tick at which a recording's screen files, camera files and audio
-files start together: the first moment every source expected before it
-has delivered (an audio input's silence counts) and 3 s have passed, at
-the latest 10 s after t0. Nothing a source delivers before it is
-recorded; a source that delivers only later starts its file at its own
-first tick. Not the recording's start, t0 (D94).
+The moment from which a recording's screen files, camera files and
+audio files start, each at its first tick at or after it, so that they
+start together: the first moment every source expected before it has
+delivered (an audio input's silence counts) or ended, and 3 s have
+passed, at the latest 10 s after t0. Nothing a source delivers before
+it is recorded; a source that delivers only later starts its file at
+its own first tick, and an audio input without sound starts its file
+with its sound (D69). Not the recording's start, t0 (D94).
 
 ## Start gate
 
@@ -519,7 +521,8 @@ is not calibrated (D94). Not the audio delay.
 How much later a microphone's sound arrives than the host clock says,
 in seconds, measured against the host clock by a calibration run. It
 pins the "Audio inputs" guide track's zero to the host clock: the
-zero is the input's audio delay less its audio input delay. Not the
+zero is the input's audio delay less its audio input delay, kept at or
+before the earliest input's and at most 0.8 s before the latest's. Not the
 audio delay, which is between audio inputs, measured while recording
 (D94).
 

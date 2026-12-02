@@ -303,7 +303,7 @@ final class AudioCapture: @unchecked Sendable {
             }
             finishFile()
             leaveGuide()
-            context.startGate.withdraw(gateSource)
+            context.startGate.withdraw(gateSource, at: now())
             return finishing
         }
         for task in tasks { await task.value }
@@ -318,7 +318,7 @@ final class AudioCapture: @unchecked Sendable {
         if keepTail { flushCorrection() }
         finishFile(endedByFailedCapture: reason.isFailure)
         leaveGuide()
-        context.startGate.withdraw(gateSource)
+        context.startGate.withdraw(gateSource, at: now())
         let tasks = finishing
         let reports = reports
         Task {
@@ -398,7 +398,8 @@ final class AudioCapture: @unchecked Sendable {
             let rest = offset == 0 ? channels : channels.map { Array($0[offset...]) }
             // A step that ended the file is the first of its pass: the detector starts the pass again from here.
             let beforePass = detector
-            for step in detector.steps(for: rest, isPlacing: timeline != nil) {
+            // Audio held until the common start is placed, so its pauses are kept as in a file.
+            for step in detector.steps(for: rest, isPlacing: timeline != nil || !held.isEmpty) {
                 // A failure while placing ended the capture.
                 guard isEnding == wasEnding else { break chunk }
                 switch step {
