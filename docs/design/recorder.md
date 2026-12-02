@@ -404,7 +404,8 @@ values of a camera or microphone a run did not measure stay, a missing
 file means nothing is calibrated, and one that cannot be read or decoded,
 or holds a value outside what a calibration run keeps (a picture delay
 0 to 400 ms, an audio input delay -20 to 800 ms, as `Calibration file <path>: <name>:
-picture delay 410 ms, not 0 to 400 ms; calibrate again`), is an error told by `msr list`, `msr check`, the start window and
+picture delay 0.41 s, not 0.0 to 0.4 s; delete the calibration file and calibrate again`,
+as a calibration run too stops on a file it cannot read), is an error told by `msr list`, `msr check`, the start window and
 `msr calibrate`; nothing refuses a recording for it. It holds a camera's
 picture delay per camera (its unique ID) and format, and a microphone's
 audio input delay per device (its UID), each with the day measured; the

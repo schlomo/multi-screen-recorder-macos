@@ -40,7 +40,7 @@ final class RecordingSession: RecorderObserver {
             settings: settings, homeFolder: homeFolder, app: "Multi Screen Recorder \(runningVersion)",
             readyCheckFacts: readyCheckFacts, observer: self, calibration: calibration)
         if let calibrationProblem {
-            RecorderLog.notice("\(calibrationProblem.description); the cameras are recorded without calibration", category: "recorder")
+            RecorderLog.notice("\(calibrationProblem.description); the cameras and microphones are recorded without calibration", category: "recorder")
         }
         updateBadge()
         badgeTask = Task { [weak self] in

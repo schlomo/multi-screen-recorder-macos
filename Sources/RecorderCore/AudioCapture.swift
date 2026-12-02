@@ -498,7 +498,8 @@ final class AudioCapture: @unchecked Sendable {
             // A file starts with the zeros before its sound: none starts for sound at or after the stop moment.
             if let endAt {
                 let sound = channels.compactMap { $0.firstIndex { $0 != 0 } }.min()
-                guard let sound, time + Int64(sound) * 1_000_000_000 / Int64(RecorderValues.audioSampleRate) < endAt else { return true }
+                guard let sound, time + Int64(sound) * 1_000_000_000 / Int64(RecorderValues.audioSampleRate) < endAt,
+                      TickGrid.recording.seconds(ofTick: timeline!.firstTick!) * 1e9 < Double(endAt) else { return true }
             }
             guard openFile(firstTick: timeline!.firstTick!) else { return true }
         }

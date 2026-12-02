@@ -3620,18 +3620,22 @@ architect's reading.
     Measured on the owner's Mac: all files start at 3.0 s, audio ends at
     35.108 s, video at 35.133 s (video ends at its next tick). The stop
     moment is told to every audio capture as Stop is pressed: no audio
-    at or after it is placed. A file with less sound than the stop
+    at or after it is placed (a review fix). A file with less sound than the stop
     moment is not padded to it (known limit).
-  - The calibration screens go up once the common start has passed,
-    not after a fixed 4 s, and the first flash comes 2 s later, so a
-    slow camera's late start loses no flash and the cameras' exposure
-    settles on the black screens first.
-  - A calibration file with a value outside these ranges cannot be read,
-    like a damaged one, rather than its value being applied or skipped
-    silently: a recording applies each value as read, and none can make
-    Stop wait long.
-  - No audio file starts for sound at or after the stop moment, though a
-    file starts with the zeros before its sound.
+  - A review fix, not the owner's ruling: the calibration screens go up
+    once the common start has passed, not after a fixed 4 s, and the
+    first flash comes 2 s later, so a slow camera's late start loses no
+    flash and the cameras' exposure settles on the black screens first.
+  - A review fix, not the owner's ruling: a calibration file with a
+    value outside these ranges cannot be read, like a damaged one,
+    rather than its value being applied or skipped silently: a recording
+    applies each value as read, and none can make Stop wait long. The
+    error says to delete the file, as a calibration run stops on a file
+    it cannot read. One such value leaves every source of a recording
+    uncalibrated, told in the recording log.
+  - A review fix, not the owner's ruling: no audio file starts for sound
+    at or after the stop moment, though a file starts with the zeros
+    before its sound.
   - Between two calibrated inputs (the input and the reference) a lag
     measured live is taken as 0 and logged: a repeating test beep fooled
     the window measurement by about 120 ms on the owner's Mac, and two

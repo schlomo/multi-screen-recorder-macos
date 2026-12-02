@@ -51,13 +51,13 @@ import Testing
     /// A value outside what a calibration run keeps cannot be read, rather than be applied or skipped silently (D94).
     @Test(arguments: [
         (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: 0.41, measured: "d")]),
-         "Osmo: picture delay 410 ms, not 0 to 400 ms; calibrate again"),
-        (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: -0.001, measured: "d")]),
-         "Osmo: picture delay -1 ms, not 0 to 400 ms; calibrate again"),
+         "Osmo: picture delay 0.41 s, not 0.0 to 0.4 s; delete the calibration file and calibrate again"),
+        (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: 1e17, measured: "d")]),
+         "Osmo: picture delay 1e+17 s, not 0.0 to 0.4 s; delete the calibration file and calibrate again"),
         (Calibration(microphones: [.init(uid: "R", name: "Razer", audioInputDelay: 0.81, measured: "d")]),
-         "Razer: audio input delay 810 ms, not -20 to 800 ms; calibrate again"),
+         "Razer: audio input delay 0.81 s, not -0.02 to 0.8 s; delete the calibration file and calibrate again"),
         (Calibration(microphones: [.init(uid: "R", name: "Razer", audioInputDelay: -0.021, measured: "d")]),
-         "Razer: audio input delay -21 ms, not -20 to 800 ms; calibrate again"),
+         "Razer: audio input delay -0.021 s, not -0.02 to 0.8 s; delete the calibration file and calibrate again"),
     ])
     func aValueOutOfRangeCannotBeRead(calibration: Calibration, problem: String) throws {
         #expect(throws: Calibration.OutOfRange(problem: problem)) { try Calibration(json: calibration.jsonData()) }

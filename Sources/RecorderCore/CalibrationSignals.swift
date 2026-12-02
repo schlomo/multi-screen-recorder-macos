@@ -92,7 +92,7 @@ public final class CalibrationSignals {
     }
 
     /// Flashes `flashCount` times, starting in `lead` seconds, then closes the windows.
-    public func run(lead: Double = 1) async -> Times {
+    public func run(lead: Double) async -> Times {
         var time = CACurrentMediaTime() + lead
         for _ in 0..<Self.flashCount {
             targets.append(time)

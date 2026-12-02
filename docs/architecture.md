@@ -141,7 +141,8 @@ D28).
   audio is placed earlier by its audio input delay as it comes, so its
   own file is on the host clock and the "Audio inputs" zero stays the
   earliest input's; a live lag between two calibrated inputs is taken
-  as 0 (D94). Every audio file ends at the stop moment (D94).
+  as 0 (D94). Every audio file still being written at Stop ends at
+  the stop moment (D94).
 - Audio: none, the default microphone, wired (the default microphone
   plus every built-in and wired input) or all inputs, with system audio
   and AGC as separate switches (D12, D44); one audio file per source, every
