@@ -24,6 +24,12 @@ final class StartModel {
     /// What the newest ready check found, for the recording log.
     @ObservationIgnored private(set) var readyCheckFacts: ReadyCheckFacts?
     private(set) var isChecking = false
+    /// The calibration file's values (D94), read at the start and after each calibration run.
+    private(set) var calibration = Calibration()
+    /// Why the calibration file cannot be read, if it cannot.
+    private(set) var calibrationError: String?
+    /// While a calibration run runs, Start waits.
+    private(set) var isCalibrating = false
     /// From Start on: the ready check never runs while a recording runs (D45).
     private(set) var isRecording = false
     /// Counts the ready checks started, so only the newest shows its result.
@@ -54,7 +60,45 @@ final class StartModel {
         let read = settingsFile.load()
         if let note = read.note { StandardErrorWriter.shared.write("\(note)\n") }
         settings = read.settings
+        loadCalibration()
         checkAgain()
+    }
+
+    private func loadCalibration() {
+        do {
+            calibration = try CalibrationFile(homeFolder: homeFolder).load()
+            calibrationError = nil
+        } catch {
+            calibration = Calibration()
+            calibrationError = error.description
+        }
+    }
+
+    /// The calibration button's colour: the worst state of the cameras recorded; nil hides it.
+    var calibrationUrgency: Calibration.Urgency? {
+        whatWillBeRecorded.flatMap { Calibration.Urgency(of: $0.calibrationStates(calibration).map(\.state)) }
+    }
+
+    /// The calibration button's mouse-over: each recorded camera's calibration.
+    var calibrationDetails: String {
+        calibrationError ?? whatWillBeRecorded?.calibrationText(calibration).trimmingCharacters(in: .newlines) ?? ""
+    }
+
+    /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.
+    func calibrate() async -> String {
+        guard let facts = readyCheckFacts, readyCheck?.isReady == true else { return "Not ready: see the ready check." }
+        isCalibrating = true
+        defer { isCalibrating = false }
+        var problems: [String] = []
+        do {
+            let outcome = try await CalibrationRun { problems.append($0) }
+                .run(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts)
+            try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
+            loadCalibration()
+            return (problems + [outcome.text]).joined(separator: "\n")
+        } catch {
+            return ErrorDetail(error).text
+        }
     }
 
     /// Changes a setting, saves the settings file and re-runs the ready check.
@@ -88,7 +132,7 @@ final class StartModel {
     }
 
     /// Start is possible when the newest ready check passed.
-    var canStart: Bool { !isRecording && !isChecking && readyCheck?.isReady == true }
+    var canStart: Bool { !isRecording && !isChecking && !isCalibrating && readyCheck?.isReady == true }
 
     /// The recording started: no ready check runs any more, also no queued one.
     func recordingStarted() {

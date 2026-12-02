@@ -48,7 +48,7 @@ import Testing
         home = FileManager.default.temporaryDirectory.appending(path: "StartModel-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 
-    private func makeModel(settleTime: Duration = settleTime) -> StartModel {
+    private func makeModel(settleTime: Duration = settleTime, cameras: [CameraInfo] = []) -> StartModel {
         let probed = probed
         let probes = ReadyCheckProbes(
             screenRecording: { proof in probed.ran(proof); return .granted },
@@ -56,7 +56,7 @@ import Testing
             screens: { .success(DesignExample.screens) },
             audioInputs: { .success(DesignExample.audioInputs) },
             outputFolder: { _ in .usable(.bytes(100_000_000_000)) },
-            cameras: { [] },
+            cameras: { cameras },
             cameraPermission: { true })
         let menu = menu
         return StartModel(
@@ -234,6 +234,31 @@ import Testing
         #expect(model.canStart)
         model.recordingStarted()
         #expect(!model.canStart)
+    }
+    /// The calibration button: hidden without a camera, red for one never calibrated, green once its format is.
+    @Test func theCalibrationButtonShowsTheRecordedCamerasCalibration() async throws {
+        let camera = CameraInfo(uniqueID: "Osmo", name: "Osmo Pocket 4", isDefault: true, isVirtual: false, formats: [
+            CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30),
+        ])
+        let withoutCamera = makeModel()
+        withoutCamera.load()
+        await waitUntil { withoutCamera.readyCheck != nil }
+        #expect(withoutCamera.calibrationUrgency == nil)
+
+        let model = makeModel(cameras: [camera])
+        model.load()
+        await waitUntil { model.readyCheck != nil }
+        #expect(model.calibrationUrgency == .needed)
+        #expect(model.calibrationDetails.contains("not calibrated"))
+
+        let format = try #require(model.whatWillBeRecorded?.cameras.first?.format)
+        try CalibrationFile(homeFolder: home).save(merging: Calibration(cameras: [
+            .init(uniqueID: "Osmo", name: "Osmo Pocket 4", format: format.description, pictureDelay: 0.183, measured: "2026-12-02"),
+        ]))
+        model.load()
+        await waitUntil { model.readyCheck != nil }
+        #expect(model.calibrationUrgency == .calibrated)
+        #expect(model.calibrationDetails.contains("picture 183 ms late"))
     }
 }
 

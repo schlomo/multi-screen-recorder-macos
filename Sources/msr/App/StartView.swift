@@ -6,6 +6,7 @@ import SwiftUI
 struct StartView: View {
     let model: StartModel
     let start: () -> Void
+    @State private var calibrating = false
 
     var body: some View {
         WidthSettingStack(spacing: 16) {
@@ -23,6 +24,13 @@ struct StartView: View {
             ReadyCheckView(result: model.readyCheck, isChecking: model.isChecking) { model.checkAgain() }
             Divider()
             HStack {
+                if let urgency = model.calibrationUrgency {
+                    Button("Calibrate cameras") { calibrating = true }
+                        .tint(urgency.color)
+                        .buttonStyle(.borderedProminent)
+                        .help(model.calibrationDetails)
+                        .disabled(!model.canStart)
+                }
                 Spacer()
                 // Quits without recording, as Cmd-Q does.
                 Button("Cancel") { NSApp.terminate(nil) }
@@ -34,6 +42,7 @@ struct StartView: View {
             }
         }
         .padding(TableLayout.windowPadding)
+        .sheet(isPresented: $calibrating) { CalibrationWizard(model: model) }
     }
 
     private func openOutputFolder() {
@@ -390,6 +399,17 @@ private struct ReadyCheckItemRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+}
+
+extension Calibration.Urgency {
+    /// The calibration button's colour: green when calibrated, yellow when the setup changed, red when never calibrated.
+    var color: Color {
+        switch self {
+        case .calibrated: .green
+        case .recommended: .yellow
+        case .needed: .red
         }
     }
 }
