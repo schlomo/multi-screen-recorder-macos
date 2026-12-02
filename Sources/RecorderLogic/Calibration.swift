@@ -85,10 +85,11 @@ public struct Calibration: Codable, Equatable, Sendable {
     public init(json: Data) throws {
         let container = try JSONDecoder().decode(Stored.self, from: json)
         self.init(cameras: container.cameras ?? [], microphones: container.microphones ?? [])
-        // As written, so a value just outside a range never reads as inside it; calibrating needs a readable file.
+        // The value as written, so one just outside a range never reads as inside it; calibrating needs a readable file.
         func check(_ name: String, _ what: String, _ value: Double, _ range: ClosedRange<Double>) throws(OutOfRange) {
             guard !range.contains(value) else { return }
-            throw OutOfRange(problem: "\(name): \(what) \(value) s, not \(range.lowerBound) to \(range.upperBound) s; delete the calibration file and calibrate again")
+            let bounds = "\(Int(range.lowerBound * 1000)) to \(Int(range.upperBound * 1000)) ms"
+            throw OutOfRange(problem: "\(name): \(what) \(value) s, not \(bounds); delete the calibration file and calibrate again")
         }
         for camera in cameras { try check(camera.name, "picture delay", camera.pictureDelay, Self.pictureDelays) }
         for microphone in microphones { try check(microphone.name, "audio input delay", microphone.audioInputDelay, Self.audioInputDelays) }

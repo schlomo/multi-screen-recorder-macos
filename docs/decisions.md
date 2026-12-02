@@ -3634,8 +3634,8 @@ architect's reading.
     it cannot read. One such value leaves every source of a recording
     uncalibrated, told in the recording log.
   - A review fix, not the owner's ruling: no audio file starts for sound
-    at or after the stop moment, though a file starts with the zeros
-    before its sound.
+    at or after the stop moment, nor at a first tick at or after it,
+    though a file starts with the zeros before its sound.
   - Between two calibrated inputs (the input and the reference) a lag
     measured live is taken as 0 and logged: a repeating test beep fooled
     the window measurement by about 120 ms on the owner's Mac, and two

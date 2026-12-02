@@ -495,11 +495,12 @@ final class AudioCapture: @unchecked Sendable {
         fileApplied.end = applied
         guard case .write(let silence, let firstSample, let position) = placement.action else { return true }
         if open == nil {
-            // A file starts with the zeros before its sound: none starts for sound at or after the stop moment.
+            // No file starts for sound at or after the stop moment, nor at a first tick at or after it, though a file
+            // starts with the zeros before its sound.
             if let endAt {
                 let sound = channels.compactMap { $0.firstIndex { $0 != 0 } }.min()
                 guard let sound, time + Int64(sound) * 1_000_000_000 / Int64(RecorderValues.audioSampleRate) < endAt,
-                      TickGrid.recording.seconds(ofTick: timeline!.firstTick!) * 1e9 < Double(endAt) else { return true }
+                      TickGrid.recording.time(ofTick: timeline!.firstTick!) < endAt else { return true }
             }
             guard openFile(firstTick: timeline!.firstTick!) else { return true }
         }

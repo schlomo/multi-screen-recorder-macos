@@ -404,9 +404,10 @@ values of a camera or microphone a run did not measure stay, a missing
 file means nothing is calibrated, and one that cannot be read or decoded,
 or holds a value outside what a calibration run keeps (a picture delay
 0 to 400 ms, an audio input delay -20 to 800 ms, as `Calibration file <path>: <name>:
-picture delay 0.41 s, not 0.0 to 0.4 s; delete the calibration file and calibrate again`,
+picture delay 0.41 s, not 0 to 400 ms; delete the calibration file and calibrate again`,
 as a calibration run too stops on a file it cannot read), is an error told by `msr list`, `msr check`, the start window and
-`msr calibrate`; nothing refuses a recording for it. It holds a camera's
+`msr calibrate`; nothing refuses a recording for it, which then records
+every source uncalibrated, told in the recording log. It holds a camera's
 picture delay per camera (its unique ID) and format, and a microphone's
 audio input delay per device (its UID), each with the day measured; the
 age of a value is ignored. A recording reads it once, at its start.
@@ -1358,7 +1359,8 @@ calibrated`; a repeating sound fooled the window measurement by about
 **Where audio files end (D94).** Every audio file still being written at
 Stop ends at the stop moment (`stoppedAt`, the shared clock when Stop
 began), told to every audio capture at once: no audio at or after it is
-placed, so no file starts after it, and a file that ends by itself before
+placed, no file starts for sound at or after it nor at a first tick at or
+after it, and a file that ends by itself before
 its capture stops ends there too; a calibrated input records on until its sound of that moment came,
 plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*). Measured
 on the owner's Mac, 2026-12-02: all files start at 3.0 s, the audio ends at

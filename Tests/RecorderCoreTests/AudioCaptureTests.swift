@@ -810,6 +810,21 @@ import Testing
         expectStart(second.start, forSoundAt: restart, after: afterGap)
     }
 
+    /// Sound before the stop moment whose file's first tick would come after it starts no file (D94): the system
+    /// audio after a gap starts its next file at the tick after its first sample.
+    @Test func soundBeforeTheStopMomentWithItsFirstTickAfterItStartsNoFile() async throws {
+        let capture = capture(.systemAudio)
+        try send(0.25, buffers: 0..<10, channels: 2)
+        let afterGap = 10 + buffersOfALongGap
+        let soundAt = time(ofBuffer: afterGap) + 5_000_000
+        capture.stopping(at: soundAt + 10_000_000)
+        arrival.time.withLock { $0 = soundAt + 1_000_000 }
+        source.send(try buffer(at: soundAt, channels: 2, value: 0.25))
+        await capture.stop()
+        #expect(reported.started.count == 1)
+        #expect(reported.ended.count == 1)
+    }
+
     @Test func zerosAfterAGapThatEndedTheFileStartNone() async throws {
         let capture = capture()
         try send(0.25, buffers: 0..<10)
