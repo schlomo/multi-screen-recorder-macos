@@ -117,18 +117,41 @@ public final class VideoFileTicker<File: VideoFileEntry> {
     /// `captureStart` in nanoseconds from t0: the file's first tick is
     /// never before it; `decisionDelay`: how long a tick waits for a frame
     /// captured after it (`TickLoop`), none for a screen, `RecorderValues.cameraDecisionDelay` for a camera.
+    /// `startGate`: no file starts before the recording's start; until it is decided only the newest frame is kept (D94).
     public init(
         captureStart: Int64, decisionDelay: Duration = .zero, drainTimeout: Duration = defaultDrainTimeout,
-        makeWriter: @escaping MakeWriter
+        startGate: StartGate = .open, makeWriter: @escaping MakeWriter
     ) {
         self.makeWriter = makeWriter
         self.drainTimeout = drainTimeout
+        self.captureStart = captureStart
+        self.decisionDelay = decisionDelay
+        self.startGate = startGate
+        gateSource = startGate.expect()
         ticks = TickLoop(notBefore: captureStart, decisionDelay: decisionDelay.nanoseconds)
     }
 
+    private let captureStart: Int64
+    private let decisionDelay: Duration
+    private let startGate: StartGate
+    private let gateSource: Int?
+    private var isStarted = false
+    /// The newest frame before the recording's start.
+    private var held: (frame: CVPixelBuffer, time: Int64, arrival: Int64)?
+
     /// A frame to write: a screen's that passed the screen check, or a
-    /// camera's, captured at `time` and arrived at `arrival`; the first starts the file.
+    /// camera's, captured at `time` and arrived at `arrival`; the first after the recording's start starts the file.
     public func receive(_ frame: CVPixelBuffer, capturedAt time: Int64, arrivedAt arrival: Int64) -> Outcome {
+        if !isStarted {
+            guard let start = startGate.start(delivered: gateSource, at: arrival) else {
+                held = (frame, time, arrival)
+                return .none
+            }
+            isStarted = true
+            ticks = TickLoop(notBefore: max(captureStart, start), decisionDelay: decisionDelay.nanoseconds)
+            if let held { ticks.receive(held.frame, capturedAt: held.time, arrivedAt: held.arrival) }
+            held = nil
+        }
         ticks.receive(frame, capturedAt: time, arrivedAt: arrival)
         guard writer == nil, let firstTick = ticks.firstTick else { return .none }
         do {

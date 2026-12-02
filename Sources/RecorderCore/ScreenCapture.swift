@@ -25,8 +25,12 @@ public final class RecordingContext: Sendable {
         var takenNames: Set<String> = []
     }
 
-    init(folder: URL, started: Date, timeZone: TimeZone, clock: SharedClock, app: String) {
+    /// When the files start (D94).
+    public let startGate: StartGate
+
+    init(folder: URL, started: Date, timeZone: TimeZone, clock: SharedClock, app: String, startGate: StartGate = .open) {
         self.folder = folder
+        self.startGate = startGate
         self.started = started
         self.timeZone = timeZone
         self.app = app
@@ -129,7 +133,7 @@ public final class ScreenCapture: NSObject, @unchecked Sendable, SCStreamOutput,
         self.context = context
         queue = DispatchQueue(label: "msr.screen.\(number)", qos: .userInteractive)
         super.init()
-        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now()) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
+        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now(), startGate: context.startGate) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimFileName(tick: firstTick, number: number, screen: name)
             let writer = try VideoFileWriter(
                 url: context.folder.appending(path: fileName), frameSize: frameSize, firstTick: firstTick,

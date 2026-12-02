@@ -116,7 +116,12 @@ public struct AudioDelays: Sendable {
         1 + newest.keys.filter { $0 != anchor && countedWindows[$0, default: 0] >= RecorderValues.audioDelayGroupWindows }.count
     }
 
-    public init() {}
+    /// Each calibrated input's audio input delay, by its device's UID (D94).
+    private let audioInputDelays: [String: Double]
+
+    public init(audioInputDelays: [String: Double] = [:]) {
+        self.audioInputDelays = audioInputDelays
+    }
 
     /// `files` maps each audio input's newest file, while its capture runs, to its device's UID, `reference`
     /// among them; `lags` are counted windows' lags against it, `unclear` the files whose window had sound but
@@ -202,16 +207,20 @@ public struct AudioDelays: Sendable {
         let delays = Dictionary(uniqueKeysWithValues: self.newest.compactMap { uid, name in delay(of: name).map { (uid, $0) } })
         let mixed = GuideTrackMembership.mixed(delays, reference: referenceUID)
         let mixedDelays = delays.filter { mixed.contains($0.key) }
-        let zero = mixedDelays.values.min() ?? 0
+        // A calibrated input mixed, the reference first, puts the mix on the host clock (D94); otherwise the earliest is not moved.
+        let pin = mixedDelays[referenceUID] != nil && audioInputDelays[referenceUID] != nil
+            ? referenceUID : mixedDelays.keys.filter { audioInputDelays[$0] != nil }.sorted().first
+        let zero = pin.map { mixedDelays[$0]! - audioInputDelays[$0]! } ?? mixedDelays.values.min() ?? 0
         var outcome = Outcome()
         apart = [:]
         for (uid, name) in self.newest {
-            outcome.earlierBy[name] = .some(mixed.contains(uid) ? delays[uid].map { $0 - zero } : nil)
+            outcome.earlierBy[name] = .some(mixed.contains(uid) ? delays[uid].map { max(0, $0 - zero) } : nil)
             guard let delay = delays[uid], !mixed.contains(uid) else { continue }
             apart[name] = mixedDelays.values.map { abs(delay - $0) }.max()
         }
         earlierBy = outcome.earlierBy
-        let zeroName = mixedDelays.min { $0.value < $1.value }.map { self.newest[$0.key]! }
+        let zeroName = pin.map { "the host clock by the calibration of \(self.newest[$0]!)" }
+            ?? mixedDelays.min { $0.value < $1.value }.map { self.newest[$0.key]! }
         for name in carriedOver {
             lines.append("\(name): \(apart[name] == nil ? "in the guide track" : "not in the guide track") with the carried-over audio delay")
         }

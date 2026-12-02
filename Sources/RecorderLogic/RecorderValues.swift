@@ -49,6 +49,10 @@ public enum RecorderValues {
     public static let cameraLargestSize = FrameSize(width: 1920, height: 1080)
     /// How long a camera file's tick waits for a frame captured after it (D74).
     public static let cameraDecisionDelay = Duration.milliseconds(500)
+    /// No file starts before this, nor before every source expected at the start has delivered (D94).
+    public static let startMinimum = Duration.seconds(3)
+    /// The files start by this at the latest, a source not up yet joining later (D94).
+    public static let startMaximum = Duration.seconds(10)
     /// How often the free space in the recording folder is checked.
     public static let freeSpaceCheckInterval = Duration.seconds(5)
     /// The longest detail lines wait in memory before the recording log gets them (D64).

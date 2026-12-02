@@ -85,7 +85,7 @@ final class CameraCapture: @unchecked Sendable {
         queue = DispatchQueue(label: "msr.camera.\(number)", qos: .userInteractive)
         let appliedDelay = pictureDelay
         let ticker = VideoFileTicker<RecordingManifest.CameraFile>(
-            captureStart: context.now(), decisionDelay: RecorderValues.cameraDecisionDelay
+            captureStart: context.now(), decisionDelay: RecorderValues.cameraDecisionDelay, startGate: context.startGate
         ) {
             [context, uniqueID, number, name, frameSize, guides, appliedDelay] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimCameraFileName(tick: firstTick, number: number, camera: name)

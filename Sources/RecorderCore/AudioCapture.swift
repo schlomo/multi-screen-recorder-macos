@@ -237,6 +237,13 @@ final class AudioCapture: @unchecked Sendable {
         }
     }
 
+    /// This capture as a source the recording's start waits for (D94), and the start once decided.
+    private let gateSource: Int?
+    private var recordingStart: Int64?
+    /// The audio to place, as it came while the recording's start was not decided, its latest second.
+    private var held: [(channels: [[Float]], time: Int64, appliedBefore: Double, applied: Double)] = []
+    private static let heldBeforeStart: Int64 = 1_000_000_000
+
     init(
         id: AudioTracker.SourceID, number: Int, name: String, source: any AudioBufferSource, context: RecordingContext,
         guides: GuideTrackFeed, reports: AudioCaptureReports,
@@ -262,6 +269,7 @@ final class AudioCapture: @unchecked Sendable {
         noAudio = id == .systemAudio ? nil : .recording()
         self.makeWriter = makeWriter ?? Self.audioFileWriter(timecode: context.timecode)
         queue = DispatchQueue(label: "msr.audio.\(number)", qos: .userInteractive)
+        gateSource = context.startGate.expect()
     }
 
     /// The writer of a recording: an `AudioFileWriter`. A function, not a
@@ -422,6 +430,22 @@ final class AudioCapture: @unchecked Sendable {
     /// was not placed: an audio input starts its next file only with sound,
     /// which its detector decides (D69); the system audio starts it here.
     private func place(_ channels: [[Float]], at time: Int64, appliedBefore: Double, applied: Double) -> Bool {
+        guard let start = context.startGate.start(delivered: gateSource, at: now()) else {
+            held.append((channels, time, appliedBefore, applied))
+            held.removeAll { $0.time < time - Self.heldBeforeStart }
+            return true
+        }
+        if recordingStart == nil {
+            // Nothing is placed before the recording's start (D94): the audio held so far is placed from it on.
+            recordingStart = start
+            let replay = held
+            held = []
+            for audio in replay { _ = placeFromStart(audio.channels, at: audio.time, appliedBefore: audio.appliedBefore, applied: audio.applied) }
+        }
+        return placeFromStart(channels, at: time, appliedBefore: appliedBefore, applied: applied)
+    }
+
+    private func placeFromStart(_ channels: [[Float]], at time: Int64, appliedBefore: Double, applied: Double) -> Bool {
         let count = channels[0].count
         let startsNextHere = noAudio == nil
         // A file starting here counts the correction from this audio's
@@ -451,7 +475,7 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     private func startTimeline(channelCount: Int, appliedBefore: Double) {
-        timeline = AudioFileTimeline()
+        timeline = AudioFileTimeline(notBefore: recordingStart ?? 0)
         self.channelCount = channelCount
         fileApplied = (appliedBefore, appliedBefore)
     }

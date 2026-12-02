@@ -81,5 +81,5 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
 }
 
 private func printError(_ text: String) {
-    FileHandle.standardError.write(Data(text.utf8))
+    StandardErrorWriter.shared.write(text)
 }

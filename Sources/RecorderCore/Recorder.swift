@@ -186,10 +186,13 @@ public final class Recorder {
     init(
         settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
         calibration: Calibration, devices: RecorderDevices, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
-        audioDelayInterval: Duration = AudioDelay.interval, unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter
+        audioDelayInterval: Duration = AudioDelay.interval, unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter,
+        startGate: StartGate = StartGate()
     ) throws(RecorderStartError) {
         self.devices = devices
         self.calibration = calibration
+        audioDelays = AudioDelays(audioInputDelays: Dictionary(
+            calibration.microphones.map { ($0.uid, $0.audioInputDelay) }, uniquingKeysWith: { first, _ in first }))
         self.cameraFrameWatch = cameraFrameWatch
         self.audioDelayInterval = audioDelayInterval
         self.unrecoveredAfter = unrecoveredAfter
@@ -212,7 +215,8 @@ public final class Recorder {
         } catch {
             throw RecorderStartError("Cannot create the recording folder \(folder.path(percentEncoded: false))", underlying: error)
         }
-        context = RecordingContext(folder: folder, started: started, timeZone: timeZone, clock: SharedClock(reading: reading), app: app)
+        context = RecordingContext(
+            folder: folder, started: started, timeZone: timeZone, clock: SharedClock(reading: reading), app: app, startGate: startGate)
         self.settings = settings
         screensRead = screens
         self.readsScreens = readsScreens

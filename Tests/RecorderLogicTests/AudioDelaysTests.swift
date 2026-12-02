@@ -28,6 +28,20 @@ import Testing
         #expect(delays.shown("b.mov") == .notInTheGuideTrackYet)
     }
 
+    /// A calibrated input puts the mix on the host clock (D94): from the start the reference, calibrated 0.56 s late,
+    /// is placed 0.56 s earlier; an input 0.54 s earlier than it is placed by the same clock, and a calibrated input
+    /// is the zero even when another is earlier.
+    @Test func aCalibratedInputPlacesTheMixOnTheHostClock() {
+        var delays = AudioDelays(audioInputDelays: ["R": 0.56])
+        let first = delays.update(files: recorded(["a.mov"]), reference: "r.mov")
+        #expect(rounded(first.earlierBy) == ["r.mov": 0.56, "a.mov": nil])
+        let measured = delays.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": -0.54], at: 20)
+        #expect(rounded(measured.earlierBy) == ["r.mov": 0.56, "a.mov": 0.02])
+        var pinnedLater = AudioDelays(audioInputDelays: ["A": 0.02])
+        let outcome = pinnedLater.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.1, "b.mov": -0.2], at: 20)
+        #expect(rounded(outcome.earlierBy) == ["r.mov": 0, "a.mov": 0.02, "b.mov": 0])
+    }
+
     /// An input whose file had sound in 3 measurements without a counted window has no clear sound to sync; it
     /// joins the guide track once a window counts (D80).
     @Test func anInputWithSoundButNoCountedWindowHasNoClearSoundToSync() {

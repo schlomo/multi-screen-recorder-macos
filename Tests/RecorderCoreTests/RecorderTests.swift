@@ -226,7 +226,8 @@ extension GlobalRecordingLog {
         private func start(
             readsScreens: Bool = false, cameraMode: CameraMode = .none, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
             inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
-            unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter, calibration: Calibration = Calibration()
+            unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter, calibration: Calibration = Calibration(),
+            startGate: StartGate = .open
         ) throws {
             var settings = Settings.defaults
             settings.auto = false
@@ -286,7 +287,7 @@ extension GlobalRecordingLog {
                 calibration: calibration,
                 // By default measured only when a test calls `measureAudioDelays`, never by the timer mid-test.
                 devices: devicesUsed, cameraFrameWatch: cameraFrameWatch, audioDelayInterval: audioDelayInterval,
-                unrecoveredAfter: unrecoveredAfter)
+                unrecoveredAfter: unrecoveredAfter, startGate: startGate)
         }
 
         private var source: AudioCaptureTests.StandInSource { sources.last }
@@ -1479,6 +1480,24 @@ extension GlobalRecordingLog {
             #expect(file.pictureDelay == 0.4)
             let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
             #expect(log.contains("\(file.name): 1 frame arrived after its tick was decided and was placed late"))
+        }
+
+        /// Every file starts together, once every source has delivered and the minimum has passed (D94).
+        @Test func aCameraAndAnAudioInputStartTheirFilesAtTheSameTick() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real, startGate: StartGate(minimum: .milliseconds(700), maximum: .seconds(3)))
+            let camera = try #require(cameras.last)
+            try await wait("both files") {
+                try? camera.sendFrame()
+                // As a microphone's: stamped when captured, shortly before it arrives.
+                try? send(0.5, buffers: 1, from: Int64(readClocks().host) - 20_000_000)
+                let manifest = try? manifestOnDisk()
+                return manifest?.cameraFiles.count == 1 && manifest?.audioFiles.count == 1
+            }
+            let summary = await stop()
+            let cameraStart = try #require(summary.manifest.cameraFiles.first?.start)
+            #expect(cameraStart >= 0.7)
+            #expect(summary.manifest.audioFiles.map(\.start) == [cameraStart])
         }
 
         @Test func anUncalibratedCameraIsRecordedAsCaptured() async throws {
