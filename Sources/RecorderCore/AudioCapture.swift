@@ -298,12 +298,18 @@ final class AudioCapture: @unchecked Sendable {
             })
     }
 
+    /// The recording's stop moment, told as Stop is pressed: no audio at or after it is placed, and a file ending
+    /// before the capture stops ends there too (D94).
+    func stopping(at endAt: Int64) {
+        queue.sync { self.endAt = endAt }
+    }
+
     /// Stops the capture at the recorder's request and finalizes its file;
     /// returns once every file's end was reported. With `endAt`, the recording's stop moment, its file ends there: a
     /// calibrated input records on until its sound of that moment came (D94).
     func stop(endAt: Int64? = nil) async {
         if let endAt {
-            queue.sync { self.endAt = endAt }
+            stopping(at: endAt)
             let waiting = endAt + audioInputDelay + RecorderValues.audioEndMargin.nanoseconds - now()
             if waiting > 0 { try? await Task.sleep(for: .nanoseconds(waiting)) }
         }
@@ -449,6 +455,7 @@ final class AudioCapture: @unchecked Sendable {
     /// was not placed: an audio input starts its next file only with sound,
     /// which its detector decides (D69); the system audio starts it here.
     private func place(_ channels: [[Float]], at time: Int64, appliedBefore: Double, applied: Double) -> Bool {
+        if let endAt, time >= endAt { return true }
         guard let start = context.startGate.start(delivered: gateSource, at: now()) else {
             held.append((channels, time, appliedBefore, applied))
             held.removeAll { $0.time < time - Self.heldBeforeStart }
@@ -552,6 +559,7 @@ final class AudioCapture: @unchecked Sendable {
                 channels: description.channels, start: TickGrid.recording.seconds(ofTick: firstTick),
                 timecode: context.timecode.text(ofTick: firstTick))
             entry.inputVolume = inputVolume?().map(InputVolumeChanges.rounded)
+            if case .input = id, audioInputDelay != 0 { entry.audioInputDelay = Double(audioInputDelay) / 1e9 }
             open = OpenFile(writer: writer, entry: entry)
             reports.fileStarted(entry)
             return true

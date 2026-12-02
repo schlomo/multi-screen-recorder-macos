@@ -693,6 +693,7 @@ import Testing
         await capture.stop()
         let file = try #require(reported.ended.first?.file)
         #expect(abs(file.start - 1) < 0.04)
+        #expect(file.audioInputDelay == 0.5)
         let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
         #expect(firstSound < 0.01)
     }
@@ -705,6 +706,20 @@ import Testing
         let end = try #require(file.end)
         #expect(abs(end - 2) < 0.001)
         #expect(writer.endPosition == .some(Int64(RecorderValues.audioSampleRate)))
+    }
+
+    /// Sound after the stop moment starts no file and adds to none (D94): every file ends at Stop.
+    @Test func soundAfterTheStopMomentStartsNoFile() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<10)
+        try send(0, buffers: 10..<(10 + buffersOfNoAudio + 10))
+        try await reported.waitForFileEnds(1)
+        let restart = 10 + buffersOfNoAudio + 10
+        capture.stopping(at: time(ofBuffer: restart - 5))
+        try send(0.25, buffers: restart..<(restart + 10))
+        await capture.stop()
+        #expect(reported.started.count == 1)
+        #expect(reported.ended.count == 1)
     }
 
     @Test func noAudioEndsTheFileAndTheSoundStartsTheNext() async throws {

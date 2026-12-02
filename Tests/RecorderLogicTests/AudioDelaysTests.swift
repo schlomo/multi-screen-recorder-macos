@@ -28,31 +28,20 @@ import Testing
         #expect(delays.shown("b.mov") == .notInTheGuideTrackYet)
     }
 
-    /// A calibrated input puts the mix on the host clock (D94): from the start the reference, calibrated 0.56 s late,
-    /// is placed 0.56 s earlier; an input 0.54 s earlier than it is placed by the same clock; a calibrated input
-    /// keeps the mix in line when its calibration no longer fits: the zero is never after the earliest input, nor more
-    /// than the sync limit before the latest.
-    @Test func aCalibratedInputPlacesTheMixOnTheHostClock() {
-        var delays = AudioDelays(audioInputDelays: ["R": 0.56])
+    /// A calibrated input's sound is already on the host clock (D94); one alone is placed by its lag like any input,
+    /// the earliest input being the mix's zero.
+    @Test func aCalibratedInputAloneIsPlacedByItsLag() {
+        var delays = AudioDelays(calibrated: ["R"])
         let first = delays.update(files: recorded(["a.mov"]), reference: "r.mov")
-        #expect(rounded(first.earlierBy) == ["r.mov": 0.56, "a.mov": nil])
-        let measured = delays.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": -0.54], at: 20)
-        #expect(rounded(measured.earlierBy) == ["r.mov": 0.56, "a.mov": 0.02])
-        var pinnedLater = AudioDelays(audioInputDelays: ["A": 0.02])
-        let outcome = pinnedLater.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.1, "b.mov": -0.2], at: 20)
-        #expect(rounded(outcome.earlierBy) == ["r.mov": 0.2, "a.mov": 0.3, "b.mov": 0])
-        var calibratedFarLate = AudioDelays(audioInputDelays: ["R": 2])
-        let farLate = calibratedFarLate.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.5], at: 20)
-        #expect(rounded(farLate.earlierBy) == ["r.mov": 0.3, "a.mov": 0.8])
-        #expect(farLate.lines.contains { $0.hasSuffix("(the mix's zero: a.mov less the sync limit, as the calibration of r.mov no longer fits)") },
-                "\(farLate.lines)")
-        #expect(measured.lines.contains { $0.hasSuffix("(the mix's zero: the host clock by the calibration of r.mov)") }, "\(measured.lines)")
+        #expect(rounded(first.earlierBy) == ["r.mov": 0, "a.mov": nil])
+        let measured = delays.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": -0.04], at: 20)
+        #expect(rounded(measured.earlierBy) == ["r.mov": 0.04, "a.mov": 0])
     }
 
     /// Two calibrated inputs are both on the host clock: a lag measured between them is taken as 0, as a repeating sound
     /// can fool the measurement by a hundred milliseconds (D94); an input not calibrated is placed by its lag.
     @Test func aLagBetweenTwoCalibratedInputsIsTakenAsZero() {
-        var delays = AudioDelays(audioInputDelays: ["R": 0, "A": 0])
+        var delays = AudioDelays(calibrated: ["R", "A"])
         let outcome = delays.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.12, "b.mov": 0.3], at: 20)
         #expect(rounded(outcome.earlierBy) == ["r.mov": 0, "a.mov": 0, "b.mov": 0.3])
         #expect(outcome.lines.contains("a.mov: lag 120 ms late taken as 0, as a.mov and r.mov are both calibrated"), "\(outcome.lines)")

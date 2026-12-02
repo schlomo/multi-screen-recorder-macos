@@ -189,6 +189,20 @@ import Testing
         #expect(loudness(rate * 7 / 4..<rate * 9 / 4) > 0.02)
     }
 
+    /// A file finished at an earlier end than what was appended ends there, as at Stop (D94).
+    @Test func aFileFinishedEarlierEndsThere() async throws {
+        defer { removeScratch() }
+        let url = scratch.appending(path: "earlier.mov")
+        let writer = try AudioFileWriter(url: url, description: microphone(channels: 1), firstTick: 0, timecode: Timecode(start: start, timeZone: berlin))
+        try await writeTone(writer, channels: 1, from: 0, samples: rate * 3)
+        try await writer.finish(endPosition: Int64(rate * 2))
+
+        let asset = AVURLAsset(url: url)
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        #expect(try decodedSamples(of: track, asset: asset).count == rate * 2)
+        #expect(abs(try await asset.load(.duration).seconds - 2) < 0.001)
+    }
+
     /// A file the process never finalized, as after a crash, is readable up
     /// to its last fragment of 2 s, with its timecode and metadata.
     @Test func anUnfinalizedAudioFileIsReadableUpToItsLastFragment() async throws {

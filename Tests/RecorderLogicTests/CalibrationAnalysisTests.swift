@@ -32,7 +32,7 @@ import Testing
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
         let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas)
         #expect(flashes.count == 10)
-        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed, agreement: 1.0 / 30))
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed))
         #expect(abs(found.delay - 0.185) < 1.0 / 30)
         #expect(found.agreeing == 10)
     }
@@ -44,14 +44,14 @@ import Testing
 
     @Test func theLargestGroupCountsItsSignals() throws {
         let fiveAgree = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.2 : 0.05 * Double($0.offset)) }
-        let found = try #require(CalibrationAnalysis.delay(of: fiveAgree, aimed: Self.aimed, agreement: 1.0 / 30))
+        let found = try #require(CalibrationAnalysis.delay(of: fiveAgree, aimed: Self.aimed))
         #expect(found.agreeing == 5)
-        #expect(CalibrationAnalysis.delay(of: [], aimed: Self.aimed, agreement: 1.0 / 30) == nil)
+        #expect(CalibrationAnalysis.delay(of: [], aimed: Self.aimed) == nil)
     }
 
     @Test func outliersDoNotMoveTheDelay() throws {
         let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 7 ? 0.2 : 0.6 - 0.1 * Double($0.offset - 7)) }
-        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, agreement: 1.0 / 30))
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed))
         #expect(abs(found.delay - 0.2) < 1e-9)
         #expect(found.agreeing == 7)
     }
@@ -60,10 +60,20 @@ import Testing
     /// group has the signals needed.
     @Test func aDelayBeyondTheSearchWindowHasTooFewAgreeing() {
         let signals = Self.aimed.map { $0 + 1.45 }
-        for agreement in [CalibrationAnalysis.toneAgreement, 1.0 / 30] {
-            let found = CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, agreement: agreement)
-            #expect((found?.agreeing ?? 0) < CalibrationAnalysis.signalsNeeded)
-        }
+        let found = CalibrationAnalysis.delay(of: signals, aimed: Self.aimed)
+        #expect((found?.agreeing ?? 0) < CalibrationAnalysis.signalsNeeded)
+    }
+
+    @Test(arguments: [
+        (CalibrationAnalysis.Agreement(delay: 0.2, agreeing: 6), true),
+        (CalibrationAnalysis.Agreement(delay: 0.2, agreeing: 5), false),
+        (CalibrationAnalysis.Agreement(delay: -0.02, agreeing: 10), true),
+        (CalibrationAnalysis.Agreement(delay: -0.03, agreeing: 10), false),
+        (CalibrationAnalysis.Agreement(delay: 0.8, agreeing: 10), true),
+        (CalibrationAnalysis.Agreement(delay: 0.81, agreeing: 10), false),
+    ])
+    func aValueIsKeptWithSixAgreeingWithinItsRange(agreed: CalibrationAnalysis.Agreement, kept: Bool) {
+        #expect(CalibrationAnalysis.accepts(agreed, within: Calibration.audioInputDelays) == kept)
     }
 
     @Test func theToneIsTheSweepAtItsLevelWithSoftEdges() {
@@ -80,7 +90,7 @@ import Testing
         let samples = microphoneHearing([(tone, 0.558, 1.5), (tone, 0.578, 0.9)])
         let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
         #expect(tones.count == 10)
-        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed, agreement: CalibrationAnalysis.toneAgreement))
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed))
         #expect(abs(found.delay - 0.558) < 0.0005)
         #expect(found.agreeing == 10)
     }
@@ -91,8 +101,19 @@ import Testing
         let click = (0..<240).map { Float($0 % 2 == 0 ? 1 : -1) }
         let samples = microphoneHearing([(tone, 0.3, 0.5), (click, 0.1, 0.9)])
         let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
-        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed, agreement: CalibrationAnalysis.toneAgreement))
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed))
         #expect(abs(found.delay - 0.3) < 0.0005)
+        #expect(found.agreeing == 10)
+    }
+
+    /// A quiet room: the calibration tone stands far above the noise.
+    @Test func aQuietMicrophoneHearingTheCalibrationTonesHasAllAgreeing() throws {
+        let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
+        let samples = microphoneHearing([(tone, 0.033, 0.2)], noise: 0.0001)
+        let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed))
+        #expect(abs(found.delay - 0.033) < 0.0005)
+        #expect(found.agreeing == 10)
     }
 
     @Test func aMicrophoneHearingOnlyNoiseHasNoCalibrationTones() {

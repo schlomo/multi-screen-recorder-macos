@@ -35,7 +35,7 @@ public struct AudioDelays: Sendable {
 
     public struct Outcome: Equatable, Sendable {
         /// Each device's newest file: the seconds the guide track places it earlier, its audio delay less the mix's
-        /// zero (the smallest of those mixed, or a calibrated input's, D94); nil while it is not mixed.
+        /// zero, the smallest of those mixed; nil while it is not mixed.
         public var earlierBy: [String: Double?] = [:]
         /// Each file with an audio delay against the anchor, the anchor's own files at 0.
         public var delays: [String: Entry] = [:]
@@ -116,11 +116,12 @@ public struct AudioDelays: Sendable {
         1 + newest.keys.filter { $0 != anchor && countedWindows[$0, default: 0] >= RecorderValues.audioDelayGroupWindows }.count
     }
 
-    /// Each calibrated input's audio input delay, by its device's UID (D94).
-    private let audioInputDelays: [String: Double]
+    /// The calibrated inputs, by their devices' UIDs: their sound is placed earlier by their audio input delay as it
+    /// comes, so it is on the host clock (D94).
+    private let calibrated: Set<String>
 
-    public init(audioInputDelays: [String: Double] = [:]) {
-        self.audioInputDelays = audioInputDelays
+    public init(calibrated: Set<String> = []) {
+        self.calibrated = calibrated
     }
 
     /// `files` maps each audio input's newest file, while its capture runs, to its device's UID, `reference`
@@ -200,7 +201,7 @@ public struct AudioDelays: Sendable {
                 continue
             }
             // Two calibrated inputs are both on the host clock: the calibration decides (D94).
-            let bothCalibrated = audioInputDelays[newest[name]!] != nil && audioInputDelays[referenceUID] != nil
+            let bothCalibrated = calibrated.contains(newest[name]!) && calibrated.contains(referenceUID)
             if bothCalibrated, lag != 0 {
                 lines.append("\(name): lag \(AudioDelay.text(lag)) taken as 0, as \(name) and \(reference) are both calibrated")
             }
@@ -212,15 +213,9 @@ public struct AudioDelays: Sendable {
         let delays = Dictionary(uniqueKeysWithValues: self.newest.compactMap { uid, name in delay(of: name).map { (uid, $0) } })
         let mixed = GuideTrackMembership.mixed(delays, reference: referenceUID)
         let mixedDelays = delays.filter { mixed.contains($0.key) }
-        // A calibrated input mixed, the reference first, puts the mix on the host clock (D94); otherwise the earliest is not
-        // moved. The zero stays between the latest input less the sync limit and the earliest, so no input is clamped out of
-        // line with the others or moved more than the limit when a calibration no longer fits.
-        let pin = mixedDelays[referenceUID] != nil && audioInputDelays[referenceUID] != nil
-            ? referenceUID : mixedDelays.keys.filter { audioInputDelays[$0] != nil }.sorted().first
-        let earliest = mixedDelays.values.min() ?? 0
-        let latest = mixedDelays.values.max() ?? 0
-        let pinned = pin.map { mixedDelays[$0]! - audioInputDelays[$0]! }
-        let zero = pinned.map { min(earliest, max(latest - RecorderValues.guideTrackSyncLimit, $0)) } ?? earliest
+        // A calibrated input's sound is already on the host clock (D94), so no input is earlier than it: the earliest is
+        // the zero.
+        let zero = mixedDelays.values.min() ?? 0
         var outcome = Outcome()
         apart = [:]
         for (uid, name) in self.newest {
@@ -231,15 +226,7 @@ public struct AudioDelays: Sendable {
         earlierBy = outcome.earlierBy
         // By delay, then by file name, so inputs with the same delay name the same zero every time.
         let byDelay = mixedDelays.map { (delay: $0.value, name: self.newest[$0.key]!) }.sorted { ($0.delay, $0.name) < ($1.delay, $1.name) }
-        let earliestName = byDelay.first?.name
-        let latestName = byDelay.last?.name
-        let zeroName: String? = switch (pin, pinned) {
-        case let (pin?, pinned?) where zero == pinned: "the host clock by the calibration of \(self.newest[pin]!)"
-        case let (pin?, _?): zero == earliest
-            ? "\(earliestName!), as the calibration of \(self.newest[pin]!) no longer fits"
-            : "\(latestName!) less the sync limit, as the calibration of \(self.newest[pin]!) no longer fits"
-        default: earliestName
-        }
+        let zeroName = byDelay.first?.name
         for name in carriedOver {
             lines.append("\(name): \(apart[name] == nil ? "in the guide track" : "not in the guide track") with the carried-over audio delay")
         }

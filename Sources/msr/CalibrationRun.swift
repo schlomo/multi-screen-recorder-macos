@@ -10,8 +10,6 @@ import RecorderLogic
 final class CalibrationRun: RecorderObserver {
     /// What the screens say below the countdown.
     static let message = "Please stay quiet.\nKeep the cameras pointed at the screens."
-    /// How long the sources get to start before the first flash, in seconds: past the common start's minimum.
-    static let startTime = Double(RecorderValues.commonStartMinimum.components.seconds) + 1
 
     private let tell: @MainActor (String) -> Void
 
@@ -34,7 +32,10 @@ final class CalibrationRun: RecorderObserver {
             readyCheckFacts: readyCheckFacts, observer: self, calibration: Calibration())
         let times: CalibrationSignals.Times
         do {
-            times = try await CalibrationSignals(message: Self.message).run(lead: Self.startTime)
+            let signals = try CalibrationSignals(message: Self.message)
+            // The flashes start once every file has started, by the common start's maximum at the latest.
+            while !recorder.commonStartPassed { try? await Task.sleep(for: .milliseconds(100)) }
+            times = await signals.run()
             try await Task.sleep(for: .seconds(1))
         } catch {
             _ = await recorder.stop()
@@ -74,11 +75,11 @@ extension CalibrationOutcome {
             "\($0.name): sound \(ms($0.audioInputDelay)) ms late, \(tonesAgreeing[$0.uid] ?? 0) of \(tonesAimed) calibration tones agree"
         }
         if !camerasNotMeasured.isEmpty {
-            let range = CalibrationMeasurement.pictureDelays
+            let range = Calibration.pictureDelays
             lines.append("Not measured, \(needed) \(flashesShown) flashes agree within a frame, or not \(ms(range.lowerBound)) to \(ms(range.upperBound)) ms after them: \(list(camerasNotMeasured)). Point it at a screen and calibrate again.")
         }
         if !microphonesNotMeasured.isEmpty {
-            let range = CalibrationMeasurement.audioInputDelays
+            let range = Calibration.audioInputDelays
             lines.append(tonesPlayed
                 ? "Not measured, \(needed) \(tonesAimed) calibration tones agree within a frame, or not \(ms(range.lowerBound)) to \(ms(range.upperBound)) ms after them: \(list(microphonesNotMeasured))."
                 : "Not measured, no calibration tone is played on a speaker that is not built in or wired: \(microphonesNotMeasured.map(\.name).joined(separator: ", ")).")

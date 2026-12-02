@@ -263,6 +263,23 @@ import Testing
         #expect(systemObject.keys.contains("inputVolume") == false)
     }
 
+    /// An audio input's file has the shift its calibration applied, null when not calibrated; the system audio's file
+    /// has none (D94).
+    @Test func anAudioInputsFileHasItsAudioInputDelay() throws {
+        var input = RecordingManifest.AudioFile(
+            name: "a.mov", audioSource: "Razer Seiren V3 Mini", audioSourceUID: "R", channels: .mono(1), start: 0, timecode: "t")
+        let uncalibrated = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(input)) as? [String: Any])
+        #expect(uncalibrated["audioInputDelay"] is NSNull)
+        input.audioInputDelay = 0.033
+        let calibrated = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(input)) as? [String: Any])
+        #expect(calibrated["audioInputDelay"] as? Double == 0.033)
+        #expect(try JSONDecoder().decode(RecordingManifest.AudioFile.self, from: JSONEncoder().encode(input)) == input)
+        let system = RecordingManifest.AudioFile(
+            name: "s.mov", audioSource: "System audio", audioSourceUID: nil, channels: .stereo, start: 0, timecode: "t")
+        let systemObject = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(system)) as? [String: Any])
+        #expect(systemObject.keys.contains("audioInputDelay") == false)
+    }
+
     /// Each recorded audio input's newest file, whether the new file starts before or after its earlier one's
     /// end is told, a file that ended staying its device's newest until the next starts (D80).
     @Test(arguments: [true, false]) func eachAudioInputsNewestFileIsTheLatestToStart(endFirst: Bool) {

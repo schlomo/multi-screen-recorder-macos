@@ -3606,13 +3606,24 @@ architect's reading.
     starts with the sound of the common start and raw files stack in an
     editor without timecode. The guide track and the audio delay
     measurement get the same shifted sound; the recorder gives
-    `AudioDelays` each calibrated input's delay as 0, as it is already on
-    the host clock.
+    `AudioDelays` which inputs are calibrated. As their sound is already
+    on the host clock, the mix's zero is again the earliest input, as in
+    D80: the zero pinned to a calibrated input ("Applied" above) is
+    dropped, as it took the delay off twice. The shift applied is the
+    audio file's `audioInputDelay` in `recording.json`, so a wrong
+    calibration baked into a raw file can be undone.
   - Every audio file still being written at Stop ends at the stop moment
     (`stoppedAt`); a calibrated input records on until its sound of that
     moment came, plus a margin of 200 ms (`RecorderValues.audioEndMargin`).
     Measured on the owner's Mac: all files start at 3.0 s, audio ends at
-    35.108 s, video at 35.133 s (video ends at its next tick).
+    35.108 s, video at 35.133 s (video ends at its next tick). The stop
+    moment is told to every audio capture as Stop is pressed: no audio
+    at or after it is placed. A file with less sound than the stop
+    moment is not padded to it (known limit).
+  - Cameras too need their flashes within 1/30 s, not a frame of their
+    own format: a camera file's frames are on its 30 fps ticks. The
+    flashes start 1 s after the common start, not at a fixed 4 s, so a
+    slow camera's late start loses none.
   - Between two calibrated inputs (the input and the reference) a lag
     measured live is taken as 0 and logged: a repeating test beep fooled
     the window measurement by about 120 ms on the owner's Mac, and two
@@ -3620,7 +3631,6 @@ architect's reading.
     decides.
   - The calibration screens show a large countdown of whole seconds to
     the run's end (the last flash plus 1 s) with "Please stay quiet." and
-    "Keep the cameras pointed at the screens." below it, from the run's
-    start (the sources' start time, 4 s, is now the signals' lead); the
-    wizard and the prompt of `msr calibrate` say it in plainer words.
+    "Keep the cameras pointed at the screens." below it, from the first
+    flash's lead; the wizard and the prompt of `msr calibrate` say it in plainer words.
 

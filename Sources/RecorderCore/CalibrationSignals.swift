@@ -5,7 +5,7 @@ import QuartzCore
 import RecorderLogic
 
 /// A calibration run's signals (D94): a black window on every screen with
-/// a countdown to the last flash and the instruction below it, white flashes on all of them, each with a calibration tone on the
+/// a countdown to the run's end and the instruction below it, white flashes on all of them, each with a calibration tone on the
 /// default output aimed at the moment the flash is shown. The times are on
 /// the host clock, in nanoseconds.
 @MainActor

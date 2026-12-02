@@ -522,9 +522,8 @@ How much later a microphone's sound arrives than the host clock says,
 in seconds, measured against the host clock by a calibration run. It
 puts a calibrated microphone's audio on the host clock: it is placed
 earlier by it as it comes, so its file starts with the sound of the
-common start, and the "Audio inputs" guide track's zero is the input's
-audio delay, kept at or before the earliest input's and at most 0.8 s
-before the latest's. Not the audio delay, which is between audio inputs, measured while recording (D94).
+common start; the shift applied is the audio file's `audioInputDelay`
+in `recording.json`. Not the audio delay, which is between audio inputs, measured while recording (D94).
 
 ## Calibration run
 

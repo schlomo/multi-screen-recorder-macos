@@ -42,15 +42,9 @@ public struct NotMeasured: Equatable, Sendable {
 }
 
 public enum CalibrationMeasurement {
-    /// The picture delays kept: a camera's frames wait at most `cameraDecisionDelay` for their tick.
-    public static let pictureDelays = 0.0...0.4
-    /// The audio input delays kept: a little below 0 is the speaker's reported delay being a little off; more means
-    /// the reference is wrong.
-    public static let audioInputDelays = -0.02...0.8
-
     /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file, against
     /// the flashes and calibration tones (seconds on the recording's shared clock); `formats` are the camera files'
-    /// formats, by file name. A camera's flashes agree within one frame of its format.
+    /// formats, by file name.
     public static func measure(
         folder: URL, manifest: RecordingManifest, flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
     ) async throws -> CalibrationOutcome {
@@ -65,8 +59,8 @@ public enum CalibrationMeasurement {
             }
             let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: file.name))
             let found = CalibrationAnalysis.flashes(times: times.map { $0 + file.start }, lumas: lumas)
-            let agreed = CalibrationAnalysis.delay(of: found, aimed: flashes, agreement: 1 / format.maxFramesPerSecond)
-            if let agreed, agreed.agreeing >= CalibrationAnalysis.signalsNeeded, pictureDelays.contains(agreed.delay) {
+            let agreed = CalibrationAnalysis.delay(of: found, aimed: flashes)
+            if let agreed, CalibrationAnalysis.accepts(agreed, within: Calibration.pictureDelays) {
                 outcome.calibration.cameras.append(Calibration.Camera(
                     uniqueID: file.cameraUniqueID, name: file.camera, format: format.description, pictureDelay: agreed.delay,
                     measured: day))
@@ -79,8 +73,8 @@ public enum CalibrationMeasurement {
             guard let uid = file.audioSourceUID, seen.insert(uid).inserted else { continue }
             let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
             let found = CalibrationAnalysis.tones(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
-            let agreed = CalibrationAnalysis.delay(of: found, aimed: tones, agreement: CalibrationAnalysis.toneAgreement)
-            if let agreed, agreed.agreeing >= CalibrationAnalysis.signalsNeeded, audioInputDelays.contains(agreed.delay) {
+            let agreed = CalibrationAnalysis.delay(of: found, aimed: tones)
+            if let agreed, CalibrationAnalysis.accepts(agreed, within: Calibration.audioInputDelays) {
                 outcome.calibration.microphones.append(Calibration.Microphone(
                     uid: uid, name: file.audioSource, audioInputDelay: agreed.delay, measured: day))
                 outcome.tonesAgreeing[uid] = agreed.agreeing

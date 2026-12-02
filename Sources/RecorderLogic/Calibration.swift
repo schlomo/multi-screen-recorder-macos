@@ -83,12 +83,26 @@ public struct Calibration: Codable, Equatable, Sendable {
         try prettyJSON(self)
     }
 
+    /// The picture delays a calibration run keeps: a camera's frames wait at most `cameraDecisionDelay` for their tick.
+    public static let pictureDelays = 0.0...0.4
+    /// The audio input delays a calibration run keeps: a little below 0 is the speaker's reported delay being a little
+    /// off; more means the reference is wrong.
+    public static let audioInputDelays = -0.02...0.8
+
+    /// The picture delay a recording applies: one in the range a calibration run keeps.
     public func pictureDelay(uniqueID: String, format: CameraFormat) -> Double? {
-        if case .calibrated(let camera) = state(uniqueID: uniqueID, format: format) { camera.pictureDelay } else { nil }
+        guard case .calibrated(let camera) = state(uniqueID: uniqueID, format: format) else { return nil }
+        return Self.pictureDelays.contains(camera.pictureDelay) ? camera.pictureDelay : nil
     }
 
     public func audioInputDelay(uid: String) -> Double? {
         microphones.first { $0.uid == uid }?.audioInputDelay
+    }
+
+    /// The audio input delay a recording applies: one in the range a calibration run keeps, so a hand-edited value
+    /// cannot make Stop wait for minutes.
+    public func appliedAudioInputDelay(uid: String) -> Double? {
+        audioInputDelay(uid: uid).flatMap { Self.audioInputDelays.contains($0) ? $0 : nil }
     }
 
     public func state(uniqueID: String, format: CameraFormat) -> CameraState {

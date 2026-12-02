@@ -198,6 +198,9 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         /// An audio input's input volume at the file's start, 0 to 1; nil
         /// when it cannot be read, and for the system audio, which has none (D69).
         public var inputVolume: Double?
+        /// Seconds an audio input's sound was placed earlier by its calibration (D94); nil when not calibrated, and for
+        /// the system audio.
+        public var audioInputDelay: Double?
         /// The file's audio delays (D80), one entry per change; empty when
         /// never set, as for the system audio.
         public var delays: [Delay]
@@ -228,6 +231,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             clockDriftPpm = nil
             clockDriftCorrection = nil
             inputVolume = nil
+            audioInputDelay = nil
             delays = []
         }
 
@@ -243,7 +247,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
 
         private enum CodingKeys: String, CodingKey {
             case name, audioSource, audioSourceUID, channels, start, end, timecode, state, clockDriftPpm, clockDriftCorrection,
-                 inputVolume, delays
+                 inputVolume, audioInputDelay, delays
         }
 
         /// A file listed before `delays` existed reads with none: earlier recordings' delays are not read (D80).
@@ -260,11 +264,12 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             clockDriftPpm = try container.decodeIfPresent(Double.self, forKey: .clockDriftPpm)
             clockDriftCorrection = try container.decodeIfPresent(Double.self, forKey: .clockDriftCorrection)
             inputVolume = try container.decodeIfPresent(Double.self, forKey: .inputVolume)
+            audioInputDelay = try container.decodeIfPresent(Double.self, forKey: .audioInputDelay)
             delays = try container.decodeIfPresent([Delay].self, forKey: .delays) ?? []
         }
 
         /// `end`, `clockDriftPpm` and `clockDriftCorrection` are written as null until known;
-        /// `audioSourceUID` and `inputVolume`, null when it cannot be read, only for an audio input.
+        /// `audioSourceUID`, `inputVolume` (null when it cannot be read) and `audioInputDelay` only for an audio input.
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(name, forKey: .name)
@@ -277,7 +282,10 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(state, forKey: .state)
             try container.encode(clockDriftPpm, forKey: .clockDriftPpm)
             try container.encode(clockDriftCorrection, forKey: .clockDriftCorrection)
-            if audioSourceUID != nil { try container.encode(inputVolume, forKey: .inputVolume) }
+            if audioSourceUID != nil {
+                try container.encode(inputVolume, forKey: .inputVolume)
+                try container.encode(audioInputDelay, forKey: .audioInputDelay)
+            }
             try container.encode(delays, forKey: .delays)
         }
     }

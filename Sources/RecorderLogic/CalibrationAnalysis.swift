@@ -6,9 +6,9 @@ import Accelerate
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing: most of the 10 a run shows, so a chance group cannot pass.
     public static let signalsNeeded = 6
-    /// Microphones' signals agree within a frame at 30 fps, in seconds: an Osmo's microphone wanders by tens of
-    /// milliseconds within a run. A camera's agree within one frame of its format.
-    public static let toneAgreement = 1.0 / 30
+    /// Signals agree within one frame of the recording, in seconds: a camera file's frames are on its 30 fps ticks
+    /// whatever the camera's own rate, and an Osmo's microphone wanders by tens of milliseconds within a run.
+    public static let agreement = 1.0 / 30
     /// How far after its aimed time a signal is looked for: the Osmo's microphone comes about 0.56 s late.
     public static let longestDelay = 0.8
     /// How far before its aimed time a signal is looked for.
@@ -48,8 +48,7 @@ public enum CalibrationAnalysis {
     /// tone's shape, when it matches at least `toneMatchNeeded`. A cough, a key press or an echo has another shape.
     public static func tones(samples: [Float], start: Double, sampleRate: Double, aimed: [Double]) -> [Double] {
         let tone = tone(sampleRate: sampleRate)
-        var toneEnergy: Float = 0
-        vDSP_svesq(tone, 1, &toneEnergy, vDSP_Length(tone.count))
+        let toneEnergy = tone.reduce(0.0) { $0 + Double($1) * Double($1) }
         return aimed.compactMap { time in
             let first = max(0, Int(((time - earliest - start) * sampleRate).rounded()))
             let end = min(samples.count, Int(((time + longestDelay - start) * sampleRate).rounded()) + tone.count)
@@ -58,14 +57,16 @@ public enum CalibrationAnalysis {
             let lags = window.count - tone.count + 1
             var products = [Float](repeating: 0, count: lags)
             vDSP_conv(window, 1, tone, 1, &products, 1, vDSP_Length(lags), vDSP_Length(tone.count))
-            var squares = [Float](repeating: 0, count: window.count)
-            vDSP_vsq(window, 1, &squares, 1, vDSP_Length(window.count))
+            // In Double: a Float running sum keeps a residue of a loud sound that passed, which would make a quiet
+            // stretch's match meaningless.
+            let squares = window.map { Double($0) * Double($0) }
             var energy = squares[0..<tone.count].reduce(0, +)
             var best: (lag: Int, match: Float) = (0, 0)
             for lag in 0..<lags {
                 if lag > 0 { energy += squares[lag + tone.count - 1] - squares[lag - 1] }
-                let match = products[lag] / (toneEnergy * max(energy, 1e-12)).squareRoot()
-                if match > best.match { best = (lag, match) }
+                guard energy > 1e-12 else { continue }
+                let match = Float(Double(products[lag]) / (toneEnergy * energy).squareRoot())
+                if match > best.match, match <= 1.001 { best = (lag, match) }
             }
             guard best.match >= toneMatchNeeded else { return nil }
             return start + Double(first + best.lag) / sampleRate
@@ -84,14 +85,19 @@ public enum CalibrationAnalysis {
         }
     }
 
-    /// Each signal paired with the aimed time it follows within the search window; the largest group within
-    /// `agreement` of each other, nil without signals. A value needs `signalsNeeded` in it.
-    public static func delay(of signals: [Double], aimed: [Double], agreement: Double) -> Agreement? {
+    /// Each signal paired with the aimed time it follows within the search window; the largest group within half of
+    /// `agreement` around one of them, nil without signals.
+    public static func delay(of signals: [Double], aimed: [Double]) -> Agreement? {
         let delays = aimed.compactMap { time in
             signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
         }.sorted()
         let groups = delays.map { center in delays.filter { abs($0 - center) <= agreement / 2 } }
         guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
         return Agreement(delay: group[group.count / 2], agreeing: group.count)
+    }
+
+    /// Whether a value is kept: `signalsNeeded` agreeing, its delay within `range`.
+    public static func accepts(_ agreed: Agreement, within range: ClosedRange<Double>) -> Bool {
+        agreed.agreeing >= signalsNeeded && range.contains(agreed.delay)
     }
 }
