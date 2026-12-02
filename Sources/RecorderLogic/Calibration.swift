@@ -88,7 +88,7 @@ public struct Calibration: Codable, Equatable, Sendable {
         // The value as written, so one just outside a range never reads as inside it; calibrating needs a readable file.
         func check(_ name: String, _ what: String, _ value: Double, _ range: ClosedRange<Double>) throws(OutOfRange) {
             guard !range.contains(value) else { return }
-            let bounds = "\(Int(range.lowerBound * 1000)) to \(Int(range.upperBound * 1000)) ms"
+            let bounds = "\(Int((range.lowerBound * 1000).rounded())) to \(Int((range.upperBound * 1000).rounded())) ms"
             throw OutOfRange(problem: "\(name): \(what) \(value) s, not \(bounds); delete the calibration file and calibrate again")
         }
         for camera in cameras { try check(camera.name, "picture delay", camera.pictureDelay, Self.pictureDelays) }
