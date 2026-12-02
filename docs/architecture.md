@@ -86,11 +86,11 @@ D28).
   changes gets a new screen file (D30); HEVC in `.mov`, no tick ever
   dropped, a timecode track in every file (D21, D31); always SDR (D24).
   The recording resolution None records no screen and no camera:
-  audio only (D62, D74). No file starts before the start gate's start:
+  audio only (D62, D74). Every file starts at the common start: once
   every source expected has delivered and 3 s have passed, at most
-  10 s, then every file starts at the same tick; until then video holds
-  its newest frame and audio its last second, and a source still
-  missing joins as a late source does (D94).
+  10 s, the same tick for all; until then video holds its newest frame
+  and audio its last second, and a source still missing starts its
+  file when it delivers (D94).
 - Cameras (built in PR #27, D74): the camera mode none, default
   camera, all real (the default and auto mode's) or all (virtual
   cameras and iPhone cameras, Continuity Camera and Desk View, too);

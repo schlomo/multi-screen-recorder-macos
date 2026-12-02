@@ -91,10 +91,11 @@ import Testing
     }()
 
     /// A ticker whose writer is kept for inspection.
-    private func ticker(captureStart: Int64 = 0, drainTimeout: Duration = .milliseconds(50))
+    private func ticker(captureStart: Int64 = 0, drainTimeout: Duration = .milliseconds(50), startGate: StartGate = .open)
         -> (VideoFileTicker<RecordingManifest.ScreenFile>, () -> StandInWriter?) {
         nonisolated(unsafe) var made: StandInWriter?
-        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: captureStart, drainTimeout: drainTimeout) { firstTick throws(VideoFileWriterError) in
+        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(
+            captureStart: captureStart, drainTimeout: drainTimeout, startGate: startGate) { firstTick throws(VideoFileWriterError) in
             let writer = StandInWriter(firstTick: firstTick)
             made = writer
             return (writer, RecordingManifest.ScreenFile(
@@ -102,6 +103,30 @@ import Testing
                 start: TickGrid.recording.seconds(ofTick: firstTick), timecode: "00:00:00:00"))
         }
         return (ticker, { made })
+    }
+
+    /// A screen whose picture does not change sends one frame: its file starts at the common start by the feed's timer,
+    /// not at a next frame that never comes (D94).
+    @Test func aStillScreensFileStartsAtTheCommonStart() {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let (ticker, writer) = ticker(startGate: gate)
+        #expect(ticker.receive(frame, capturedAt: grid.time(ofTick: 15), arrivedAt: grid.time(ofTick: 15)) == .none)
+        #expect(ticker.waitsForTheCommonStart)
+        #expect(ticker.startIfDue(now: grid.time(ofTick: 89)) == .none)
+        guard case .fileStarted = ticker.startIfDue(now: grid.time(ofTick: 90)) else { Issue.record("no file"); return }
+        #expect(writer()?.firstTick == 90)
+        #expect(!ticker.waitsForTheCommonStart)
+        #expect(ticker.tick(now: grid.time(ofTick: 92)) == nil)
+        #expect(writer()?.written == [90, 91, 92])
+    }
+
+    /// A ticker that ends before its first frame is not waited for by the common start (D94).
+    @Test func aTickerEndingWithoutAFrameIsNotWaitedFor() async {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let other = gate.expect()
+        let (ticker, _) = ticker(startGate: gate)
+        #expect(await ticker.finish(now: grid.time(ofTick: 30), writeWaitingTicks: true) == nil)
+        #expect(gate.start(delivered: other, at: grid.time(ofTick: 90)) == grid.time(ofTick: 90))
     }
 
     @Test func theFileEndCarriesItsStartEntryAndItsFinalState() async throws {

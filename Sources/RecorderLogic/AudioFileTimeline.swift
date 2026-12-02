@@ -29,7 +29,7 @@ public struct AudioBufferPlacement: Equatable, Sendable {
 }
 
 /// One audio file's place on the tick grid: the file starts at the first
-/// tick after its first buffer and the recording's start, the samples before that tick are trimmed,
+/// tick after its first buffer and the common start, the samples before that tick are trimmed,
 /// and every sample after it is placed by sample count (D45). A gap up to
 /// `longestFilledGap` is filled with silence of exactly its length; a
 /// longer one ends the file. In a recording its buffers are the corrected
@@ -40,7 +40,7 @@ public struct AudioFileTimeline: Sendable {
     public let sampleRate: Int
     public let gapTolerance: Int64
     public let longestFilledGap: Int64
-    /// The recording's start: the file's first tick is never before it (D94).
+    /// The common start: the file's first tick is never before it (D94).
     public let notBefore: Int64
 
     /// The file's first tick, set by its first buffer.

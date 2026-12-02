@@ -291,13 +291,18 @@ even number (D11, D25, D30, D44).
 One of the instants, 1/30 s apart from the recording's start, at which
 every screen file and every camera file gets a frame (D11, D21, D74).
 
+## Common start
+
+The tick at which a recording's screen files, camera files and audio
+files start together: the first moment every source expected before it
+has delivered (an audio input's silence counts) and 3 s have passed, at
+the latest 10 s after t0. Nothing a source delivers before it is
+recorded; a source that delivers only later starts its file at its own
+first tick. Not the recording's start, t0 (D94).
+
 ## Start gate
 
-The rule for when a recording's files start: no screen file, camera
-file or audio file starts before every source expected at the start has
-delivered and 3 s have passed, at the latest 10 s; all then start at the
-same tick, and a source still missing joins as a late source does
-(D94).
+What decides the common start and holds every file back until it (D94).
 
 ## Decision delay
 

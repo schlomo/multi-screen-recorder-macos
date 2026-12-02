@@ -1500,6 +1500,21 @@ extension GlobalRecordingLog {
             #expect(summary.manifest.audioFiles.map(\.start) == [cameraStart])
         }
 
+        /// An audio input without sound has delivered: it does not hold the camera's file back to the latest common start.
+        @Test func aSilentAudioInputDoesNotHoldBackTheCommonStart() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real, startGate: StartGate(minimum: .milliseconds(700), maximum: .seconds(3)))
+            let camera = try #require(cameras.last)
+            try await wait("the camera file") {
+                try? camera.sendFrame()
+                try? send(0, buffers: 1, from: Int64(readClocks().host) - 20_000_000)
+                return (try? manifestOnDisk())?.cameraFiles.count == 1
+            }
+            let summary = await stop()
+            let cameraStart = try #require(summary.manifest.cameraFiles.first?.start)
+            #expect(cameraStart < 2)
+        }
+
         @Test func anUncalibratedCameraIsRecordedAsCaptured() async throws {
             cameras.connected.withLock { $0 = [Self.camera] }
             try start(cameraMode: .real)

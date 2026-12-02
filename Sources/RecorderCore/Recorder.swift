@@ -844,7 +844,7 @@ public final class Recorder {
             category: "recorder")
         switch action {
         case .start(let uniqueID, let format, let setsFormat, let frameSize, let number, let name, let isContinuity):
-            cameraFormats[uniqueID] = format
+            if cameraFormats[uniqueID] == nil { cameraFormats[uniqueID] = format }
             captureCount += 1
             let captureNumber = captureCount
             // Read before the callbacks capture self: Swift 6.3 rejects a use of self after them as a data race.

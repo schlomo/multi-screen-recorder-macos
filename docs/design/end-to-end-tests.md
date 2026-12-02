@@ -314,7 +314,8 @@ written to the millisecond after the timecode is taken), the guide
 tracks, no failure event, the played audio input and the system audio
 once; the recording ran from `started` to `ended` as long as the
 driver let it, and each file of a source no event names, the played
-audio input among them, starts within the settle time of the start;
+audio input among them, starts by the latest common start, 10 s, and
+the tolerance (D94);
 both end not before the stop and at most a finalize allowance of 3 s
 after it, as `ended` follows the finalizing of every file; each
 scenario prints that margin, so the runs calibrate the

@@ -94,7 +94,7 @@ struct SampleRecording {
                 .init(event: "screen disconnected", expected: .init(change: disconnect, kind: .immediate)),
             ],
             playedAudioInputs: [.init(name: "BlackHole 2ch", uid: "BlackHole2ch_UID", channels: 2)],
-            timeTolerance: 0.5, finalizeAllowance: 3, settleTime: 1, firstFrameLimit: 1)
+            timeTolerance: 0.5, finalizeAllowance: 3, settleTime: 1, firstFrameLimit: 1, latestCommonStart: 10)
     }
 
     func check(_ expectation: ManifestExpectation = expectation(), folder: [String]? = nil) -> ManifestCheck {
@@ -406,34 +406,34 @@ struct SampleRecording {
 
     @Test func aFileWithoutEventsRunsFromTheStartToTheStop() {
         var sample = SampleRecording()
-        sample.files[0]["start"] = 1.6
-        sample.files[0]["timecode"] = "08:27:23:09"
-        sample.files[0]["name"] = "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov"
+        sample.files[0]["start"] = 10.6
+        sample.files[0]["timecode"] = "08:27:32:09"
+        sample.files[0]["name"] = "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov"
         sample.files[1]["end"] = 12.0
         // Moved, the file is also out of the order of the starts: only the span lines matter here.
         let failures = sample.check().failures.filter { $0.contains(": starts at") || $0.contains(": ends at") }
         #expect(failures == [
-            "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov: starts at 1.6 s, expected by 1.5 s, the settle time and the tolerance after the start",
+            "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov: starts at 10.6 s, expected by 10.5 s, the latest common start and the tolerance",
             "2026-11-19 08.27.22 Audio 0 - System.mov: ends at 12.0 s, expected 16.5 s to 20.0 s, the stop",
         ])
     }
 
     @Test func thePlayedInputIsRecordedFromTheStart() {
         var sample = SampleRecording()
-        sample.files[2]["start"] = 3.0
-        sample.files[2]["timecode"] = "08:27:24:21"
-        sample.files[2]["name"] = "2026-11-19 08.27.24 Audio 1 - BlackHole 2ch.mov"
+        sample.files[2]["start"] = 11.0
+        sample.files[2]["timecode"] = "08:27:32:21"
+        sample.files[2]["name"] = "2026-11-19 08.27.32 Audio 1 - BlackHole 2ch.mov"
         #expect(sample.check().failures.contains(
-            "2026-11-19 08.27.24 Audio 1 - BlackHole 2ch.mov: starts at 3.0 s, expected by 1.5 s, the settle time and the tolerance after the start"))
+            "2026-11-19 08.27.32 Audio 1 - BlackHole 2ch.mov: starts at 11.0 s, expected by 10.5 s, the latest common start and the tolerance"))
     }
 
     @Test func aKilledRecordingsFilesStillStartWithIt() {
         var sample = SampleRecording(killed: true)
-        sample.files[0]["start"] = 2.0
-        sample.files[0]["timecode"] = "08:27:23:21"
-        sample.files[0]["name"] = "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov"
+        sample.files[0]["start"] = 11.0
+        sample.files[0]["timecode"] = "08:27:32:21"
+        sample.files[0]["name"] = "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov"
         #expect(sample.check(SampleRecording.expectation(killedAt: 12)).failures.filter { $0.contains(": starts at") } == [
-            "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov: starts at 2.0 s, expected by 1.5 s, the settle time and the tolerance after the start",
+            "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov: starts at 11.0 s, expected by 10.5 s, the latest common start and the tolerance",
         ])
     }
 }

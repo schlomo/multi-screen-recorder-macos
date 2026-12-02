@@ -207,14 +207,19 @@ public struct AudioDelays: Sendable {
         let delays = Dictionary(uniqueKeysWithValues: self.newest.compactMap { uid, name in delay(of: name).map { (uid, $0) } })
         let mixed = GuideTrackMembership.mixed(delays, reference: referenceUID)
         let mixedDelays = delays.filter { mixed.contains($0.key) }
-        // A calibrated input mixed, the reference first, puts the mix on the host clock (D94); otherwise the earliest is not moved.
+        // A calibrated input mixed, the reference first, puts the mix on the host clock (D94); otherwise the earliest is not
+        // moved. The zero stays between the latest input less the sync limit and the earliest, so no input is clamped out of
+        // line with the others or moved more than the limit when a calibration no longer fits.
         let pin = mixedDelays[referenceUID] != nil && audioInputDelays[referenceUID] != nil
             ? referenceUID : mixedDelays.keys.filter { audioInputDelays[$0] != nil }.sorted().first
-        let zero = pin.map { mixedDelays[$0]! - audioInputDelays[$0]! } ?? mixedDelays.values.min() ?? 0
+        let earliest = mixedDelays.values.min() ?? 0
+        let zero = pin.map {
+            min(earliest, max((mixedDelays.values.max() ?? 0) - RecorderValues.guideTrackSyncLimit, mixedDelays[$0]! - audioInputDelays[$0]!))
+        } ?? earliest
         var outcome = Outcome()
         apart = [:]
         for (uid, name) in self.newest {
-            outcome.earlierBy[name] = .some(mixed.contains(uid) ? delays[uid].map { max(0, $0 - zero) } : nil)
+            outcome.earlierBy[name] = .some(mixed.contains(uid) ? delays[uid].map { $0 - zero } : nil)
             guard let delay = delays[uid], !mixed.contains(uid) else { continue }
             apart[name] = mixedDelays.values.map { abs(delay - $0) }.max()
         }

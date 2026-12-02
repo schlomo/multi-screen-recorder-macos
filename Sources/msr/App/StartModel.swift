@@ -87,6 +87,7 @@ final class StartModel {
     /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.
     func calibrate() async -> String {
         guard let facts = readyCheckFacts, readyCheck?.isReady == true else { return "Not ready: see the ready check." }
+        if let calibrationError { return calibrationError }
         isCalibrating = true
         defer { isCalibrating = false }
         var problems: [String] = []
@@ -120,14 +121,14 @@ final class StartModel {
     /// Back in the app, the person may have granted a permission; a check
     /// still running is left to finish.
     func appBecameActive() {
-        guard !isChecking, !isRecording else { return }
+        guard !isChecking, !isRecording, !isCalibrating else { return }
         refreshSoon()
     }
 
     /// A screen came, went or changed, an audio device or a camera came or
     /// went, or the default audio input changed.
     func devicesChanged() {
-        guard !isRecording else { return }
+        guard !isRecording, !isCalibrating else { return }
         refreshSoon()
     }
 
@@ -153,7 +154,7 @@ final class StartModel {
             try? await Task.sleep(for: settleTime)
             guard !Task.isCancelled else { return }
             whenContentMayChange {
-                guard number == self.refreshNumber, !self.isRecording else { return }
+                guard number == self.refreshNumber, !self.isRecording, !self.isCalibrating else { return }
                 self.check(proof: .listScreens)
             }
         }
@@ -179,7 +180,7 @@ final class StartModel {
     /// change with the menu open [ASSUMED from the owner's words]. The hold
     /// stays; the window has no popup menu now (D41).
     private func check(proof: ScreenRecordingProof) {
-        guard !isRecording else { return }
+        guard !isRecording, !isCalibrating else { return }
         whatWillBeRecorded = WhatWillBeRecorded(
             settings: settings, screens: probes.screens(), audioInputs: probes.audioInputs(), cameras: probes.cameras(),
             outputFolder: nil)

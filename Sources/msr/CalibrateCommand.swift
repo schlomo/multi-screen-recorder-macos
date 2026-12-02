@@ -9,7 +9,7 @@ extension CommandLineInterface {
         static let configuration = CommandConfiguration(
             abstract: "Measure how late each camera's picture and each microphone's sound come, so recordings are lip-synced.",
             discussion: "Runs the ready check, asks to point every camera at a screen and press Return, then flashes every screen and "
-                + "clicks on the speaker for about 15 seconds while it records into a throwaway folder. Saves what it measured to the "
+                + "clicks on the speaker for about 20 seconds while it records into a throwaway folder. Saves what it measured to the "
                 + "calibration file beside the settings. A camera that is not measured is recorded as it comes. "
                 + "Exits 0 when every camera was measured, 1 when not ready, 3 when a camera was not measured or the run failed.")
 
@@ -60,7 +60,13 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
         printError(runningVersion.banner + WhatWillBeRecorded(settings: settings, facts: facts).text + "\n" + result.text)
         guard result.isReady else { return 1 }
         if !CalibrationSignals.outputIsWired {
-            printError("The speaker is Bluetooth or AirPlay, whose delay macOS does not know: the microphones are not measured.\n")
+            printError("The speaker is not built in or wired (Bluetooth, AirPlay, virtual), so its delay is not known: the microphones are not measured.\n")
+        }
+        do {
+            _ = try CalibrationFile(homeFolder: home).load()
+        } catch {
+            printError("Error: \(error.description)\n")
+            return recordingEndedWithErrorExitCode
         }
         if !command.unattended {
             printError("Point every camera at a screen and keep quiet, then press Return.\n")

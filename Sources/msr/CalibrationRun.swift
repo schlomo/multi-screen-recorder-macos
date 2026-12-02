@@ -10,8 +10,8 @@ import RecorderLogic
 final class CalibrationRun: RecorderObserver {
     /// What the screens say during the run.
     static let message = "Calibrating: keep quiet, and keep every camera pointed at a screen. About 20 seconds."
-    /// How long the sources get to start before the first flash.
-    static let startTime: Duration = .seconds(4)
+    /// How long the sources get to start before the first flash: past the common start's minimum.
+    static let startTime = RecorderValues.startMinimum + .seconds(1)
 
     private let tell: @MainActor (String) -> Void
 
@@ -24,7 +24,9 @@ final class CalibrationRun: RecorderObserver {
         guard !CalibrationSignals.screenIsLocked else { throw ScreenLocked() }
         let scratch = FileManager.default.temporaryDirectory.appending(path: "msr-calibration-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        defer {
+            do { try FileManager.default.removeItem(at: scratch) } catch { tell("The calibration run's folder is left at \(scratch.path): \(ErrorDetail(error).text)") }
+        }
         var settings = settings
         settings.outputFolder = scratch.path(percentEncoded: false)
         let recorder = try Recorder(
@@ -69,10 +71,10 @@ extension CalibrationOutcome {
         var lines = calibration.cameras.map { "\($0.name): picture \(Int(($0.pictureDelay * 1000).rounded())) ms late" }
             + calibration.microphones.map { "\($0.name): sound \(Int(($0.audioInputDelay * 1000).rounded())) ms late" }
         if !camerasNotMeasured.isEmpty {
-            lines.append("Not measured, saw no flash: \(camerasNotMeasured.joined(separator: ", ")). Point it at a screen and calibrate again.")
+            lines.append("Not measured, saw no flash, or not 0 to \(Int(CalibrationMeasurement.longestPictureDelay * 1000)) ms after it: \(camerasNotMeasured.joined(separator: ", ")). Point it at a screen and calibrate again.")
         }
         if !microphonesNotMeasured.isEmpty {
-            lines.append("Not measured, heard no click: \(microphonesNotMeasured.joined(separator: ", ")).")
+            lines.append("Not measured, heard no click (none is played on a speaker that is not built in or wired): \(microphonesNotMeasured.joined(separator: ", ")).")
         }
         return lines.joined(separator: "\n") + "\n"
     }

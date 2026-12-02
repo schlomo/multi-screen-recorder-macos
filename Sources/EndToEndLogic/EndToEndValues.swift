@@ -13,6 +13,10 @@ public enum EndToEndValues {
     /// recorder's settle time (recorder.md), restated here, not read from
     /// the recorder's code.
     public static let settleTime = 1.0
+    /// The latest common start of a recording's files, once every source
+    /// has delivered (recorder.md, D94), restated here, not read from the
+    /// recorder's code.
+    public static let latestCommonStart = 10.0
     /// How long after its settle time ends a screen file may start, the
     /// new stream's first frame included: the recorder design's target
     /// (recorder.md, owner's ruling in D63).

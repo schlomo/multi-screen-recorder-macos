@@ -1,11 +1,11 @@
 import Synchronization
 
-/// When the recording's files start (D94): no file starts before the
-/// start, the first moment every source expected at the recording's start
-/// has delivered and `minimum` has passed, at the latest `maximum`. What a
-/// source delivers before it is not recorded; a source expected once the
-/// start is decided joins as a late source does. Times are nanoseconds
-/// from t0 on the shared clock.
+/// The common start of a recording's files (D94): the first moment every
+/// source expected before it has delivered and `minimum` has passed, at the
+/// latest `maximum`. No file starts before it, and what a source delivers
+/// before it is not recorded; a source expected once it is decided starts
+/// its file at its own first tick. Times are nanoseconds from t0 on the
+/// shared clock.
 public final class StartGate: Sendable {
     public let minimum: Int64
     public let maximum: Int64
@@ -27,7 +27,7 @@ public final class StartGate: Sendable {
         if maximum == .zero { state.withLock { $0.start = 0 } }
     }
 
-    /// A source to wait for, nil once the start is decided.
+    /// A source to wait for, nil once the common start is decided.
     public func expect() -> Int? {
         state.withLock { state in
             guard state.start == nil else { return nil }
@@ -37,7 +37,13 @@ public final class StartGate: Sendable {
         }
     }
 
-    /// The start, nil while it is not decided; `source` delivered at `now`, nil for a source not waited for.
+    /// A source that ended before it delivered is waited for no more.
+    public func withdraw(_ source: Int?) {
+        guard let source else { return }
+        state.withLock { _ = $0.expected.remove(source) }
+    }
+
+    /// The common start, nil while it is not decided; `source` delivered at `now`, nil for a source not waited for.
     public func start(delivered source: Int?, at now: Int64) -> Int64? {
         state.withLock { state in
             if let start = state.start { return start }

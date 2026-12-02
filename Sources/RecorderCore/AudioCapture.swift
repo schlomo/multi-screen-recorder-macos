@@ -237,12 +237,12 @@ final class AudioCapture: @unchecked Sendable {
         }
     }
 
-    /// This capture as a source the recording's start waits for (D94), and the start once decided.
+    /// This capture as a source the common start waits for (D94), and the start once decided.
     private let gateSource: Int?
-    private var recordingStart: Int64?
-    /// The audio to place, as it came while the recording's start was not decided, its latest second.
+    private var commonStart: Int64?
+    /// The audio to place, as it came while the common start was not decided, its latest second.
     private var held: [(channels: [[Float]], time: Int64, appliedBefore: Double, applied: Double)] = []
-    private static let heldBeforeStart: Int64 = 1_000_000_000
+    private static let heldBeforeStart = RecorderValues.audioHeldBeforeTheCommonStart.nanoseconds
 
     init(
         id: AudioTracker.SourceID, number: Int, name: String, source: any AudioBufferSource, context: RecordingContext,
@@ -303,6 +303,7 @@ final class AudioCapture: @unchecked Sendable {
             }
             finishFile()
             leaveGuide()
+            context.startGate.withdraw(gateSource)
             return finishing
         }
         for task in tasks { await task.value }
@@ -317,6 +318,7 @@ final class AudioCapture: @unchecked Sendable {
         if keepTail { flushCorrection() }
         finishFile(endedByFailedCapture: reason.isFailure)
         leaveGuide()
+        context.startGate.withdraw(gateSource)
         let tasks = finishing
         let reports = reports
         Task {
@@ -381,6 +383,8 @@ final class AudioCapture: @unchecked Sendable {
         joinGuide(channelCount: channels.count)
         guides.receive(channels, from: label, to: guide, at: corrected.time)
         if case .input(let uid) = id { delays?.receive(channels, from: uid, at: corrected.time) }
+        // Silence counts as delivered: an input without audio does not hold back the common start.
+        _ = context.startGate.start(delivered: gateSource, at: now())
         guard var detector = noAudio else {
             _ = place(channels, at: corrected.time, appliedBefore: corrected.appliedAtStart, applied: corrected.applied)
             return
@@ -435,9 +439,9 @@ final class AudioCapture: @unchecked Sendable {
             held.removeAll { $0.time < time - Self.heldBeforeStart }
             return true
         }
-        if recordingStart == nil {
-            // Nothing is placed before the recording's start (D94): the audio held so far is placed from it on.
-            recordingStart = start
+        if commonStart == nil {
+            // Nothing is placed before the common start (D94): the audio held so far is placed from it on.
+            commonStart = start
             let replay = held
             held = []
             for audio in replay { _ = placeFromStart(audio.channels, at: audio.time, appliedBefore: audio.appliedBefore, applied: audio.applied) }
@@ -475,7 +479,7 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     private func startTimeline(channelCount: Int, appliedBefore: Double) {
-        timeline = AudioFileTimeline(notBefore: recordingStart ?? 0)
+        timeline = AudioFileTimeline(notBefore: commonStart ?? 0)
         self.channelCount = channelCount
         fileApplied = (appliedBefore, appliedBefore)
     }

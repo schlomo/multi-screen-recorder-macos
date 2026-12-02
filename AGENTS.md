@@ -260,11 +260,11 @@ Full text: [docs/working-on-this-mac.md](docs/working-on-this-mac.md).
   Say UNVERIFIED for any change not built and run on a Mac or by CI.
 - Six scripts are Python, standard library only, `python3` 3.15 or
   later on the `PATH`.
-- `msr` without arguments, `msr check`, `msr record` and `msr calibrate`
-  prompt for permissions, capture a frame, write the output folder and,
-  at Stop, `state.json`; `msr calibrate` also flashes every screen,
-  plays clicks and writes `calibration.json`; `msr list` reads the
-  devices. An agent runs these on
+- `msr` without arguments, `msr check` and `msr record` prompt for
+  permissions, capture a frame, write the output folder and, at Stop,
+  `state.json`; `msr calibrate` prompts and captures too, records into
+  a throwaway folder, flashes every screen, plays clicks and writes
+  `calibration.json`; `msr list` reads the devices. An agent runs these on
   the owner's Mac only to test the roadmap's work or through
   `scripts/update-homepage-screenshots --this-mac`, the owner told
   before each such run (D56, D82); on anyone else's Mac never unasked.

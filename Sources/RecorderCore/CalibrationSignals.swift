@@ -22,10 +22,12 @@ public final class CalibrationSignals {
     static let flashLength = 0.1
     static let spacing = 1.2...1.6
 
-    /// Whether the default output's delay can be known: not over Bluetooth or AirPlay, whose delay macOS does not know.
+    /// Whether the default output's delay can be known: a built-in or wired output, not Bluetooth, AirPlay, a virtual or
+    /// aggregate device, or one whose transport cannot be read.
     public static var outputIsWired: Bool {
         guard let device = defaultOutputDevice() else { return false }
-        return ![.bluetooth, .bluetoothLE, .airPlay].contains(deviceTransport(coreAudioValue: audioDeviceTransportType(device)))
+        return [.builtIn, .usb, .fireWire, .pci, .thunderbolt, .hdmi, .displayPort]
+            .contains(deviceTransport(coreAudioValue: audioDeviceTransportType(device)))
     }
 
     /// Whether the screen is locked: no window shows over the lock screen, so no camera sees a flash.

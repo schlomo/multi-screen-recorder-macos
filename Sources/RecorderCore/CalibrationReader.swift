@@ -40,7 +40,7 @@ enum CalibrationReader {
         return (times.map { $0 - first }, lumas)
     }
 
-    /// The file's first audio track mixed to one channel, and its sample rate.
+    /// The file's first audio track, its channels mixed to one, and its sample rate.
     static func sound(of url: URL) async throws -> (samples: [Float], sampleRate: Double) {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return ([], 48_000) }

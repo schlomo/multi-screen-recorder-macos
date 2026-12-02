@@ -10,6 +10,7 @@ struct CalibrationWizard: View {
     @Environment(\.dismiss) private var dismiss
     @State private var result: String?
     @State private var previewing = true
+    @State private var previews = CameraPreviews()
 
     private var cameras: [WhatWillBeRecorded.Camera] { model.whatWillBeRecorded?.cameras.filter(\.isRecorded) ?? [] }
 
@@ -26,7 +27,7 @@ struct CalibrationWizard: View {
                 HStack(spacing: 12) {
                     ForEach(cameras, id: \.uniqueID) { camera in
                         VStack {
-                            CameraPreview(uniqueID: camera.uniqueID).frame(width: 240, height: 135).background(.black)
+                            CameraPreview(session: previews.session(for: camera.uniqueID)).frame(width: 240, height: 135).background(.black)
                             Text(camera.source.text).font(.caption)
                         }
                     }
@@ -41,10 +42,10 @@ struct CalibrationWizard: View {
                     .disabled(!previewing && result == nil)
                 if result == nil {
                     Button("Calibrate") {
-                        // The previews let go of the cameras before the calibration run opens them.
                         previewing = false
                         Task {
-                            try? await Task.sleep(for: .milliseconds(500))
+                            // The previews let go of the cameras before the calibration run opens them.
+                            await previews.stop()
                             result = await model.calibrate()
                         }
                     }
@@ -56,39 +57,54 @@ struct CalibrationWizard: View {
         }
         .padding(TableLayout.windowPadding)
         .frame(minWidth: 520)
+        .onDisappear { Task { await previews.stop() } }
     }
 }
 
-/// One camera's live picture; the session stops when the view goes, so the calibration run can open the camera.
-private struct CameraPreview: NSViewRepresentable {
-    let uniqueID: String
+/// The wizard's camera sessions, started and stopped in order on one queue, as `startRunning` and `stopRunning` block.
+@MainActor
+private final class CameraPreviews {
+    private var sessions: [String: AVCaptureSession] = [:]
+    private let queue = DispatchQueue(label: "calibration previews")
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        view.wantsLayer = true
+    func session(for uniqueID: String) -> AVCaptureSession {
+        if let session = sessions[uniqueID] { return session }
         let session = AVCaptureSession()
         if let device = AVCaptureDevice(uniqueID: uniqueID), let input = try? AVCaptureDeviceInput(device: device),
            session.canAddInput(input) {
             session.addInput(input)
         }
+        sessions[uniqueID] = session
+        nonisolated(unsafe) let starting = session
+        queue.async { starting.startRunning() }
+        return session
+    }
+
+    /// Returns once every session has stopped.
+    func stop() async {
+        nonisolated(unsafe) let stopping = Array(sessions.values)
+        sessions = [:]
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            queue.async {
+                stopping.forEach { $0.stopRunning() }
+                done.resume()
+            }
+        }
+    }
+}
+
+/// One camera's live picture.
+private struct CameraPreview: NSViewRepresentable {
+    let session: AVCaptureSession
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
         let layer = AVCaptureVideoPreviewLayer(session: session)
         layer.videoGravity = .resizeAspect
         view.layer = layer
-        context.coordinator.session = session
-        nonisolated(unsafe) let starting = session
-        DispatchQueue.global(qos: .userInitiated).async { starting.startRunning() }
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {}
-
-    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
-        coordinator.session?.stopRunning()
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    final class Coordinator {
-        var session: AVCaptureSession?
-    }
 }

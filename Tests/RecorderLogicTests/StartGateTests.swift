@@ -37,6 +37,15 @@ import Testing
         #expect(gate.expect() == nil)
     }
 
+    @Test func aWithdrawnSourceIsNotWaitedFor() {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let screen = gate.expect()
+        let replacedCamera = gate.expect()
+        #expect(gate.start(delivered: screen, at: 1 * second) == nil)
+        gate.withdraw(replacedCamera)
+        #expect(gate.start(delivered: nil, at: 3 * second) == 3 * second)
+    }
+
     @Test func anOpenGateStartsAtOnce() {
         #expect(StartGate.open.start(delivered: StartGate.open.expect(), at: 0) == 0)
     }

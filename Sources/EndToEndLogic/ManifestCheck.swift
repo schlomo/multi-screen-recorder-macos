@@ -373,14 +373,14 @@ public struct ManifestCheck {
     // MARK: From the start to the stop
 
     /// A file of a source no event names runs the whole recording: it starts
-    /// within the settle time of the start and, when finalized, ends at the
+    /// by the latest common start (D94) and, when finalized, ends at the
     /// stop. The played audio inputs are such sources.
     private mutating func checkSpan(_ events: JSONValue?) {
         let named = Set((events?.array ?? []).flatMap { [$0["screen"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
-        let latestStart = expectation.settleTime + expectation.timeTolerance
+        let latestStart = expectation.latestCommonStart + expectation.timeTolerance
         for file in files where !named.contains(file.sourceName) {
             if file.start > latestStart {
-                fail("\(file.name): starts at \(Self.seconds(file.start)) s, expected by \(Self.seconds(latestStart)) s, the settle time and the tolerance after the start")
+                fail("\(file.name): starts at \(Self.seconds(file.start)) s, expected by \(Self.seconds(latestStart)) s, the latest common start and the tolerance")
             }
             if expectation.ending == .finalized, let end = file.end, !expectation.endsAtTheStop(end) {
                 fail("\(file.name): ends at \(Self.seconds(end)) s, expected \(expectation.stopBounds), the stop")

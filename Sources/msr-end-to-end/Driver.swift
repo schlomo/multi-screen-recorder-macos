@@ -350,7 +350,8 @@ final class Driver {
             playedAudioInputs: scenario.playsTone
                 ? [.init(name: Machine.loopbackName, uid: Machine.loopbackUID, channels: 2)] : [],
             timeTolerance: EndToEndValues.timeTolerance, finalizeAllowance: EndToEndValues.finalizeAllowance,
-            settleTime: EndToEndValues.settleTime, firstFrameLimit: EndToEndValues.firstFrameLimit)
+            settleTime: EndToEndValues.settleTime, firstFrameLimit: EndToEndValues.firstFrameLimit,
+            latestCommonStart: EndToEndValues.latestCommonStart)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         let check = ManifestCheck(manifest: manifest, folder: names, expectation: expectation)
         eventWindows = changes.enumerated().map { index, change in

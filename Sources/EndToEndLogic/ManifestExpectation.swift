@@ -210,12 +210,15 @@ public struct ManifestExpectation: Sendable {
     public var settleTime: Double
     /// How long after the settle time a screen file may start.
     public var firstFrameLimit: Double
+    /// When the recording's files start together at the latest.
+    public var latestCommonStart: Double
 
     public init(
         app: String, settings: Settings, ending: Ending, stoppedAt: Double, ownScreenCount: Int,
         virtualScreenNames: [String], virtualScreenFiles: [VirtualScreenFile] = [],
         virtualScreenEvents: [VirtualScreenEvent] = [], playedAudioInputs: [PlayedAudioInput] = [],
-        timeTolerance: Double, finalizeAllowance: Double, settleTime: Double, firstFrameLimit: Double
+        timeTolerance: Double, finalizeAllowance: Double, settleTime: Double, firstFrameLimit: Double,
+        latestCommonStart: Double
     ) {
         self.firstFrameLimit = firstFrameLimit
         self.app = app
@@ -230,6 +233,7 @@ public struct ManifestExpectation: Sendable {
         self.timeTolerance = timeTolerance
         self.finalizeAllowance = finalizeAllowance
         self.settleTime = settleTime
+        self.latestCommonStart = latestCommonStart
     }
 
     public func isVirtualScreenName(_ name: String) -> Bool {

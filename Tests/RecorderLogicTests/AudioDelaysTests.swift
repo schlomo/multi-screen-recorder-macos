@@ -29,8 +29,9 @@ import Testing
     }
 
     /// A calibrated input puts the mix on the host clock (D94): from the start the reference, calibrated 0.56 s late,
-    /// is placed 0.56 s earlier; an input 0.54 s earlier than it is placed by the same clock, and a calibrated input
-    /// is the zero even when another is earlier.
+    /// is placed 0.56 s earlier; an input 0.54 s earlier than it is placed by the same clock; a calibrated input
+    /// keeps the mix in line when its calibration no longer fits: the zero is never after the earliest input, nor more
+    /// than the sync limit before the latest.
     @Test func aCalibratedInputPlacesTheMixOnTheHostClock() {
         var delays = AudioDelays(audioInputDelays: ["R": 0.56])
         let first = delays.update(files: recorded(["a.mov"]), reference: "r.mov")
@@ -39,7 +40,10 @@ import Testing
         #expect(rounded(measured.earlierBy) == ["r.mov": 0.56, "a.mov": 0.02])
         var pinnedLater = AudioDelays(audioInputDelays: ["A": 0.02])
         let outcome = pinnedLater.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.1, "b.mov": -0.2], at: 20)
-        #expect(rounded(outcome.earlierBy) == ["r.mov": 0, "a.mov": 0.02, "b.mov": 0])
+        #expect(rounded(outcome.earlierBy) == ["r.mov": 0.2, "a.mov": 0.3, "b.mov": 0])
+        var calibratedFarLate = AudioDelays(audioInputDelays: ["R": 2])
+        let farLate = calibratedFarLate.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.5], at: 20)
+        #expect(rounded(farLate.earlierBy) == ["r.mov": 0.3, "a.mov": 0.8])
     }
 
     /// An input whose file had sound in 3 measurements without a counted window has no clear sound to sync; it
