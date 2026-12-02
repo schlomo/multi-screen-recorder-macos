@@ -143,6 +143,7 @@ public final class Recorder {
     private var cpu = CPUUsage()
     private var cpuTask: Task<Void, Never>?
     private let devices: RecorderDevices
+    private let calibration: Calibration
     private let cameraFrameWatch: CameraFrameWatch
     /// How often the audio delays are measured.
     private let audioDelayInterval: Duration
@@ -170,21 +171,25 @@ public final class Recorder {
     }
 
     /// Starts a recording into a new recording folder in the settings' output
-    /// folder; the recording log starts with the ready check's facts.
+    /// folder; the recording log starts with the ready check's facts. The
+    /// calibration's picture delays shift the cameras (D94); a calibration run
+    /// records with none.
     public convenience init(
-        settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver
+        settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
+        calibration: Calibration
     ) throws(RecorderStartError) {
         try self.init(
             settings: settings, homeFolder: homeFolder, app: app, readyCheckFacts: readyCheckFacts, observer: observer,
-            devices: .system)
+            calibration: calibration, devices: .system)
     }
 
     init(
         settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
-        devices: RecorderDevices, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
+        calibration: Calibration, devices: RecorderDevices, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
         audioDelayInterval: Duration = AudioDelay.interval, unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter
     ) throws(RecorderStartError) {
         self.devices = devices
+        self.calibration = calibration
         self.cameraFrameWatch = cameraFrameWatch
         self.audioDelayInterval = audioDelayInterval
         self.unrecoveredAfter = unrecoveredAfter
@@ -835,6 +840,7 @@ public final class Recorder {
             let checksOrientation = setsFormat && cameraTracker.recordedReading(of: uniqueID)?.otherOrientation(of: format) != nil
             let capture = CameraCapture(
                 uniqueID: uniqueID, number: number, name: name, frameSize: frameSize, isContinuity: isContinuity,
+                pictureDelay: calibration.pictureDelay(uniqueID: uniqueID, format: format),
                 source: devices.cameraSource(uniqueID, setsFormat ? format : nil, frameSize), context: context, guides: guides,
                 frameWatch: cameraFrameWatch,
                 onFileStarted: { [weak self] file in

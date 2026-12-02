@@ -29,6 +29,8 @@ final class CameraCapture: @unchecked Sendable {
     let name: String
     let frameSize: FrameSize
     private let isContinuity: Bool
+    /// Nanoseconds each frame is stamped earlier: the camera's picture delay (D94), 0 when not calibrated.
+    private let pictureDelay: Int64
     private let context: RecordingContext
     private let queue: DispatchQueue
     private let source: any CameraFrameSource
@@ -54,7 +56,8 @@ final class CameraCapture: @unchecked Sendable {
     static let frameWithoutPicture: ErrorDetail = "the camera delivered a frame without a decoded picture"
 
     init(
-        uniqueID: String, number: Int, name: String, frameSize: FrameSize, isContinuity: Bool, source: any CameraFrameSource,
+        uniqueID: String, number: Int, name: String, frameSize: FrameSize, isContinuity: Bool, pictureDelay: Double?,
+        source: any CameraFrameSource,
         context: RecordingContext, guides: GuideTrackFeed, frameWatch: CameraFrameWatch,
         onFileStarted: @escaping @Sendable (RecordingManifest.CameraFile) -> Void,
         onStalled: @escaping @Sendable () -> Void,
@@ -72,6 +75,7 @@ final class CameraCapture: @unchecked Sendable {
         self.name = name
         self.frameSize = frameSize
         self.isContinuity = isContinuity
+        self.pictureDelay = Int64((pictureDelay ?? 0) * 1_000_000_000)
         self.source = source
         self.context = context
         self.frameWatch = frameWatch
@@ -79,10 +83,11 @@ final class CameraCapture: @unchecked Sendable {
         self.onStallEnded = onStallEnded
         self.onFormatTakenOver = onFormatTakenOver
         queue = DispatchQueue(label: "msr.camera.\(number)", qos: .userInteractive)
+        let appliedDelay = pictureDelay
         let ticker = VideoFileTicker<RecordingManifest.CameraFile>(
             captureStart: context.now(), decisionDelay: RecorderValues.cameraDecisionDelay
         ) {
-            [context, uniqueID, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
+            [context, uniqueID, number, name, frameSize, guides, appliedDelay] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimCameraFileName(tick: firstTick, number: number, camera: name)
             let writer = try VideoFileWriter(
                 url: context.folder.appending(path: fileName), frameSize: frameSize, firstTick: firstTick,
@@ -94,7 +99,7 @@ final class CameraCapture: @unchecked Sendable {
             return (writer, RecordingManifest.CameraFile(
                 name: fileName, camera: name, cameraUniqueID: uniqueID, frameSize: frameSize,
                 start: TickGrid.recording.seconds(ofTick: firstTick), timecode: context.timecode.text(ofTick: firstTick),
-                guideTracks: guides.tracks.map(\.name)))
+                guideTracks: guides.tracks.map(\.name), pictureDelay: appliedDelay))
         }
         feed = VideoFileFeed(
             queue: queue, context: context, guides: guides, ticker: ticker,
@@ -147,7 +152,7 @@ final class CameraCapture: @unchecked Sendable {
         lastFrameAt = now
         guard recordsFrame(pixelBuffer, at: now) else { return }
         let pts = CMTimeConvertScale(CMSampleBufferGetPresentationTimeStamp(buffer), timescale: 1_000_000_000, method: .roundHalfAwayFromZero)
-        feed.receive(pixelBuffer, capturedAt: context.clock.sinceStart(host: UInt64(max(0, pts.value))))
+        feed.receive(pixelBuffer, capturedAt: context.clock.sinceStart(host: UInt64(max(0, pts.value))) - pictureDelay)
     }
 
     /// Whether the frame goes to the file: not while its picture's orientation is

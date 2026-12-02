@@ -30,9 +30,18 @@ final class RecordingSession: RecorderObserver {
     ) throws(RecorderStartError) {
         self.output = output
         self.homeFolder = homeFolder
+        let calibration: Calibration
+        var calibrationProblem: CalibrationFileError?
+        do { calibration = try CalibrationFile(homeFolder: homeFolder).load() } catch {
+            calibrationProblem = error
+            calibration = Calibration()
+        }
         recorder = try Recorder(
             settings: settings, homeFolder: homeFolder, app: "Multi Screen Recorder \(runningVersion)",
-            readyCheckFacts: readyCheckFacts, observer: self)
+            readyCheckFacts: readyCheckFacts, observer: self, calibration: calibration)
+        if let calibrationProblem {
+            RecorderLog.notice("\(calibrationProblem.description); the cameras are recorded without calibration", category: "recorder")
+        }
         updateBadge()
         badgeTask = Task { [weak self] in
             while !Task.isCancelled {

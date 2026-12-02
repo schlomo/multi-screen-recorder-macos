@@ -1,0 +1,56 @@
+import Foundation
+import Testing
+@testable import RecorderLogic
+
+@Suite struct CalibrationTests {
+    static let portrait = CameraFormat(size: FrameSize(width: 1080, height: 1920), maxFramesPerSecond: 30)
+    static let landscape = CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30)
+    static let osmo = Calibration.Camera(
+        uniqueID: "Osmo", name: "OsmoPocket4P", format: portrait.description, pictureDelay: 0.185, measured: "2026-12-02")
+    static let razer = Calibration.Microphone(uid: "Razer", name: "Razer Seiren V3 Mini", audioInputDelay: 0.004, measured: "2026-12-02")
+
+    @Test func aCameraHasItsPictureDelayOnlyInTheFormatItWasMeasuredIn() {
+        let calibration = Calibration(cameras: [Self.osmo])
+        #expect(calibration.pictureDelay(uniqueID: "Osmo", format: Self.portrait) == 0.185)
+        #expect(calibration.pictureDelay(uniqueID: "Osmo", format: Self.landscape) == nil)
+        #expect(calibration.pictureDelay(uniqueID: "BRIO", format: Self.portrait) == nil)
+    }
+
+    @Test func aCameraIsCalibratedChangedOrNeverCalibrated() {
+        let calibration = Calibration(cameras: [Self.osmo])
+        #expect(calibration.state(uniqueID: "Osmo", format: Self.portrait) == .calibrated(Self.osmo))
+        #expect(calibration.state(uniqueID: "Osmo", format: Self.landscape) == .setupChanged(Self.osmo))
+        #expect(calibration.state(uniqueID: "BRIO", format: Self.portrait) == .never)
+    }
+
+    @Test func theButtonShowsTheWorstStateOfTheCamerasRecorded() {
+        let changed = Calibration.CameraState.setupChanged(Self.osmo)
+        #expect(Calibration.Urgency(of: []) == nil)
+        #expect(Calibration.Urgency(of: [.calibrated(Self.osmo)]) == .calibrated)
+        #expect(Calibration.Urgency(of: [.calibrated(Self.osmo), changed]) == .recommended)
+        #expect(Calibration.Urgency(of: [changed, .never]) == .needed)
+    }
+
+    @Test func aNewRunReplacesTheValuesItMeasuredAndKeepsTheRest() {
+        let brio = Calibration.Camera(uniqueID: "BRIO", name: "Logitech BRIO", format: Self.landscape.description, pictureDelay: 0.04, measured: "2026-12-01")
+        let osmoAgain = Calibration.Camera(uniqueID: "Osmo", name: "OsmoPocket4P", format: Self.portrait.description, pictureDelay: 0.19, measured: "2026-12-03")
+        let osmoLandscape = Calibration.Camera(uniqueID: "Osmo", name: "OsmoPocket4P", format: Self.landscape.description, pictureDelay: 0.2, measured: "2026-12-03")
+        let earlier = Calibration(cameras: [Self.osmo, brio], microphones: [Self.razer])
+        let merged = earlier.merging(Calibration(cameras: [osmoAgain, osmoLandscape]))
+        #expect(merged.cameras == [brio, osmoAgain, osmoLandscape])
+        #expect(merged.microphones == [Self.razer])
+    }
+
+    @Test func itRoundTripsAsReadableJSON() throws {
+        let calibration = Calibration(cameras: [Self.osmo], microphones: [Self.razer])
+        #expect(try Calibration(json: calibration.jsonData()) == calibration)
+        #expect(try Calibration(json: Data("{}".utf8)) == Calibration())
+        #expect(String(decoding: try calibration.jsonData(), as: UTF8.self).contains(#""pictureDelay" : 0.185"#))
+    }
+
+    @Test func aMicrophoneHasItsAudioInputDelay() {
+        let calibration = Calibration(microphones: [Self.razer])
+        #expect(calibration.audioInputDelay(uid: "Razer") == 0.004)
+        #expect(calibration.audioInputDelay(uid: "BRIO") == nil)
+    }
+}

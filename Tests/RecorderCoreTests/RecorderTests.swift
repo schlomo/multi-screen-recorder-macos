@@ -226,7 +226,7 @@ extension GlobalRecordingLog {
         private func start(
             readsScreens: Bool = false, cameraMode: CameraMode = .none, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
             inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
-            unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter
+            unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter, calibration: Calibration = Calibration()
         ) throws {
             var settings = Settings.defaults
             settings.auto = false
@@ -283,6 +283,7 @@ extension GlobalRecordingLog {
                 outputFolder: .unusable("not probed by the tests"))
             recorder = try Recorder(
                 settings: settings, homeFolder: home, app: "Multi Screen Recorder (tests)", readyCheckFacts: facts, observer: observer,
+                calibration: calibration,
                 // By default measured only when a test calls `measureAudioDelays`, never by the timer mid-test.
                 devices: devicesUsed, cameraFrameWatch: cameraFrameWatch, audioDelayInterval: audioDelayInterval,
                 unrecoveredAfter: unrecoveredAfter)
@@ -1459,6 +1460,38 @@ extension GlobalRecordingLog {
             let name = try #require(summary.manifest.cameraFiles.first?.name)
             let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
             #expect(log.contains("\(name): 1 frame arrived after its tick was decided and was placed late, the latest "))
+        }
+
+        /// A calibrated camera's frames are stamped earlier by its picture delay, so a frame captured 400 ms ago with a
+        /// 400 ms delay comes after its tick was decided; the delay applied is in `recording.json` (D94).
+        @Test func aCalibratedCamerasFramesAreStampedEarlierByItsPictureDelay() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            let measured = Calibration.Camera(
+                uniqueID: Self.camera.uniqueID, name: Self.camera.name, format: Self.camera.formats[0].description, pictureDelay: 0.4,
+                measured: "2026-12-02")
+            try start(cameraMode: .real, calibration: Calibration(cameras: [measured]))
+            let camera = try #require(cameras.last)
+            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            try await Task.sleep(for: .milliseconds(900))
+            try camera.sendFrame(capturedAgo: .milliseconds(400))
+            let summary = await stop()
+            let file = try #require(summary.manifest.cameraFiles.first)
+            #expect(file.pictureDelay == 0.4)
+            let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
+            #expect(log.contains("\(file.name): 1 frame arrived after its tick was decided and was placed late"))
+        }
+
+        @Test func anUncalibratedCameraIsRecordedAsCaptured() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real)
+            let camera = try #require(cameras.last)
+            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            try await Task.sleep(for: .milliseconds(900))
+            try camera.sendFrame(capturedAgo: .milliseconds(400))
+            let summary = await stop()
+            #expect(summary.manifest.cameraFiles.first?.pictureDelay == nil)
+            let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
+            #expect(!log.contains("arrived after its tick was decided"))
         }
 
         /// Limits short enough for a test.

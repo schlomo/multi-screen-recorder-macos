@@ -106,10 +106,12 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         public var state: State
         public var guideTracks: [String]
         public var framesRepeatedForLateness: Int
+        /// Seconds its frames were stamped earlier by the camera's calibration (D94); nil when not calibrated.
+        public var pictureDelay: Double?
 
         public init(
             name: String, camera: String, cameraUniqueID: String, frameSize: FrameSize, start: Double, timecode: String,
-            guideTracks: [String] = []
+            guideTracks: [String] = [], pictureDelay: Double? = nil
         ) {
             self.name = name
             self.camera = camera
@@ -121,10 +123,12 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             state = .recording
             self.guideTracks = guideTracks
             framesRepeatedForLateness = 0
+            self.pictureDelay = pictureDelay
         }
 
         private enum CodingKeys: String, CodingKey {
-            case name, camera, cameraUniqueID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness
+            case name, camera, cameraUniqueID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness,
+                pictureDelay
         }
 
         /// `end` is written as null while the file is being written.
@@ -140,6 +144,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(state, forKey: .state)
             try container.encode(guideTracks, forKey: .guideTracks)
             try container.encode(framesRepeatedForLateness, forKey: .framesRepeatedForLateness)
+            try container.encode(pictureDelay, forKey: .pictureDelay)
         }
     }
 

@@ -505,7 +505,8 @@ every change:
       "timecode": "14:03:05:04",
       "state": "recording",
       "guideTracks": ["Audio inputs", "System audio"],
-      "framesRepeatedForLateness": 0
+      "framesRepeatedForLateness": 0,
+      "pictureDelay": 0.042
     },
     {
       "name": "2026-11-12 14.03.05 Audio 1 - MacBook Pro Microphone.mov",
@@ -584,7 +585,9 @@ shared clock. A screen file's `screenUUID` is its screen's identity (see
 "Screen identity"). A camera file (D74) has the keys of a screen file,
 with `camera` (the camera's device name) and `cameraUniqueID`
 (AVFoundation's unique ID of the camera, its identity) in place of
-`screen` and `screenUUID`; `settings.cameraMode` is the camera mode, and
+`screen` and `screenUUID`, and `pictureDelay`, the seconds its frames
+were stamped earlier by the camera's calibration (D94), null when the
+camera is not calibrated; `settings.cameraMode` is the camera mode, and
 a manifest written before cameras, without it, reads as `none`. The events: `screen connected`, `screen
 disconnected`, `screen frame size changed`, `screen mirroring started`,
 `screen mirroring stopped`, `main screen changed`, `screen stream

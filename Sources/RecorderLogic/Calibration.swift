@@ -1,0 +1,113 @@
+import Foundation
+
+/// The delays a calibration run measured against the host clock (D94),
+/// kept in the calibration file beside the settings: each camera's
+/// picture delay per format, each microphone's audio input delay. Their
+/// age is ignored.
+public struct Calibration: Codable, Equatable, Sendable {
+    public struct Camera: Codable, Equatable, Sendable {
+        /// AVFoundation's unique ID of the camera.
+        public var uniqueID: String
+        public var name: String
+        /// The format it was measured in, as `CameraFormat.description`: its size says its orientation.
+        public var format: String
+        /// Seconds its picture comes later than the host clock says.
+        public var pictureDelay: Double
+        /// The day it was measured, "2026-12-02".
+        public var measured: String
+
+        public init(uniqueID: String, name: String, format: String, pictureDelay: Double, measured: String) {
+            self.uniqueID = uniqueID
+            self.name = name
+            self.format = format
+            self.pictureDelay = pictureDelay
+            self.measured = measured
+        }
+    }
+
+    public struct Microphone: Codable, Equatable, Sendable {
+        /// Core Audio's unique ID of the audio input.
+        public var uid: String
+        public var name: String
+        /// Seconds its sound comes later than the host clock says.
+        public var audioInputDelay: Double
+        public var measured: String
+
+        public init(uid: String, name: String, audioInputDelay: Double, measured: String) {
+            self.uid = uid
+            self.name = name
+            self.audioInputDelay = audioInputDelay
+            self.measured = measured
+        }
+    }
+
+    /// A camera's calibration for the format it records in.
+    public enum CameraState: Equatable, Sendable {
+        case calibrated(Camera)
+        /// Measured, but in another format: an earlier value of the camera.
+        case setupChanged(Camera)
+        case never
+    }
+
+    /// What the start window's button says about the cameras recorded: their worst state.
+    public enum Urgency: Equatable, Sendable {
+        case calibrated, recommended, needed
+
+        /// Nil when no camera is recorded.
+        public init?(of states: [CameraState]) {
+            guard !states.isEmpty else { return nil }
+            if states.contains(.never) {
+                self = .needed
+            } else if states.contains(where: { if case .setupChanged = $0 { true } else { false } }) {
+                self = .recommended
+            } else {
+                self = .calibrated
+            }
+        }
+    }
+
+    public var cameras: [Camera]
+    public var microphones: [Microphone]
+
+    public init(cameras: [Camera] = [], microphones: [Microphone] = []) {
+        self.cameras = cameras
+        self.microphones = microphones
+    }
+
+    public init(json: Data) throws {
+        let container = try JSONDecoder().decode(Stored.self, from: json)
+        self.init(cameras: container.cameras ?? [], microphones: container.microphones ?? [])
+    }
+
+    public func jsonData() throws -> Data {
+        try prettyJSON(self)
+    }
+
+    public func pictureDelay(uniqueID: String, format: CameraFormat) -> Double? {
+        if case .calibrated(let camera) = state(uniqueID: uniqueID, format: format) { camera.pictureDelay } else { nil }
+    }
+
+    public func audioInputDelay(uid: String) -> Double? {
+        microphones.first { $0.uid == uid }?.audioInputDelay
+    }
+
+    public func state(uniqueID: String, format: CameraFormat) -> CameraState {
+        let measured = cameras.filter { $0.uniqueID == uniqueID }
+        if let camera = measured.first(where: { $0.format == format.description }) { return .calibrated(camera) }
+        return measured.last.map { .setupChanged($0) } ?? .never
+    }
+
+    /// This calibration with a newer run's values replacing those of the same camera format or microphone.
+    public func merging(_ newer: Calibration) -> Calibration {
+        Calibration(
+            cameras: cameras.filter { old in !newer.cameras.contains { $0.uniqueID == old.uniqueID && $0.format == old.format } }
+                + newer.cameras,
+            microphones: microphones.filter { old in !newer.microphones.contains { $0.uid == old.uid } } + newer.microphones)
+    }
+
+    /// An empty object is no calibration yet.
+    private struct Stored: Decodable {
+        var cameras: [Camera]?
+        var microphones: [Microphone]?
+    }
+}
