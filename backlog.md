@@ -8,8 +8,8 @@ starting to hurt the main and regular use cases"). PR #35, the first
 simplification PR, is merged (see "Done (recent)"). Next: the cuts
 the owner picks from the main use cases (below); item 4's rest folds
 in. The owner's lid close slept the Mac on 2026-11-27, also without
-recording, unlike before (see "In flight"). Item 22 is
-deferred; item 51 follows the simplification unless GitHub's outages
+recording, unlike before (see "In flight"). Item 22 is in
+flight again (D94); item 51 follows the simplification unless GitHub's outages
 block PRs again.
 
 Main use cases (the owner, 2026-11-26), to stay simple and always work:
@@ -57,6 +57,14 @@ Still open from D34: what AGC does and whether it is on in auto mode;
 2026-11-15).
 
 ## In flight
+
+- **Item 22, A/V sync by measured delays** (D94, revived by the owner
+  2026-12-02, branch `camera-calibration`): a calibration run measures
+  each camera's picture delay and each microphone's audio input delay
+  against the host clock; cameras are shifted in the file, a calibrated
+  microphone puts the guide track on the host clock, and every file
+  starts together after a silent countdown. Claps come next, for
+  cameras that can't see a screen.
 
 - **The lid close sleeps the Mac** (the owner, 2026-11-27): closing
   the lid with external screens now sleeps it briefly and locks it,
@@ -604,36 +612,6 @@ Still open from D34: what AGC does and whether it is on in auto mode;
    The probe and its stacks were in the session's scratchpad (`probe/`).
 
 ## Deliberately deferred
-
-- **Item 22, A/V sync of cameras from claps** (deferred by the owner,
-  2026-11-26, for the simplification). Revive when picture sync is the
-  top complaint. The item as it stood:
-
-  22. **A/V sync, cameras** (the owner, 2026-11-23: "Noticeable lip
-     sync is my goal"; claps "something we encourage without requiring
-     them"; a Calibrate button "highlight[ed] if recommended and ...
-     muted if we think it's not needed"). The architect's design, agreed
-     in general by the owner, to be signed off as text before building:
-     a camera's picture delay is measured from claps (the sound's onset
-     in the reference microphone, then the frame where each camera's
-     motion burst stops), watched all the time at about 0.03 % of a core
-     per camera; a value is stored per camera and format with its date
-     only once 3 claps agree within a frame; it is applied as a fixed
-     shift per camera file at its start (never inside a running file),
-     a value measured mid-file applies to the next file and to this
-     file's clip in the timeline file; a camera without a value is "not
-     measured" and not shifted. A Calibrate button guides "clap 3 times
-     where all cameras see you", highlighted when a recorded camera has
-     no value or an uncertain one (format, orientation, frame rate
-     changed, or old). Later in it: a flash on the screen plus a sound
-     (measured 2026-11-23, 10 of 10 events seen by every camera in an
-     empty room; a button, never automatic: calls, audiences).
-     Evidence 2026-11-23: picture later than the Razer's sound by about
-     +25 ms (BRIO) and +125 ms (Osmo) by a clap, +31 and +164 ms by the
-     flash; content without claps (motion against sound) fails, chance
-     level; lip analysis with Vision promising but fragile and 14 % of a
-     core, deferred. Tolerance: ITU-R BT.1359, sound at most 45 ms early
-     or 125 ms late. With item 39 if both touch the source rows.
 
 - **A true-peak guide limiter** (low-pass plus lookahead; the
   analysis of 2026-11-23): the AAC encoder overshoots the soft limiter

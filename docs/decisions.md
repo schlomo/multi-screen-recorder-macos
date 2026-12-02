@@ -3497,3 +3497,68 @@ architect's reading.
   keep the system audio's file through a change of the main screen or
   the output device where it can.
 - **Evidence:** PR #35; backlog item 56.
+
+## D94: Every source on the host clock by measured delays; one calibration run; every file starts together (2026-12-02)
+
+- **Status:** in force; the owner's ruling. Revives deferred item 22
+  (A/V sync of cameras) with a new design; amends D80's mix zero ("the
+  earliest input is not moved") where a calibrated microphone is in the
+  mix.
+- **Context:** The owner, 2026-12-02: lip-synced camera files for
+  people without technical skills, "raw footage works for simple cases"
+  is very valuable, the timeline only matters for editors; "we are not
+  on snapchat", the first seconds of an hour-long recording don't
+  matter; "maybe ... the current choice of 'first mic' is just plain
+  wrong?". Measured on the owner's Mac (two runs, flashes on the DELL at
+  display-link times and beeps on a USB speaker, against the host clock):
+  Razer microphone +0..5 ms, BRIO microphone about +20 ms, Osmo
+  microphone about +560 ms, Osmo picture about +185 ms, BRIO picture
+  about +40 ms, repeatable within about 10 ms; the guide track's zero
+  jumped by hundreds of ms in the first 20 to 60 s (the Osmo microphone
+  was the zero first) and by 30 to 50 ms at each audio delay update.
+  Research (OBS, Ecamm, vMix, Riverside, Panopto, broadcast practice): a
+  delay measured once per device and stored is the norm, nobody
+  calibrates automatically, webcam timestamps are not capture times.
+- **Decision:** the architect's design (a Fable analysis), signed off
+  by the owner as text on 2026-12-02 ("1 yes 2 yes 3 record as is 4 yes,
+  but not possible with laptop camera of course"):
+  - The reference is the host clock, which every source is already
+    stamped on; screens are taken as stamped.
+  - **Calibration run** (`msr calibrate`, `msr calibrate --auto`, the
+    start window's calibration button and its wizard with a preview of
+    every selected camera): about 10 s of flashes on every screen, about
+    one a second, each with a short click on the default output, while
+    the recorder records into a throwaway folder. A camera's **picture
+    delay** is its flashes' place in its file against the times they
+    were shown; a microphone's **audio input delay** is its clicks'
+    place in its file against the times they were played. A value needs
+    at least 3 events agreeing within a frame, otherwise that source is
+    "not measured" and its earlier value stays. With a Bluetooth or
+    AirPlay output, microphones are not measured. Values are stored per
+    camera setup (device, format, frame rate, orientation) and per
+    microphone, in `calibration.json` beside the settings; their age is
+    ignored. The wizard asks to point the cameras at a screen for the
+    run; a camera that can't (a laptop's own camera) stays "not
+    calibrated" and is recorded unshifted.
+  - **Applied:** a camera's frames are stamped earlier by its picture
+    delay in the file, so the raw file, its guide tracks and the
+    timeline agree; the value applied is in `recording.json`. A
+    calibrated microphone in the "Audio inputs" mix places the mix on
+    the host clock (its audio delay less its stored audio input delay
+    is the zero) instead of at the earliest input; without one, D80's
+    rule stays.
+  - **Start together:** the countdown at Start is silent: no file
+    starts before the first tick at which every expected source has
+    delivered and at least 3 s have passed, at most 10 s (*data*);
+    a source not up by then joins as a late source does. Audio input
+    files start at that tick too.
+  - **Shown:** the start window's button "Calibrate cameras", coloured
+    green, yellow (a camera's setup changed) or red (a camera never
+    calibrated), the details on hover; `msr list` and `msr check` show
+    each camera's picture delay or "not calibrated".
+  - Postponed: claps, signals in every recording's countdown, noticing
+    a stale value, shifting the system audio.
+- **Consequences:** item 22 is in flight again; the deferred "picture
+  delay from content without claps" stays deferred.
+- **Evidence:** the session's measurements above; the research and the
+  Fable analysis are session documents.
