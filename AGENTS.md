@@ -268,7 +268,7 @@ Full text: [docs/working-on-this-mac.md](docs/working-on-this-mac.md).
   permissions, capture a frame, write the output folder and, at Stop,
   `state.json`; `msr calibrate` prompts, captures and writes the output
   folder too, records into a throwaway folder, flashes every screen,
-  plays calibration tones and writes `calibration.json`; `msr list` reads the devices (and, like `msr check`, may set aside and rewrite a damaged calibration or settings file, D95: still safe to run). An agent runs these on
+  plays calibration tones and writes `calibration.json`; `msr list` reads the devices (and, like `msr check`, may keep a damaged calibration or settings file under `<name>.set-aside-<stamp>`, D95: still safe to run). An agent runs these on
   the owner's Mac only to test the roadmap's work or through
   `scripts/update-homepage-screenshots --this-mac`, the owner told
   before each such run (D56, D82); on anyone else's Mac never unasked.

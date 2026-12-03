@@ -95,15 +95,14 @@ import Testing
         ])
     }
 
-    /// Unknown entries leave with a cleaned file and are named then; a file with nothing damaged is not touched for them.
-    @Test func anUnknownEntryIsNamedOnlyWhenTheFileIsCleaned() throws {
+    /// Unknown entries are reported apart: the file layer names them only once the file is cleaned.
+    @Test func anUnknownEntryIsReportedApartFromTheNotes() throws {
         let clean = try Calibration.read(json: Data(#"{"future": 1}"#.utf8))
-        #expect(clean == .init(calibration: Calibration(), notes: []))
+        #expect(clean.notes.isEmpty)
+        #expect(clean.unknownKeys == ["future"])
         let damaged = try Calibration.read(json: Data(#"{"future": 1, "cameras": [5]}"#.utf8))
-        #expect(damaged.notes == [
-            "Calibration of a camera dropped: it is not an object; calibrate again",
-            "Unknown entry future dropped from the calibration file.",
-        ])
+        #expect(damaged.notes == ["Calibration of a camera dropped: it is not an object; calibrate again"])
+        #expect(damaged.unknownKeys == ["future"])
     }
 
     @Test func aFileThatIsNoCalibrationObjectCannotBeRead() {

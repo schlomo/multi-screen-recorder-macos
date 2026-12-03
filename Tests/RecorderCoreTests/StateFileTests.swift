@@ -84,4 +84,21 @@ import RecorderLogic
             lastOfferedCrashReport: "msr-2026-11-14-212425.ips",
             lastRecording: AppState.LastRecording(folder: "/r", result: .problems, noticeWanted: true)))
     }
+
+    @Test func anUpdateDoesNotOverwriteADamagedOriginalThatCannotBeSetAside() throws {
+        let home = try scratchHome()
+        let file = StateFile(homeFolder: home)
+        let folder = file.url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let original = #"{"lastRecording": 7}"#
+        try Data(original.utf8).write(to: file.url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path(percentEncoded: false))
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: home)
+        }
+        let error = #expect(throws: StateFileError.self) { try file.update { $0 } }
+        #expect(error?.problem.contains("not overwritten") == true)
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == original)
+    }
 }

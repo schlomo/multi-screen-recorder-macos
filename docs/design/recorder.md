@@ -247,9 +247,14 @@ saves, so a fresh Mac has none and the defaults apply:
   an unknown key and an invalid value are ignored (the key takes its
   default); a file that exists and cannot be read at all (it cannot be opened, is
   no JSON or no JSON object) is renamed aside (`settings.json.set-aside-<yyyy-MM-dd-HHmmss>`,
-  never deleted) and gives the defaults. The rule is the same for the
-  calibration and the state file (a set-aside file); a key not understood
-  is only named, the file is not set aside for it (D44). One line on standard error, from every command
+  never deleted; nothing is written until a person saves) and gives the
+  defaults. The same holds for the calibration and the state file, which are
+  also kept as a set-aside file, written aside when a cleaned file replaces
+  them and renamed when they cannot be read. A key or value not understood is
+  only named and stays in the file until the next save, which writes only
+  what this version understands (a save of the state or calibration file
+  likewise writes only the entries it understands: unknown top-level entries
+  are not carried over); the file is not set aside for it (D44). One line on standard error, from every command
   that reads the settings and by the app at its start, names what was ignored: `Settings file:
   ignored agc (unknown key), audioMode (invalid value, expected one of
   none, default-microphone, wired, all-inputs); using defaults for
@@ -413,10 +418,12 @@ file means nothing is calibrated. It is read per entry (D95): a camera,
 microphone or system audio entry that does not decode, or holds a value
 outside what a calibration run keeps (a picture delay 0 to 400 ms, an
 audio input delay -20 to 800 ms, a system audio delay -100 to 200 ms),
-is dropped and the rest applied. A file with dropped entries is renamed
-to `calibration.json.set-aside-<yyyy-MM-dd-HHmmss>` (as it was, with the
-raw entries; `-2`, `-3`… when that name is taken) after being copied, and the
-cleaned file is written over the live one, so the damage is named once in
+is dropped and the rest applied. A file with dropped entries is kept as it
+was, with the raw entries, as `calibration.json.set-aside-<yyyy-MM-dd-HHmmss>`
+(`-2`, `-3`… when that name is taken): its bytes are written aside without
+overwriting anything, then the cleaned file is written over the live one; when
+the copy aside fails nothing is cleaned and nothing overwrites the live file
+(a calibration run or a save of the state then says so). The damage is named once in
 total, by whichever reads first (`msr list`, `msr check`, `msr calibrate`,
 `msr record`, the app's start or a recording). Each dropped entry is named in
 plain words, `Calibration of Osmo dropped: its picture delay 2.0 s is not 0
@@ -432,7 +439,7 @@ button's mouse-over. A file that is no
 calibration object at all, or cannot be opened, is renamed to `calibration.json.set-aside-<yyyy-MM-dd-HHmmss>`
 beside it (`-2`, `-3`… when that name is taken), never deleted, counts as no
 calibration, and is told the same way with where it went; a file that is
-missing (also between the check and the read) is no file, not a damage. A
+missing is no file, not a damage. A
 list of the wrong type (`"cameras": 3`) drops that list only. A calibration
 run never refuses for the file: its merge writes the replacements of the
 dropped entries, and prints the notes of its own read.
@@ -1245,7 +1252,7 @@ checked, reported or rewritten at the next start (D47).
   opens no connection itself (D15, D40). The state file is read once
   for this offer and the problem report offer below, per entry (D95): a
   damaged entry is dropped, told once (`The app's memory of the last
-  recording could not be read and was dropped (result is missing).`), and
+  recording could not be read and was dropped (its result is missing).`), and
   the file as it was is set aside (a set-aside file) with a cleaned one
   written in its place; a file that is no state object at all, or cannot
   be opened, is set aside as `state.json.set-aside-<yyyy-MM-dd-HHmmss>`

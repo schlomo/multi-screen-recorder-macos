@@ -96,8 +96,10 @@ instead and only copies them into the checkout (D82).
   folder while every screen goes black, counts down and flashes white 10 times and the
   default output plays calibration tones (sweeps, found by their shape), and write `calibration.json` beside the
   settings file, `HOME` deciding where (D94); a damaged one is read per entry or set aside, never an obstacle (D95); `msr list`
-  reads the devices (as `msr check` does, it may set aside and rewrite a damaged
-  calibration or settings file, D95; still safe to run). An agent
+  reads the devices (as `msr check` does, it may keep a damaged calibration file as a
+  `calibration.json.set-aside-<stamp>` copy and write a cleaned one, or
+  rename an unreadable calibration or settings file the same way, D95; still
+  safe to run). An agent
   runs these on the owner's Mac only to test the roadmap's work, or
   through `scripts/update-homepage-screenshots --this-mac` to take the
   homepage's screenshots, which records the owner's real screens,

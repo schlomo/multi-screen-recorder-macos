@@ -83,4 +83,37 @@ import RecorderLogic
         #expect(file.load().calibration == Calibration(microphones: [razer]))
         #expect(try asideFiles(of: file).count == 1)
     }
+
+    @Test func anUnknownEntryIsNamedWhenTheFileIsCleaned() throws {
+        let home = try scratchHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = CalibrationFile(homeFolder: home)
+        try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"future": 1, "cameras": [5]}"#.utf8).write(to: file.url)
+        let notes = file.load().notes
+        #expect(notes.count == 3)
+        #expect(notes[1] == "Unknown entry future dropped from the calibration file.")
+    }
+
+    /// The folder cannot take the copy: nothing is cleaned, no unknown entry is said dropped, and a save does not overwrite.
+    @Test func aDamagedOriginalThatCannotBeSetAsideIsNeitherCleanedNorOverwritten() throws {
+        let home = try scratchHome()
+        let file = CalibrationFile(homeFolder: home)
+        let folder = file.url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let original = #"{"future": 1, "cameras": [5]}"#
+        try Data(original.utf8).write(to: file.url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path(percentEncoded: false))
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: home)
+        }
+        let read = file.load()
+        #expect(read.notes.count == 2)
+        #expect(read.notes.last?.contains("could not be written aside, so it was not cleaned") == true)
+        #expect(!read.notes.contains { $0.contains("Unknown entry") })
+        let error = #expect(throws: CalibrationFileError.self) { try file.save(merging: Calibration()) }
+        #expect(error?.problem.contains("not overwritten") == true)
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == original)
+    }
 }

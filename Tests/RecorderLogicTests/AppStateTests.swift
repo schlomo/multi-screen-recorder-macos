@@ -50,13 +50,18 @@ import Testing
         #expect(recording.notes == ["The app's memory of the last recording could not be read and was dropped (its result is missing)."])
     }
 
-    @Test func anUnknownEntryIsNamedOnlyWhenTheFileIsCleaned() throws {
-        #expect(try AppState.read(json: Data(#"{"future": 1}"#.utf8)).notes.isEmpty)
+    @Test func anUnknownEntryIsReportedApartFromTheNotes() throws {
+        let clean = try AppState.read(json: Data(#"{"future": 1}"#.utf8))
+        #expect(clean.notes.isEmpty)
+        #expect(clean.unknownKeys == ["future"])
         let damaged = try AppState.read(json: Data(#"{"future": 1, "lastRecording": 7}"#.utf8))
-        #expect(damaged.notes == [
-            "The app's memory of the last recording could not be read and was dropped (it is not an object).",
-            "Unknown entry future dropped from the state file.",
-        ])
+        #expect(damaged.notes == ["The app's memory of the last recording could not be read and was dropped (it is not an object)."])
+    }
+
+    /// A value this version does not know names its key.
+    @Test func aValueNotKnownNamesItsKey() throws {
+        let read = try AppState.read(json: Data(#"{"lastRecording": {"folder": "/r", "result": "bogus", "noticeShown": false}}"#.utf8))
+        #expect(read.notes == ["The app's memory of the last recording could not be read and was dropped (its result is not a value this version knows)."])
     }
 
     @Test func theLastRecordingIsKeptInTheFile() throws {

@@ -21,21 +21,32 @@ public struct CalibrationFile: Sendable {
     /// aside and counts as no calibration; one with a damaged entry is set aside, replaced by one without the entry,
     /// and the entry is named in the notes.
     public func load() -> Calibration.Read {
+        let data: Data
         let read: Calibration.Read
         do {
-            guard let data = try SetAsideFile.contents(of: url) else { return Calibration.Read(calibration: Calibration(), notes: []) }
+            guard let contents = try SetAsideFile.contents(of: url) else { return Calibration.Read(calibration: Calibration(), notes: []) }
+            data = contents
             read = try Calibration.read(json: data)
         } catch {
+            let said = SetAsideFile.saying(url)
             return Calibration.Read(
                 calibration: Calibration(),
-                notes: ["The calibration file could not be read and \(SetAsideFile.saying(url)); calibrate again."])
+                notes: ["The calibration file could not be read and \(said.sentence); calibrate again."],
+                damagedOriginalRemains: !said.succeeded)
         }
         guard !read.notes.isEmpty else { return read }
         var told = read
         do {
-            told.notes.append(SetAsideFile.replacing(url, with: try read.calibration.jsonData(), what: "The calibration file"))
+            let replacement = SetAsideFile.replacing(
+                url, original: data, with: try read.calibration.jsonData(), what: "The calibration file")
+            if replacement.isCleaned {
+                told.notes += read.unknownKeys.map { "Unknown entry \($0) dropped from the calibration file." }
+            }
+            told.notes.append(replacement.sentence)
+            told.damagedOriginalRemains = !replacement.isCleaned
         } catch {
             told.notes.append("The calibration file could not be cleaned (\(ErrorDetail(error).text)).")
+            told.damagedOriginalRemains = true
         }
         return told
     }
@@ -44,6 +55,9 @@ public struct CalibrationFile: Sendable {
     @discardableResult
     public func save(merging newer: Calibration) throws(CalibrationFileError) -> [String] {
         let read = load()
+        guard !read.damagedOriginalRemains else {
+            throw CalibrationFileError(fileURL: url, problem: "its damaged original could not be set aside, so it is not overwritten")
+        }
         let merged = read.calibration.merging(newer)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

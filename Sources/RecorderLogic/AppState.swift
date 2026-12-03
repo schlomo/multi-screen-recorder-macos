@@ -50,10 +50,16 @@ public struct AppState: Codable, Equatable, Sendable {
     public struct Read: Equatable, Sendable {
         public var state: AppState
         public var notes: [String]
+        /// Top-level entries this version does not know: the file layer names them when it cleans the file.
+        public var unknownKeys: [String]
+        /// The file on disk still holds what was damaged: it could not be set aside, so it must not be overwritten.
+        public var damagedOriginalRemains: Bool
 
-        public init(state: AppState, notes: [String]) {
+        public init(state: AppState, notes: [String], unknownKeys: [String] = [], damagedOriginalRemains: Bool = false) {
             self.state = state
             self.notes = notes
+            self.unknownKeys = unknownKeys
+            self.damagedOriginalRemains = damagedOriginalRemains
         }
     }
 
@@ -70,9 +76,9 @@ public struct AppState: Codable, Equatable, Sendable {
         }
         let crashReport = keep(stored.lastOfferedCrashReport, "the last crash report offered")
         let recording = keep(stored.lastRecording, "the last recording")
-        // They leave with a cleaned file, so then they are named; one alone leaves the file as it is.
-        if !notes.isEmpty { notes += stored.unknownKeys.map { "Unknown entry \($0) dropped from the state file." } }
-        return Read(state: AppState(lastOfferedCrashReport: crashReport, lastRecording: recording), notes: notes)
+        return Read(
+            state: AppState(lastOfferedCrashReport: crashReport, lastRecording: recording), notes: notes,
+            unknownKeys: stored.unknownKeys)
     }
 
     private struct Stored: Decodable {

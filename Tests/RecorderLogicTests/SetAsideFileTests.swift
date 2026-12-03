@@ -43,33 +43,69 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try written("garbage")
         let said = SetAsideFile.saying(url)
-        #expect(said.hasPrefix("was set aside as \(folder.path(percentEncoded: false))"))
-        #expect(SetAsideFile.saying(url).hasPrefix("could not be set aside"))
+        #expect(said.succeeded)
+        #expect(said.sentence.hasPrefix("was set aside as \(folder.path(percentEncoded: false))"))
+        let again = SetAsideFile.saying(url)
+        #expect(!again.succeeded)
+        #expect(again.sentence.hasPrefix("could not be set aside"))
+    }
+
+    private func asides() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("state.json.set-aside-") }
     }
 
     @Test func aDamagedFileIsReplacedByTheCleanedOneAndTheOriginalKept() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try written("original")
-        let sentence = SetAsideFile.replacing(url, with: Data("cleaned".utf8), what: "The state file")
+        let replacement = SetAsideFile.replacing(url, original: Data("original".utf8), with: Data("cleaned".utf8), what: "The state file")
         #expect(try String(contentsOf: url, encoding: .utf8) == "cleaned")
-        let aside = try #require(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.hasPrefix("state.json.set-aside-") })
+        let aside = try #require(asides().first)
         #expect(try String(contentsOf: aside, encoding: .utf8) == "original")
-        #expect(sentence == "The state file as it was is kept as \(folder.appending(path: aside.lastPathComponent).path(percentEncoded: false)).")
+        #expect(replacement == .init(
+            sentence: "The state file as it was is kept as \(folder.appending(path: aside.lastPathComponent).path(percentEncoded: false)).",
+            isCleaned: true))
     }
 
-    /// The original is copied aside before the cleaned file goes over the live one; a failed write leaves the live file.
+    @Test func aNameTakenTakesTheNextNumberWithoutOverwriting() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try written("original")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = try SetAsideFile.setAside(try written("first"), at: now)
+        try Data("second".utf8).write(to: folder.appending(path: first.lastPathComponent + "-2"))
+        _ = SetAsideFile.replacing(url, original: Data("original".utf8), with: Data("cleaned".utf8), what: "The state file", at: now)
+        #expect(try String(contentsOf: first, encoding: .utf8) == "first")
+        #expect(try String(contentsOf: folder.appending(path: first.lastPathComponent + "-2"), encoding: .utf8) == "second")
+        #expect(try String(contentsOf: folder.appending(path: first.lastPathComponent + "-3"), encoding: .utf8) == "original")
+    }
+
+    /// A failed write of the live file leaves it, and the sentence names the copy.
     @Test func aFailedWriteLeavesTheLiveFileAndNamesTheCopy() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         struct Refused: Error {}
         let url = try written("original")
-        let sentence = SetAsideFile.replacing(url, with: Data("cleaned".utf8), what: "The state file") { _, _ in throw Refused() }
+        let replacement = SetAsideFile.replacing(url, original: Data("original".utf8), with: Data("cleaned".utf8), what: "The state file") { _, _ in throw Refused() }
         #expect(try String(contentsOf: url, encoding: .utf8) == "original")
-        let aside = try #require(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.hasPrefix("state.json.set-aside-") })
-        #expect(try String(contentsOf: aside, encoding: .utf8) == "original")
-        #expect(sentence.contains("could not be replaced by a cleaned one"))
-        #expect(sentence.contains(folder.appending(path: aside.lastPathComponent).path(percentEncoded: false)))
+        let aside = try #require(asides().first)
+        #expect(!replacement.isCleaned)
+        #expect(replacement.sentence.contains("could not be replaced by a cleaned one"))
+        #expect(replacement.sentence.contains(folder.appending(path: aside.lastPathComponent).path(percentEncoded: false)))
+    }
+
+    /// No copy aside, no write over the live file.
+    @Test func aFailedAsideWriteMeansNoCleanAndNoWriteOverTheLiveFile() throws {
+        let url = try written("original")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path(percentEncoded: false))
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var written = false
+        let replacement = SetAsideFile.replacing(url, original: Data("original".utf8), with: Data("cleaned".utf8), what: "The state file") { _, _ in written = true }
+        #expect(!written)
+        #expect(!replacement.isCleaned)
+        #expect(replacement.sentence.hasPrefix("The state file could not be written aside, so it was not cleaned ("))
+        #expect(try String(contentsOf: url, encoding: .utf8) == "original")
     }
 
     @Test func aMissingFileReadsAsNoFileAndAnOpenFailureThrows() throws {
