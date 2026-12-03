@@ -1503,6 +1503,28 @@ extension GlobalRecordingLog {
             #expect(observer.commonStartsPassed == 0)
         }
 
+        /// The time shown to a person counts from the common start, never negative, 0 before it.
+        @Test func theStatusLineShowsZeroBeforeTheCommonStart() async throws {
+            try start(startGate: StartGate(minimum: .seconds(30), maximum: .seconds(60)))
+            try await Task.sleep(for: .milliseconds(1100))
+            #expect(recorder.status().line.hasPrefix("Recording 0:00:00 "))
+        }
+
+        @Test func aRecordingStoppedBeforeTheCommonStartSummarizesZeroSeconds() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(300), maximum: .milliseconds(600)))
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(await stop().seconds == 0)
+        }
+
+        @Test func theSummaryCountsFromTheCommonStart() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(300), maximum: .milliseconds(600)))
+            try await wait("the common start") { recorder.commonStartPassed }
+            try await Task.sleep(for: .milliseconds(200))
+            let summary = await stop()
+            #expect(summary.seconds > 0)
+            #expect(summary.seconds < recorder.elapsedSeconds - 0.3)
+        }
+
         /// Every file starts together, once every source has delivered and the minimum has passed (D94).
         @Test func aCameraAndAnAudioInputStartTheirFilesAtTheSameTick() async throws {
             cameras.connected.withLock { $0 = [Self.camera] }

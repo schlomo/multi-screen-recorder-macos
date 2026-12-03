@@ -306,6 +306,14 @@ held; a source that delivers only later starts its file at
 its own first tick, and an audio input without sound starts its file
 with its sound (D69). Not the recording's start, t0 (D94).
 
+## Shown time
+
+The length of a recording as a person sees it: the status line's time,
+`msr record`'s `Recorded` time and `--duration` count from the common
+start, 0 before it, and so does a recording stopped before it. Not the
+times in `recording.json`, the recording log's `+N.Ns` offsets and the
+timeline file, which count from t0.
+
 ## Start gate
 
 What decides the common start and holds every file back until it (D94).
