@@ -9,19 +9,13 @@ struct CommandLineInterface: AsyncParsableCommand {
         abstract: "Multi Screen Recorder: records every screen, camera and audio source.",
         discussion: """
             Without arguments, msr starts the app. A settings flag changes the settings for that one run; only `msr settings` saves them. \
-            An unset HOME makes every command that reads the settings exit 78.
+            An unset HOME makes every command that reads the settings exit 78. \
+            --debug, before the command (msr --debug <command>) or alone for the app, also prints the detail lines on standard error \
+            and writes them at debug level in the unified log; a calibration run, msr calibrate or the app's wizard, also keeps \
+            its recording folder and prints what it found per source.
             """,
         subcommands: [List.self, Check.self, Record.self, Calibrate.self, SettingsCommand.self, Timeline.self, Version.self]
     )
-
-    /// Only for the help: `main` reads `--debug` before the command is parsed.
-    @OptionGroup var debugFlag: DebugFlag
-}
-
-/// `--debug`, for every command, before or after its name: `main` enables it at the start (`EntryRoute.asksForDebug`).
-struct DebugFlag: ParsableArguments {
-    @Flag(help: "Also prints the detail lines on standard error, and writes them at debug level in the unified log; `msr calibrate` also keeps its recording folder and prints what it found per source.")
-    var debug = false
 }
 
 /// One flag per settings key, changing it for this run; `msr settings` saves the result.
@@ -149,8 +143,6 @@ extension CommandLineInterface {
         static let configuration = CommandConfiguration(
             abstract: "Show what will be recorded: the settings, the screens, the cameras, the audio inputs and the system audio. Asks for no permission.")
 
-        @OptionGroup var debugFlag: DebugFlag
-
         func run() async throws {
             let file = try standardSettingsFile()
             let settings = loadSettings(from: file)
@@ -181,8 +173,6 @@ extension CommandLineInterface {
 
         @OptionGroup var flags: SettingsFlags
 
-        @OptionGroup var debugFlag: DebugFlag
-
         func run() async throws {
             let settings = try flags.effectiveSettings(from: standardSettingsFile())
             let home = try homeFolderOrExit()
@@ -207,8 +197,6 @@ extension CommandLineInterface {
 
         @OptionGroup var flags: SettingsFlags
 
-        @OptionGroup var debugFlag: DebugFlag
-
         func run() async throws {
             let file = try standardSettingsFile()
             let settings = try flags.effectiveSettings(from: file)
@@ -227,8 +215,6 @@ extension CommandLineInterface {
         @Argument(help: "The recording folder.", completion: .directory)
         var folder: String
 
-        @OptionGroup var debugFlag: DebugFlag
-
         func run() async throws {
             do {
                 let file = try await TimelineFile.write(in: URL(filePath: folder, directoryHint: .isDirectory).standardizedFileURL)
@@ -242,8 +228,6 @@ extension CommandLineInterface {
 
     struct Version: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Print the version and commit.")
-
-        @OptionGroup var debugFlag: DebugFlag
 
         func run() async throws {
             print(runningVersion)

@@ -27,16 +27,8 @@ extension CommandLineInterface {
         @Option(help: "Stop after this long: hours, minutes and seconds, such as 1h30m, 45m or 90s; a number alone is minutes.")
         var duration: RecordingDuration?
 
-        @OptionGroup var debugFlag: DebugFlag
-
-        var debug: Bool { debugFlag.debug }
-
-        @Flag(help: "No output for people: only the recording folder's path on standard output, and on standard error a failing ready check, errors, the settings file note, each problem whose call to action is given, and the summary of a run that exits 3 or asks to report it. Not with --debug.")
+        @Flag(help: "No output for people: only the recording folder's path on standard output, and on standard error a failing ready check, errors, the settings file note, each problem whose call to action is given, and the summary of a run that exits 3 or asks to report it. Not with msr --debug.")
         var quiet = false
-
-        func validate() throws {
-            if quiet && debug { throw ValidationError("--quiet cannot be combined with --debug.") }
-        }
 
         /// Never called: `main` runs `msr record` in the event loop, through `RecordCommandDelegate`.
         func run() async throws {

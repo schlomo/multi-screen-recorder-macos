@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import CoreMedia
 import Foundation
 import RecorderLogic
 
@@ -154,6 +155,7 @@ public final class Recorder {
     private var cpu = CPUUsage()
     private var cpuTask: Task<Void, Never>?
     private let devices: RecorderDevices
+    private let cameraPreview: CameraPreview?
     private let calibration: Calibration
     private let cameraFrameWatch: CameraFrameWatch
     /// How often the audio delays are measured.
@@ -184,23 +186,27 @@ public final class Recorder {
     /// Starts a recording into a new recording folder in the settings' output
     /// folder; the recording log starts with the ready check's facts. The
     /// calibration's picture delays shift the cameras (D94); a calibration run
-    /// records with none.
+    /// records with none, and `cameraPreview` gets each camera's frames as they come, for the wizard's camera preview.
     public convenience init(
         settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
-        calibration: Calibration
+        calibration: Calibration, cameraPreview: CameraPreview? = nil
     ) throws(RecorderStartError) {
         try self.init(
             settings: settings, homeFolder: homeFolder, app: app, readyCheckFacts: readyCheckFacts, observer: observer,
-            calibration: calibration, devices: .system)
+            calibration: calibration, devices: .system, cameraPreview: cameraPreview)
     }
+
+    /// Gets a camera's frames, by its unique ID, on its capture's queue, whichever capture of it delivers them.
+    public typealias CameraPreview = @Sendable (_ uniqueID: String, _ frame: CMSampleBuffer) -> Void
 
     init(
         settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
         calibration: Calibration, devices: RecorderDevices, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
         audioDelayInterval: Duration = AudioDelay.interval, unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter,
-        startGate: StartGate = StartGate()
+        startGate: StartGate = StartGate(), cameraPreview: CameraPreview? = nil
     ) throws(RecorderStartError) {
         self.devices = devices
+        self.cameraPreview = cameraPreview
         self.calibration = calibration
         audioDelays = AudioDelays(calibrated: Dictionary(calibration.microphones.compactMap { microphone in microphone.audioInputDelay.map { (microphone.uid, $0) } }) { first, _ in first })
         self.cameraFrameWatch = cameraFrameWatch
@@ -913,6 +919,7 @@ public final class Recorder {
             let captureNumber = captureCount
             // Read before the callbacks capture self: Swift 6.3 rejects a use of self after them as a data race.
             let checksOrientation = setsFormat && cameraTracker.recordedReading(of: uniqueID)?.otherOrientation(of: format) != nil
+            let preview: (@Sendable (CMSampleBuffer) -> Void)? = cameraPreview.map { preview in { @Sendable frame in preview(uniqueID, frame) } }
             let capture = CameraCapture(
                 uniqueID: uniqueID, number: number, name: name, frameSize: frameSize, isContinuity: isContinuity,
                 pictureDelay: calibration.pictureDelay(uniqueID: uniqueID, format: format),
@@ -931,6 +938,7 @@ public final class Recorder {
                     Task { @MainActor in self?.cameraFormatTakenOver(uniqueID: uniqueID, captureNumber: captureNumber) }
                 },
                 checksOrientation: checksOrientation,
+                preview: preview,
                 onPictureInOtherOrientation: { [weak self] beforeItsFile in
                     Task { @MainActor in
                         self?.cameraPictureInOtherOrientation(uniqueID: uniqueID, captureNumber: captureNumber, beforeItsFile: beforeItsFile)

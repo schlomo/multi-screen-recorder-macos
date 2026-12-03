@@ -58,30 +58,28 @@ enum EntryRoute {
     /// Wrong arguments, or `--help`: the parser's own exit.
     case failed(any Error)
 
-    /// Whether `--debug` is given, before or after the command.
+    /// Whether `--debug` is given: a global option, before the command (`msr --debug <command>`), or alone for the app.
     static func asksForDebug(arguments: [String]) -> Bool {
-        arguments.prefix { $0 != "--" }.contains(debugFlag)
+        arguments.first == debugFlag
     }
 
     private static let debugFlag = "--debug"
 
-    /// `msr --debug <command>` is `msr <command> --debug`: the command parses its own flag; `msr --debug` alone is the app.
-    private static func debugAfterTheCommand(_ arguments: [String]) -> [String] {
-        guard arguments.count > 1, arguments[0] == debugFlag else { return arguments }
-        return [arguments[1], debugFlag] + arguments.dropFirst(2)
-    }
-
     init(arguments: [String]) {
-        guard !arguments.isEmpty, arguments != [Self.debugFlag] else {
+        let debug = Self.asksForDebug(arguments: arguments)
+        let arguments = debug ? Array(arguments.dropFirst()) : arguments
+        guard !arguments.isEmpty else {
             self = .app
             return
         }
         do {
-            let command = try CommandLineInterface.parseAsRoot(Self.debugAfterTheCommand(arguments))
-            self = switch command {
-            case let record as CommandLineInterface.Record: .record(record)
-            case let calibrate as CommandLineInterface.Calibrate: .calibrate(calibrate)
-            default: .command(command)
+            let command = try CommandLineInterface.parseAsRoot(arguments)
+            switch command {
+            case let record as CommandLineInterface.Record:
+                if debug && record.quiet { throw ValidationError("--quiet cannot be combined with --debug.") }
+                self = .record(record)
+            case let calibrate as CommandLineInterface.Calibrate: self = .calibrate(calibrate)
+            default: self = .command(command)
             }
         } catch {
             self = .failed(error)

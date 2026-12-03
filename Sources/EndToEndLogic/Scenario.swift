@@ -69,6 +69,8 @@ public struct Scenario: Sendable {
     public var summary: String
     /// `msr record`'s flags besides `--output-folder` and `--duration`.
     public var flags: [String]
+    /// Recorded with `msr --debug`, so its `msr.err` keeps the recorder's detail lines.
+    public var debug: Bool
     /// The settings the manifest must name for these flags.
     public var settings: ManifestExpectation.Settings
     /// Whether the driver plays the test tone into the loopback device, the default microphone for the run.
@@ -79,11 +81,12 @@ public struct Scenario: Sendable {
     /// When it stops, in seconds after the recording started.
     public var stopAt: Double
 
-    public init(name: String, summary: String, flags: [String], settings: ManifestExpectation.Settings,
+    public init(name: String, summary: String, flags: [String], debug: Bool = false, settings: ManifestExpectation.Settings,
                 playsTone: Bool = false, events: [(at: Double, event: Event)] = [], stop: Stop, stopAt: Double) {
         self.name = name
         self.summary = summary
         self.flags = flags
+        self.debug = debug
         self.settings = settings
         self.playsTone = playsTone
         self.events = events
@@ -103,11 +106,11 @@ public struct Scenario: Sendable {
     /// own `--duration`, should the driver have been killed before sending it.
     public static let ceilingMargin = 120.0
 
-    /// `msr record`'s arguments: every recording has a duration, the stop
+    /// `msr record`'s arguments, `--debug` before the command: every recording has a duration, the stop
     /// itself or a ceiling past the stop.
     public func arguments(outputFolder: String) -> [String] {
         let duration = stop == .duration ? stopAt : stopAt + Self.ceilingMargin
-        return ["record", "--output-folder", outputFolder] + flags + ["--duration", "\(Int(duration))s"]
+        return (debug ? ["--debug"] : []) + ["record", "--output-folder", outputFolder] + flags + ["--duration", "\(Int(duration))s"]
     }
 }
 
@@ -150,7 +153,7 @@ extension Scenario {
         return Scenario(
             name: "virtual-screen-stress",
             summary: "a virtual screen connected, its mode switched ten times about 2 s apart, and disconnected",
-            flags: fixedFlags + ["--system-audio", "off", "--debug"],
+            flags: fixedFlags + ["--system-audio", "off"], debug: true,
             settings: .init(resolution: "1080p", audioMode: "all-inputs", systemAudio: false),
             events: events, stop: .interrupt, stopAt: lastSwitch + 6)
     }()
@@ -163,7 +166,7 @@ extension Scenario {
         Scenario(
             name: "virtual-screen",
             summary: "a virtual screen connected, its mode switched there and back, and disconnected",
-            flags: fixedFlags + ["--system-audio", "off", "--debug"],
+            flags: fixedFlags + ["--system-audio", "off"], debug: true,
             settings: .init(resolution: "1080p", audioMode: "all-inputs", systemAudio: false),
             events: [
                 (2, .connectScreen(screen)),

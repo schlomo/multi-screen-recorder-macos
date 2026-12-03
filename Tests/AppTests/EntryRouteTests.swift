@@ -35,22 +35,21 @@ import Testing
     @Test func quietIsAFlagOfRecord() {
         guard case .record(let record) = EntryRoute(arguments: ["record", "--quiet"]) else { Issue.record("not msr record"); return }
         #expect(record.quiet)
-        #expect(!record.debug)
-    }
-
-    @Test func quietTogetherWithDebugIsAUsageError() {
-        guard case .failed(let error) = EntryRoute(arguments: ["record", "--quiet", "--debug"]) else { Issue.record("not refused"); return }
-        #expect(CommandLineInterface.message(for: error).contains("--quiet cannot be combined with --debug"))
     }
 
     @Test(arguments: ["version", "list", "check", "settings", "record", "calibrate"])
-    func debugIsGivenBeforeOrAfterAnyCommand(command: String) {
-        for arguments in [["--debug", command], [command, "--debug"]] {
-            #expect(EntryRoute.asksForDebug(arguments: arguments), "\(arguments)")
-            if case .failed(let error) = EntryRoute(arguments: arguments) {
-                Issue.record("\(arguments) refused: \(CommandLineInterface.message(for: error))")
-            }
+    func debugIsGivenBeforeAnyCommand(command: String) {
+        #expect(EntryRoute.asksForDebug(arguments: ["--debug", command]))
+        if case .failed(let error) = EntryRoute(arguments: ["--debug", command]) {
+            Issue.record("--debug \(command) refused: \(CommandLineInterface.message(for: error))")
         }
+    }
+
+    /// `--debug` is global, like `--version`: a command has no `--debug` of its own.
+    @Test(arguments: ["version", "list", "check", "settings", "record", "calibrate"])
+    func debugAfterACommandIsAUsageError(command: String) {
+        #expect(!EntryRoute.asksForDebug(arguments: [command, "--debug"]))
+        guard case .failed = EntryRoute(arguments: [command, "--debug"]) else { Issue.record("\(command) --debug not refused"); return }
     }
 
     @Test func debugIsNotGivenWithoutIt() {
@@ -58,12 +57,12 @@ import Testing
         #expect(!EntryRoute.asksForDebug(arguments: ["settings", "--output-folder", "~/x"]))
     }
 
-    @Test func debugBeforeRecordIsRecordsDebug() {
-        guard case .record(let record) = EntryRoute(arguments: ["--debug", "record"]) else { Issue.record("not msr record"); return }
-        #expect(record.debug)
+    @Test func debugBeforeRecordIsStillRecord() {
+        guard case .record(let record) = EntryRoute(arguments: ["--debug", "record", "--duration", "5"]) else { Issue.record("not msr record"); return }
+        #expect(record.duration?.seconds == 300)
     }
 
-    @Test func debugBeforeRecordStillCannotBeQuiet() {
+    @Test func debugBeforeRecordCannotBeQuiet() {
         guard case .failed(let error) = EntryRoute(arguments: ["--debug", "record", "--quiet"]) else { Issue.record("not refused"); return }
         #expect(CommandLineInterface.message(for: error).contains("--quiet cannot be combined with --debug"))
     }

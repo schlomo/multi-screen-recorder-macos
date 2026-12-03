@@ -185,7 +185,7 @@ private struct CameraFormatError: LocalizedError {
 
 /// The device format the recording opens a camera in when it records `format`: one that is not MJPEG when the camera
 /// offers the format both ways.
-public func recordingDeviceFormat(_ format: CameraFormat, of device: AVCaptureDevice) throws -> AVCaptureDevice.Format {
+func recordingDeviceFormat(_ format: CameraFormat, of device: AVCaptureDevice) throws -> AVCaptureDevice.Format {
     let matching = device.formats.filter { cameraFormat(of: $0) == format }
     guard let deviceFormat = matching.first(where: { !isMJPEG($0) }) ?? matching.first else {
         throw CameraFormatError(errorDescription: "the camera no longer offers the format \(format)")
@@ -203,7 +203,7 @@ public func recordingDeviceFormat(_ format: CameraFormat, of device: AVCaptureDe
 
 /// Sets `deviceFormat` and the recording's frame rate on `device`, in a session configuration after the input is added so
 /// the session keeps them; returns the frame duration set, nil when the format lists no frame rate.
-public func setRecordingFormat(_ deviceFormat: AVCaptureDevice.Format, of device: AVCaptureDevice) throws -> CMTime? {
+func setRecordingFormat(_ deviceFormat: AVCaptureDevice.Format, of device: AVCaptureDevice) throws -> CMTime? {
     let duration = frameDuration(closestTo: TickGrid.recording.framesPerSecond, of: deviceFormat)
     try device.lockForConfiguration()
     device.activeFormat = deviceFormat

@@ -1,11 +1,14 @@
 import AVFoundation
 import RecorderCore
 import RecorderLogic
+import Synchronization
 import SwiftUI
 
-/// The calibration wizard (D94), reached from the start window only: a live
-/// picture of each recorded camera to point it at a screen, then one
-/// calibration run and its result.
+/// The calibration wizard (D94), reached from the start window only: its
+/// opening starts the calibration run's recording, which keeps rolling into
+/// the calibration; a live picture of each recorded camera, as that
+/// recording captures it, to point it at a screen, then the signals and the
+/// run's result. Closing it ends the run.
 struct CalibrationWizard: View {
     let model: StartModel
     @Environment(\.dismiss) private var dismiss
@@ -13,7 +16,7 @@ struct CalibrationWizard: View {
     @State private var previewing = true
     @State private var previews = CameraPreviews()
 
-    /// The recorded cameras with the format the recording opens each in.
+    /// The recorded cameras with the format the recording opens each in, the preview's shape until its first frame.
     private var cameras: [(camera: WhatWillBeRecorded.Camera, format: CameraFormat)] {
         model.whatWillBeRecorded?.cameras.compactMap { camera in camera.format.map { (camera, $0) } } ?? []
     }
@@ -28,24 +31,25 @@ struct CalibrationWizard: View {
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             Text("""
-                Turn each camera so it can see a screen. A laptop's own camera sees the screen's reflection: turn the \
-                brightness up and hold something light, like a sheet of paper, in front of you. The screens then flash white \
-                for about 20 seconds, with a short sound each time. Please stay quiet while it runs.
+                Point each camera at a screen. If a camera faces you instead, hold a sheet of white paper in front of it, so \
+                the paper catches the flashes. The screens will flash white about ten times over 20 seconds, each time with a \
+                short beep. Please stay quiet while it runs.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             if previewing {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                     ForEach(cameras, id: \.camera.uniqueID) { camera, format in
+                        let size = previews.sizes[camera.uniqueID] ?? CGSize(width: format.size.width, height: format.size.height)
                         VStack {
-                            CameraPreview(session: previews.session(for: camera.uniqueID, format: camera.isRunningElsewhere ? nil : format))
-                                .aspectRatio(CGFloat(format.size.width) / CGFloat(format.size.height), contentMode: .fit)
+                            CameraPreview(layer: previews.layer(for: camera.uniqueID))
+                                .aspectRatio(size.width / size.height, contentMode: .fit)
                                 .background(.black)
                             Text(camera.source.text).font(.caption)
                         }
                     }
                 }
             }
-            if model.isCalibrating { ProgressView(model.isMeasuring ? "Measuring the delays…" : "Calibrating…") }
+            if !previewing && result == nil { ProgressView(model.isMeasuring ? "Measuring the delays…" : "Calibrating…") }
             if let result {
                 if !result.rows.isEmpty { CalibrationResultTable(rows: result.rows) }
                 ForEach(Array(result.lines.enumerated()), id: \.offset) { _, line in
@@ -54,28 +58,26 @@ struct CalibrationWizard: View {
             }
             HStack {
                 Spacer()
+                // Cancel, or Escape, also during the countdown, which it ends.
                 Button(result == nil ? "Cancel" : "Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .disabled(!previewing && result == nil)
+                    .disabled(model.isMeasuring)
                 if result == nil {
                     Button("Calibrate") {
                         previewing = false
-                        Task {
-                            // The previews let go of the cameras before the calibration run opens them.
-                            await previews.stop()
-                            result = await model.calibrate()
-                        }
+                        Task { result = await model.calibrate() }
                     }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
-                        .disabled(!previewing || model.readyCheck?.isReady != true)
+                        .disabled(!previewing || !model.isCalibrating)
                 }
             }
         }
         .padding(TableLayout.windowPadding)
         // A fixed width: a long result wraps instead of widening the start window.
         .frame(width: 680)
-        .onDisappear { Task { await previews.stop() } }
+        .onAppear { result = model.openCalibration(cameraPreview: previews.show) }
+        .onDisappear { Task { await model.closeCalibration() } }
     }
 }
 
@@ -125,61 +127,50 @@ private struct CalibrationResultTable: View {
     }
 }
 
-/// The wizard's camera sessions, started and stopped in order on one queue, as `startRunning` and `stopRunning` block.
+/// The wizard's camera previews: each camera's frames as its capture in the calibration run's recording delivers them,
+/// so a camera that the recording turns or restarts shows on, in a display layer per camera, and the size of its newest
+/// frame, which gives its preview's shape.
 @MainActor
-private final class CameraPreviews {
-    private var sessions: [String: AVCaptureSession] = [:]
-    private let queue = DispatchQueue(label: "calibration previews")
+@Observable
+final class CameraPreviews {
+    private(set) var sizes: [String: CGSize] = [:]
+    @ObservationIgnored private var layers: [String: AVSampleBufferDisplayLayer] = [:]
+    /// The cameras with a frame on its way to the main actor: their next frames are dropped until it is shown, so a
+    /// busy main actor never holds more than one frame of a camera, which its capture needs back.
+    @ObservationIgnored private nonisolated let inFlight = Mutex<Set<String>>([])
 
-    /// The session opens the camera as the recording does: in `format`, so the calibration run finds it in that format,
-    /// or, with a nil `format` (a camera another app uses), as it is.
-    func session(for uniqueID: String, format: CameraFormat?) -> AVCaptureSession {
-        if let session = sessions[uniqueID] { return session }
-        let session = AVCaptureSession()
-        do {
-            guard let device = AVCaptureDevice(uniqueID: uniqueID) else { throw PreviewError(errorDescription: "the camera is gone") }
-            let input = try AVCaptureDeviceInput(device: device)
-            let deviceFormat = try format.map { try recordingDeviceFormat($0, of: device) }
-            guard session.canAddInput(input) else { throw PreviewError(errorDescription: "the capture session does not take the camera") }
-            session.beginConfiguration()
-            session.addInput(input)
-            defer { session.commitConfiguration() }
-            _ = try deviceFormat.map { try setRecordingFormat($0, of: device) }
-        } catch {
-            RecorderLog.error("The preview of camera \(uniqueID) cannot open: \(ErrorDetail(error).text)", category: "calibration")
-        }
-        sessions[uniqueID] = session
-        nonisolated(unsafe) let starting = session
-        queue.async { starting.startRunning() }
-        return session
+    func layer(for uniqueID: String) -> AVSampleBufferDisplayLayer {
+        if let layer = layers[uniqueID] { return layer }
+        let layer = AVSampleBufferDisplayLayer()
+        layer.videoGravity = .resizeAspect
+        layers[uniqueID] = layer
+        return layer
     }
 
-    /// Returns once every session has stopped.
-    func stop() async {
-        nonisolated(unsafe) let stopping = Array(sessions.values)
-        sessions = [:]
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            queue.async {
-                stopping.forEach { $0.stopRunning() }
-                done.resume()
-            }
+    /// A camera's frame, on its capture's queue.
+    nonisolated func show(_ uniqueID: String, _ frame: CMSampleBuffer) {
+        guard inFlight.withLock({ $0.insert(uniqueID).inserted }) else { return }
+        // Only read from here on, by the layer, as by the capture.
+        nonisolated(unsafe) let frame = frame
+        Task { @MainActor in
+            inFlight.withLock { _ = $0.remove(uniqueID) }
+            let renderer = layer(for: uniqueID).sampleBufferRenderer
+            if renderer.status == .failed { renderer.flush() }
+            renderer.enqueue(frame)
+            guard let picture = CMSampleBufferGetImageBuffer(frame) else { return }
+            let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
+            if sizes[uniqueID] != size { sizes[uniqueID] = size }
         }
     }
-}
-
-private struct PreviewError: LocalizedError {
-    let errorDescription: String?
 }
 
 /// One camera's live picture.
 private struct CameraPreview: NSViewRepresentable {
-    let session: AVCaptureSession
+    let layer: AVSampleBufferDisplayLayer
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         view.wantsLayer = true
-        let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspect
         view.layer = layer
         return view
     }

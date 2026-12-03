@@ -2,13 +2,17 @@ import AVFoundation
 import RecorderLogic
 
 /// Reads a calibration run's files back (D94): a camera file's brightness per
-/// frame and an audio file's sound, with their times in the file.
+/// frame and an audio file's sound, with their times in the file, each from
+/// `from` seconds into the file on, so the preview before the countdown is not read.
 enum CalibrationReader {
-    /// Each frame's time in the file, seconds, and its mean brightness from 0 to 1, from every 8th pixel of every 8th row.
-    @concurrent static func brightness(of url: URL) async throws -> (times: [Double], lumas: [Double]) {
+    /// Each frame's time in the file, seconds from its first frame, and its mean brightness from 0 to 1, from every 8th
+    /// pixel of every 8th row.
+    @concurrent static func brightness(of url: URL, from: Double) async throws -> (times: [Double], lumas: [Double]) {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return ([], []) }
+        let first = try await track.load(.timeRange).start
         let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(start: first + CMTime(seconds: from, preferredTimescale: 1_000_000_000), end: .positiveInfinity)
         let output = AVAssetReaderTrackOutput(
             track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
         reader.add(output)
@@ -32,19 +36,21 @@ enum CalibrationReader {
                     count += 1
                 }
             }
-            times.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+            times.append((CMSampleBufferGetPresentationTimeStamp(sample) - first).seconds)
             lumas.append(Double(sum) / Double(max(count, 1)) / 255)
         }
         if reader.status == .failed { throw reader.error ?? CocoaError(.fileReadUnknown) }
-        guard let first = times.first else { return ([], []) }
-        return (times.map { $0 - first }, lumas)
+        return (times, lumas)
     }
 
-    /// The file's first audio track, its channels mixed to one, and its sample rate.
-    @concurrent static func sound(of url: URL) async throws -> (samples: [Float], sampleRate: Double) {
+    /// The file's first audio track, its channels mixed to one, its sample rate and the position of the first sample
+    /// read in the file.
+    @concurrent static func sound(of url: URL, from: Double) async throws -> (samples: [Float], sampleRate: Double, firstSample: Int) {
         let asset = AVURLAsset(url: url)
-        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return ([], 48_000) }
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return ([], 48_000, 0) }
+        let first = try await track.load(.timeRange).start
         let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(start: first + CMTime(seconds: from, preferredTimescale: 1_000_000_000), end: .positiveInfinity)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
             AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false, AVNumberOfChannelsKey: 1,
@@ -53,7 +59,9 @@ enum CalibrationReader {
         guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
         var samples: [Float] = []
         var sampleRate = 48_000.0
+        var firstAt: CMTime?
         while let sample = output.copyNextSampleBuffer() {
+            if firstAt == nil { firstAt = CMSampleBufferGetPresentationTimeStamp(sample) - first }
             if let format = CMSampleBufferGetFormatDescription(sample),
                let description = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
                 sampleRate = description.pointee.mSampleRate
@@ -65,6 +73,6 @@ enum CalibrationReader {
             samples += chunk
         }
         if reader.status == .failed { throw reader.error ?? CocoaError(.fileReadUnknown) }
-        return (samples, sampleRate)
+        return (samples, sampleRate, Int(((firstAt?.seconds ?? 0) * sampleRate).rounded()))
     }
 }

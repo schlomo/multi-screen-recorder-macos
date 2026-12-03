@@ -647,7 +647,17 @@ each microphone and the system audio delay are measured and merged into
 the calibration file. A value needs at least 6 of the 10 signals (flashes and calibration tones) agreeing
 within a frame of the recording, 1/30 s; the result, a table with a row
 per source, says how many agreed. A source not
-measured keeps its earlier value (D94).
+measured keeps its earlier value (D94). The run's recording starts before
+the signals, with the wizard's opening or before `msr calibrate`'s prompt,
+and keeps rolling into them; its files are measured from the moment the
+screens went black on.
+
+## Camera preview
+
+The calibration wizard's live picture of a recorded camera: the frames
+that camera's capture in the calibration run's recording delivers, so a
+camera the recorder turns (D76) or restarts shows on; black until its
+first frame, shaped like the frames it shows (D94).
 
 ## Flash
 

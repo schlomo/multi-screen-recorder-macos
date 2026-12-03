@@ -232,7 +232,7 @@ extension GlobalRecordingLog {
             readsScreens: Bool = false, cameraMode: CameraMode = .none, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
             inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
             unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter, calibration: Calibration = Calibration(),
-            startGate: StartGate = .open
+            startGate: StartGate = .open, cameraPreview: (@Sendable (_ uniqueID: String, _ frame: CMSampleBuffer) -> Void)? = nil
         ) throws {
             var settings = Settings.defaults
             settings.auto = false
@@ -293,7 +293,7 @@ extension GlobalRecordingLog {
                 calibration: calibration,
                 // By default measured only when a test calls `measureAudioDelays`, never by the timer mid-test.
                 devices: devicesUsed, cameraFrameWatch: cameraFrameWatch, audioDelayInterval: audioDelayInterval,
-                unrecoveredAfter: unrecoveredAfter, startGate: startGate)
+                unrecoveredAfter: unrecoveredAfter, startGate: startGate, cameraPreview: cameraPreview)
         }
 
         private var source: AudioCaptureTests.StandInSource { sources.last }
@@ -563,6 +563,30 @@ extension GlobalRecordingLog {
             #expect(landscape.isStopped)
             #expect(summary.manifest.cameraFiles.map(\.frameSize) == [[180, 320]])
             #expect(summary.manifest.events.isEmpty)
+        }
+
+        /// The calibration wizard's camera preview (D94) gets each camera's frames as its capture delivers them, from
+        /// the first, before the file starts, and on after the capture turned to the other orientation (D76).
+        @Test func aCamerasPreviewGetsItsFramesAlsoAfterItsCaptureTurned() async throws {
+            let previewed = Mutex<[(uniqueID: String, width: Int, height: Int)]>([])
+            cameras.connected.withLock { $0 = [Self.osmo] }
+            try start(cameraMode: .real) { uniqueID, frame in
+                let picture = CMSampleBufferGetImageBuffer(frame)!
+                previewed.withLock { $0.append((uniqueID, CVPixelBufferGetWidth(picture), CVPixelBufferGetHeight(picture))) }
+            }
+            let landscape = try #require(cameras.last)
+            try landscape.sendFrame(pillarboxed: true)
+            #expect(previewed.withLock { $0.map(\.uniqueID) } == ["Osmo"])
+            try await wait("the turned camera") {
+                try? landscape.sendFrame(pillarboxed: true)
+                return cameras.opened.withLock { $0.count } == 2
+            }
+            try #require(cameras.last).sendFrame()
+            let sizes = previewed.withLock { $0.map { [$0.width, $0.height] } }
+            #expect(sizes.first == [320, 180])
+            #expect(sizes.last == [180, 320])
+            #expect(previewed.withLock { $0.allSatisfy { $0.uniqueID == "Osmo" } })
+            _ = await stop()
         }
 
         /// The audio inputs' changes that cannot be followed: told, a line for the whole recording (D78, D91).
