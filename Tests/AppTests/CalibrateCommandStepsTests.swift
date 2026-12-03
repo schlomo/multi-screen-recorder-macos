@@ -132,7 +132,7 @@ import Testing
     @Test func ctrlCAsTheRunEndsAfterItsMeasurementSavesNothing() async throws {
         let steps = makeSteps(unattended: true)
         let calibrating = calibrating(steps)
-        try await wait("the recording") { recording != nil }
+        try await wait("the recording") { self.recording != nil }
         let recording = try #require(recording)
         recording.onStop = { if recording.stops == 2 { recording.holdsStop = true } }
         recording.commonStartPassed = true
@@ -151,7 +151,7 @@ import Testing
     @Test func ctrlCQueuedOnTheMainQueueAsTheRunEndsSavesNothing() async throws {
         let steps = makeSteps(unattended: true)
         let calibrating = calibrating(steps)
-        try await wait("the recording") { recording != nil }
+        try await wait("the recording") { self.recording != nil }
         let recording = try #require(recording)
         recording.onStop = { if recording.stops == 2 { DispatchQueue.main.async { steps.interrupt() } } }
         recording.commonStartPassed = true
