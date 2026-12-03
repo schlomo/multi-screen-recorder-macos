@@ -66,6 +66,7 @@ import Testing
         var refusalsLeft: Int? { state.withLock { $0.refusalsLeft } }
         var appends: Int { state.withLock { $0.appends } }
         var samples: Int64 { state.withLock { $0.samples } }
+        var silence: Int64 { state.withLock { $0.silence } }
         /// The samples of each append the writer took, in order.
         var taken: [Int] { state.withLock { $0.taken } }
         var endPosition: Int64?? { state.withLock { $0.endPosition } }
@@ -734,6 +735,31 @@ import Testing
         let end = try #require(file.end)
         #expect(abs(end - Double(time(ofBuffer: 5) + time(ofBuffer: 1) / 2) / 1e9) < 0.001, "\(end)")
         await capture.stop()
+    }
+
+    /// A file still being written at Stop whose sound ends before the stop moment is padded with silence up to it, so
+    /// every such file ends at the stop moment (D94).
+    @Test func aFileWhoseSoundEndsBeforeTheStopMomentIsPaddedToIt() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        await capture.stop(endAt: 2_000_000_000)
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(try #require(file.end) - 2) < 0.001, "\(String(describing: file.end))")
+        #expect(writer.endPosition == .some(Int64(2 * RecorderValues.audioSampleRate)))
+        #expect(writer.samples + writer.silence == Int64(2 * RecorderValues.audioSampleRate))
+    }
+
+    /// No audio found at or after the stop moment, nor its end, is told: the recording ended before it (D94).
+    @Test func noAudioAtOrAfterTheStopMomentIsNotTold() async throws {
+        let capture = capture()
+        capture.stopping(at: time(ofBuffer: 5))
+        try send(0.25, buffers: 0..<10)
+        let quiet = 10 + buffersOfNoAudio + 10
+        try send(0, buffers: 10..<quiet)
+        try send(0.25, buffers: quiet..<(quiet + 10))
+        await capture.stop()
+        #expect(reported.events.isEmpty, "\(reported.events)")
+        #expect(reported.noAudio.isEmpty)
     }
 
     /// A microphone calibrated at exactly 0 is listed as calibrated (D94).

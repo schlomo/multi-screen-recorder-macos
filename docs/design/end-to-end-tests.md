@@ -268,7 +268,10 @@ status line (D63).
 Every `msr record` gets a `--duration`: the scenario's own, or for a
 scenario stopped by a signal its stop plus 120 s, a ceiling, so a
 driver killed or crashed before it sends the signal never leaves the
-recorder recording the person's session.
+recorder recording the person's session. As `--duration` counts from
+the common start (D94), a scenario ended by it stops that long after
+the earliest file's start in `recording.json`, the first tick at or
+after the common start.
 
 The named scenarios, each about 10 to 25 s of recording:
 

@@ -5,7 +5,7 @@
 public enum GuideTrackMembership {
     /// A quarter of a sample at 8 kHz, below the half-sample step of a median: values at the limit stay
     /// together wherever they lie, and a half sample beyond it is apart.
-    private static let tolerance = 0.25 / Double(AudioDelay.sampleRate)
+    static let tolerance = 0.25 / Double(AudioDelay.sampleRate)
 
     /// The inputs mixed among `delays`, the audio delays of the inputs that have one, by input.
     public static func mixed(

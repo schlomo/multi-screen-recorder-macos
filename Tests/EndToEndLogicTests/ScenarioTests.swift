@@ -80,6 +80,15 @@ import Testing
         #expect(Scenario.ceilingMargin == 120)
     }
 
+    /// `msr record --duration` counts from the common start (D94): a recording ended by its duration stops that long
+    /// after its earliest file's start, the first tick at or after the common start.
+    @Test func aRecordingEndedByItsDurationStopsThatLongAfterTheCommonStart() throws {
+        let manifest = try JSONValue(json: Data(#"{"files": [{"start": 3.0333}, {"start": 7.5}], "audioFiles": [{"start": 3.0333}]}"#.utf8))
+        let plain = try #require(Scenario.named.first { $0.stop == .duration })
+        #expect(plain.stoppedByItsDuration(manifest: manifest) == 3.0333 + plain.stopAt)
+        #expect(plain.stoppedByItsDuration(manifest: try JSONValue(json: Data(#"{"files": []}"#.utf8))) == nil)
+    }
+
     @Test func aSettledTimeComesTheSettleTimeAfterTheChange() {
         let change = ChangeTimes(asked: 6.0, done: 6.25)
         let window = change.window(.settled, settleTime: 1, tolerance: 0.5, firstFrameLimit: 1)

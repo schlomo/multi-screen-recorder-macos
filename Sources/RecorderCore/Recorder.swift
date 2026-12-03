@@ -197,7 +197,7 @@ public final class Recorder {
     ) throws(RecorderStartError) {
         self.devices = devices
         self.calibration = calibration
-        audioDelays = AudioDelays(calibrated: Set(calibration.microphones.map(\.uid)))
+        audioDelays = AudioDelays(calibrated: Dictionary(calibration.microphones.map { ($0.uid, $0.audioInputDelay) }) { first, _ in first })
         self.cameraFrameWatch = cameraFrameWatch
         self.audioDelayInterval = audioDelayInterval
         self.unrecoveredAfter = unrecoveredAfter
@@ -305,6 +305,11 @@ public final class Recorder {
 
     /// Seconds since the recording started, on the shared clock.
     public var elapsedSeconds: Double { Double(context.now()) / 1_000_000_000 }
+
+    /// Seconds since the common start, on the shared clock; nil while it is not decided (D94).
+    public var secondsSinceTheCommonStart: Double? {
+        context.startGate.sinceTheCommonStart(at: context.now()).map { Double($0) / 1_000_000_000 }
+    }
 
     /// Whether the common start has passed: every file of a source that delivered by then has started.
     public var commonStartPassed: Bool { context.startGate.start(delivered: nil, at: context.now()) != nil }

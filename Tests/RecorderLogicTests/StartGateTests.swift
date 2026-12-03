@@ -13,6 +13,15 @@ import Testing
         #expect(gate.start(delivered: screen, at: 3 * second) == 3 * second)
     }
 
+    /// `msr record --duration` counts from the common start (D94), so a recording has its full duration of files.
+    @Test func theTimeSinceTheCommonStartIsCountedOnceItIsDecided() {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let screen = gate.expect()
+        #expect(gate.sinceTheCommonStart(at: 2 * second) == nil)
+        #expect(gate.start(delivered: screen, at: 4 * second) == 4 * second)
+        #expect(gate.sinceTheCommonStart(at: 7 * second) == 3 * second)
+    }
+
     @Test func theCommonStartIsTheLastSourcesFirstDeliveryAfterTheMinimum() {
         let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
         let screen = gate.expect()
