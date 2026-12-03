@@ -340,8 +340,8 @@ the "Audio inputs" guide track on the host clock, and a calibrated
 microphone's file starts with the sound of the common start, so raw files
 stack in an editor without timecode. A source is on full calibration when
 its value is in the calibration file and applied, else on basic
-sync; a source the run could not measure stays on basic sync, as
-before, and a person who never calibrates loses nothing. An audio input
+sync; a source the run could not measure stays as it was, on basic sync or on
+the value measured earlier, and a person who never calibrates loses nothing. An audio input
 that heard no calibration tone at all, such as a dock's line-in with
 nothing playing into it, is kept as not measurable and does not keep the
 button from green, but only when another audio input of the same run was

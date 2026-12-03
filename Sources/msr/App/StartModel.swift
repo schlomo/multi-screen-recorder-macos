@@ -76,12 +76,12 @@ final class StartModel {
         for note in read.notes { RecorderLog.notice(note, category: "calibration") }
     }
 
-    /// The calibration button's colour: by the levels of the sources recorded; nil hides it.
+    /// The calibration button's colour: by the calibration levels of the sources recorded; nil hides it.
     var calibrationSummary: Calibration.Summary? {
         whatWillBeRecorded.flatMap { Calibration.Summary(of: $0.calibrationLevels(calibration).map(\.level)) }
     }
 
-    /// The calibration button's mouse-over: what basic sync is, each recorded source's level and the file's notes.
+    /// The calibration button's mouse-over: what basic sync is, each recorded source's calibration level and the file's notes.
     var calibrationDetails: String {
         whatWillBeRecorded?.calibrationTooltip(calibration, notes: calibrationNotes)
             ?? ([Calibration.buttonHelp] + calibrationNotes).joined(separator: "\n")

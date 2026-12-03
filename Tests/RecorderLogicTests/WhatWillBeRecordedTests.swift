@@ -33,7 +33,7 @@ import Testing
 
     /// The recording opens a camera another app uses without setting its format (`CameraTracker`'s `setsFormat`), and so
     /// does the calibration wizard's preview.
-    @Test func aCameraAnotherAppUsesIsRecordedWithoutSettingItsFormat() {
+    @Test func aCameraAnotherAppUsesKeepsItsFormatInTheRow() {
         var inUse = DesignExample.cameras[0]
         inUse.activeFormat = inUse.formats[0]
         inUse.isRunningElsewhere = true
@@ -557,7 +557,7 @@ import Testing
         uniqueID: "A", name: "FaceTime HD Camera", isDefault: true, isVirtual: false,
         formats: [CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30)], transport: .builtIn, isLidClosed: true)
 
-    /// With the lid closed the built-in camera and microphone are left out, shown "lid closed", with no calibration row.
+    /// With the lid closed the built-in camera and the internal microphone are left out, shown "lid closed", with no calibration row.
     @Test func withTheLidClosedTheBuiltInCameraAndMicrophoneAreLeftOutAndNoProblem() {
         var settings = Settings.defaults
         settings.systemAudio = false

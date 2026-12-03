@@ -133,7 +133,7 @@ func tellFileNotes(_ notes: [String], category: String, output: RecordOutput?) {
     }
 }
 
-/// The calibration summary and the level of each recorded source (D94); what the file dropped is named on standard error.
+/// The calibration summary and the calibration level of each recorded source (D94); what the file dropped is named on standard error.
 func calibrationText(_ shown: WhatWillBeRecorded, homeFolder: URL) -> String {
     let read = CalibrationFile(homeFolder: homeFolder).load()
     tellCalibrationNotes(read.notes)

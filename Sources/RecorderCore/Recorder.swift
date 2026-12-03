@@ -133,7 +133,7 @@ public final class Recorder {
     private var cameraWatch: CameraWatch?
     private var lidWatch: LidWatch?
     private var isLowOnDisk = false
-    private var isStopped = false
+    private(set) var isStopped = false
     /// The moment the recording stopped, on the shared clock: where every audio file ends (D94).
     private var stoppedAt: Int64?
     private var screenChangePending = false

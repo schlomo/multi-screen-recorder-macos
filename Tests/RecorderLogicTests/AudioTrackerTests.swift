@@ -47,7 +47,7 @@ import Testing
         #expect(tracker.due(at: 6 * second).actions == [.startInput(uid: "Razer", number: 2, name: "Razer Seiren V3 Mini")])
     }
 
-    /// The built-in microphone of a laptop whose lid is closed is left out: its file ends with no event and no
+    /// The internal microphone of a laptop whose lid is closed is left out: its file ends with no event and no
     /// problem; with the lid open it joins again after the settle time, as a plugged-in input does.
     @Test func aLidClosedLeavesTheBuiltInMicrophoneOutAndTheOpenLidBringsItBack() {
         var closed = builtIn
