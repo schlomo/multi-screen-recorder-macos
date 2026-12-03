@@ -13,6 +13,9 @@ public enum CalibrationAnalysis {
     public static let longestDelay = 0.8
     /// How far before its aimed time a signal is looked for.
     public static let earliest = 0.1
+    /// How far before its aimed time a flash is looked for: a camera cannot see a flash before the screens show it,
+    /// which they do within one frame of their own of the aimed time.
+    public static let flashEarliest = 1.0 / 30
     /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
     /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
     public static let toneMatchNeeded: Float = 0.3
@@ -53,11 +56,11 @@ public enum CalibrationAnalysis {
 
     /// The largest rise among the frames in `aimed`'s search window, within `flashRiseFrames` frames; a flash when it
     /// is at least `flashRiseNeeded`, its time the first frame at least halfway up (a one-frame jump is its own
-    /// frame); nil when the window holds no frame. A slow drift (auto-exposure, a page moving) never rises that far
-    /// that fast.
+    /// frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less in that time; a chance rise
+    /// (a page moving) is outvoted, as `signalsNeeded` flashes must agree on one delay.
     public static func flashRise(times: [Double], lumas: [Double], aimed: Double) -> FlashRise? {
         var best: (baseline: Int, frames: Int, rise: Double)?
-        for frame in lumas.indices.dropFirst() where times[frame] >= aimed - earliest && times[frame] <= aimed + longestDelay {
+        for frame in lumas.indices.dropFirst() where times[frame] >= aimed - flashEarliest && times[frame] <= aimed + longestDelay {
             for frames in 1...flashRiseFrames where frame - 1 + frames < lumas.count {
                 let rise = lumas[frame - 1 + frames] - lumas[frame - 1]
                 if best == nil || rise > best!.rise || (rise == best!.rise && frames < best!.frames) { best = (frame - 1, frames, rise) }
@@ -121,7 +124,7 @@ public enum CalibrationAnalysis {
     /// For each aimed flash, the earliest frame any screen file shows it in, within the search window after it: the
     /// screens flash at once. `screens` are each screen file's flashes; a flash no screen shows has none.
     public static func screenFlashes(_ screens: [[Double]], aimed: [Double]) -> [Double] {
-        aimed.compactMap { time in screens.joined().filter { $0 >= time - earliest && $0 <= time + longestDelay }.min() }
+        aimed.compactMap { time in screens.joined().filter { $0 >= time - flashEarliest && $0 <= time + longestDelay }.min() }
     }
 
     /// For each aimed time, where the calibration tone starts in the sound shortly after it: the best match of the

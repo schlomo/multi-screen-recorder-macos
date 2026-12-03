@@ -264,7 +264,7 @@ Full text: [docs/working-on-this-mac.md](docs/working-on-this-mac.md).
   Say UNVERIFIED for any change not built and run on a Mac or by CI.
 - Six scripts are Python, standard library only, `python3` 3.15 or
   later on the `PATH`.
-- `msr` without arguments, `msr check` and `msr record` prompt for
+- `msr` without arguments (alone or with `--debug`: the same app start), `msr check` and `msr record` prompt for
   permissions, capture a frame, write the output folder and, at Stop,
   `state.json`; `msr calibrate` prompts, captures and writes the output
   folder too, records into a throwaway folder, flashes every screen,

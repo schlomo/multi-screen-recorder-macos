@@ -564,7 +564,7 @@ public final class Recorder {
         do {
             lidWatch = try devices.watchLid { [weak self] isClosed in self?.lidChanged(isClosed: isClosed) }
         } catch {
-            RecorderLog.error("Changes of the lid cannot be followed, the built-in camera and microphone stay as read at the start: \(ErrorDetail(error).text)", category: "recorder")
+            RecorderLog.error("Changes of the lid cannot be followed, the built-in camera and the internal microphone stay as read at the start: \(ErrorDetail(error).text)", category: "recorder")
         }
         do {
             audioWatch = try devices.watchAudioInputs { [weak self] in self?.audioInputsChanged() }
@@ -860,7 +860,7 @@ public final class Recorder {
         }
     }
 
-    /// The lid closed or opened: an event, and the built-in camera and microphone leave or join the recording as read now.
+    /// The lid closed or opened: an event, and the built-in camera and the internal microphone leave or join the recording as read now.
     func lidChanged(isClosed: Bool) {
         guard !isStopped else { return }
         let event = RecordingEvent(at: context.now(), event: isClosed ? .lidClosed : .lidOpened)

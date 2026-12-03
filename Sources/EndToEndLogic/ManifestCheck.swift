@@ -407,11 +407,11 @@ public struct ManifestCheck {
     private mutating func checkVideoEnds(of wholeRecording: [ListedFile]) {
         let videoEnds = wholeRecording.filter { !$0.source.isAudio }.compactMap { file in file.end.map { (file, $0) } }
         if let first = videoEnds.map(\.1).min(), let last = videoEnds.map(\.1).max(), last - first > Self.endTolerance {
-            fail("the video files of sources no event names end at \(Self.milliseconds(first)) s to \(Self.milliseconds(last)) s, expected together")
+            fail("the video files of sources no event names end at \(Self.secondsText(first)) s to \(Self.secondsText(last)) s, expected together")
         }
         guard let audioEnd = wholeRecording.filter(\.source.isAudio).compactMap(\.end).max() else { return }
         for (file, end) in videoEnds where end > audioEnd + Self.frameSeconds + Self.endTolerance {
-            fail("\(file.name): the video ends at \(Self.milliseconds(end)) s, more than a frame after the audio's end at \(Self.milliseconds(audioEnd)) s")
+            fail("\(file.name): the video ends at \(Self.secondsText(end)) s, more than a frame after the audio's end at \(Self.secondsText(audioEnd)) s")
         }
     }
 
@@ -420,7 +420,7 @@ public struct ManifestCheck {
     /// The manifest gives its times to the millisecond.
     private static let endTolerance = 0.001
 
-    private static func milliseconds(_ value: Double) -> String { String(format: "%.3f", value) }
+    private static func secondsText(_ value: Double) -> String { String(format: "%.3f", value) }
 
     /// What a gap event gives; a time or length it lacks is unknown, never 0.
     private static func gapText(_ gap: JSONValue) -> String {

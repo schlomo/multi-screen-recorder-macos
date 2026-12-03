@@ -84,7 +84,7 @@ instead and only copies them into the checkout (D82).
 - Six scripts are Python, standard library only, and need Python 3.15
   or later as `python3` on the `PATH` (the runner image's; macOS ships
   an older one); see [delivery.md](design/delivery.md).
-- `msr` without arguments starts the app, and the app, `msr check`,
+- `msr` without arguments (alone or with `--debug`: the same app start) starts the app, and the app, `msr check`,
   `msr record` and `msr calibrate` run the ready check, which requests any never-asked
   permission and captures one frame of a screen (not at the recording
   resolution None without the system audio), so macOS shows a

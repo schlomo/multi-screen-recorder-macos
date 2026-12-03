@@ -195,11 +195,12 @@ public final class VideoFileTicker<File: VideoFileEntry> {
     private var stopMoment: Int64?
 
     /// The last tick written, but not after the last one before the stop moment: a feed's timer can write a tick
-    /// between the stop moment and `ending(at:)`, and that one must not lengthen the file.
+    /// between the stop moment and `ending(at:)`, and that one must not lengthen the file. A file that started after
+    /// the stop moment ends at its first tick.
     private var lastTickWithinTheStop: Int64? {
         guard let written = ticks.lastWrittenTick else { return nil }
         guard let stopMoment, let lastBefore = ticks.grid.lastTick(atOrBefore: stopMoment - 1) else { return written }
-        return min(written, lastBefore)
+        return min(written, max(lastBefore, ticks.firstTick ?? lastBefore))
     }
 
     /// Writes the ticks decided by `now`, at the file's end with

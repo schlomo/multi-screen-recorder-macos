@@ -24,7 +24,7 @@ struct CalibrationWizard: View {
             Text("""
                 Full calibration is an optional upgrade to the basic sync every recording has: it measures the delays of the \
                 cameras, the audio inputs and the system audio, and applies them in the files. A source it cannot measure stays \
-                on basic sync, as before.
+                on basic sync, as before, and keeps a value measured earlier.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             Text("""
@@ -37,7 +37,7 @@ struct CalibrationWizard: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                     ForEach(cameras, id: \.camera.uniqueID) { camera, format in
                         VStack {
-                            CameraPreview(session: previews.session(for: camera.uniqueID, format: format))
+                            CameraPreview(session: previews.session(for: camera.uniqueID, format: camera.keepsFormat ? nil : format))
                                 .aspectRatio(CGFloat(format.size.width) / CGFloat(format.size.height), contentMode: .fit)
                                 .background(.black)
                             Text(camera.source.text).font(.caption)
@@ -131,19 +131,20 @@ private final class CameraPreviews {
     private var sessions: [String: AVCaptureSession] = [:]
     private let queue = DispatchQueue(label: "calibration previews")
 
-    /// The session opens the camera in `format`, as the recording does, so the calibration run finds it in that format.
-    func session(for uniqueID: String, format: CameraFormat) -> AVCaptureSession {
+    /// The session opens the camera as the recording does: in `format`, so the calibration run finds it in that format,
+    /// or, with a nil `format` (a camera another app uses), as it is.
+    func session(for uniqueID: String, format: CameraFormat?) -> AVCaptureSession {
         if let session = sessions[uniqueID] { return session }
         let session = AVCaptureSession()
         do {
             guard let device = AVCaptureDevice(uniqueID: uniqueID) else { throw PreviewError(errorDescription: "the camera is gone") }
             let input = try AVCaptureDeviceInput(device: device)
-            let deviceFormat = try recordingDeviceFormat(format, of: device)
+            let deviceFormat = try format.map { try recordingDeviceFormat($0, of: device) }
             guard session.canAddInput(input) else { throw PreviewError(errorDescription: "the capture session does not take the camera") }
             session.beginConfiguration()
             session.addInput(input)
             defer { session.commitConfiguration() }
-            _ = try setRecordingFormat(deviceFormat, of: device)
+            _ = try deviceFormat.map { try setRecordingFormat($0, of: device) }
         } catch {
             RecorderLog.error("The preview of camera \(uniqueID) cannot open: \(ErrorDetail(error).text)", category: "calibration")
         }

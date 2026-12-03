@@ -48,11 +48,16 @@ import Testing
     }
 
     /// A Logitech BRIO's picture, recorded live: its flashes rise by about 0.1 over 2 to 3 frames, in a series
-    /// ranging 0.25 to 0.63 (the page, the auto-exposure), so no single frame rises by half the range.
+    /// ranging 0.267 to 0.604 (the page, the auto-exposure), so no single frame rises by half the range. The rise
+    /// just before the flash aimed at 8.228 s is the page moving, not that flash: a camera sees no flash before
+    /// the screens show it.
     @Test func aBrioWhoseFlashesRiseOverSeveralFramesIsCalibrated() throws {
         let flashes = CalibrationAnalysis.flashes(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioFlashSeries.aimed))
-        #expect(found.agreeing >= CalibrationAnalysis.signalsNeeded)
+        let details = CalibrationAnalysis.flashDetails(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed)
+        #expect(details.allSatisfy { ($0.found ?? $0.aimed) >= $0.aimed - CalibrationAnalysis.flashEarliest }, "\(details.map(\.text))")
+        #expect(found.agreeing == 7, "\(found)")
+        #expect(abs(found.delay - 0.070) < 0.001, "\(found)")
     }
 
     @Test func aSlowDriftIsNotAFlash() {

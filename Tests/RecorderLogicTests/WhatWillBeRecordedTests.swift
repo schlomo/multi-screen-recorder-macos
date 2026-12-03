@@ -31,6 +31,22 @@ import Testing
             audioInputs: .success(DesignExample.audioInputs), cameras: DesignExample.cameras, outputFolder: Self.designFolder)
     }
 
+    /// The recording opens a camera another app uses without setting its format (`CameraTracker`'s `setsFormat`), and so
+    /// does the calibration wizard's preview.
+    @Test func aCameraAnotherAppUsesIsRecordedWithoutSettingItsFormat() {
+        var inUse = DesignExample.cameras[0]
+        inUse.activeFormat = inUse.formats[0]
+        inUse.isRunningElsewhere = true
+        var idle = DesignExample.cameras[0]
+        idle.uniqueID = "Idle"
+        idle.name = "Idle Camera"
+        let shown = WhatWillBeRecorded(
+            settings: .defaults, screens: .success(DesignExample.screens), audioInputs: .success(DesignExample.audioInputs),
+            cameras: [inUse, idle], outputFolder: Self.designFolder)
+        #expect(shown.cameras.prefix(2).map(\.keepsFormat) == [true, false])
+        #expect(shown.cameras[0].format == inUse.activeFormat)
+    }
+
     @Test func theDefaultsWithTheDesignsDevices() {
         #expect(defaultSection.withoutDetails == WhatWillBeRecorded(
             settingsLine: "Settings: Auto (resolution Native, audio mode Wired, camera mode All real), system audio on, limit cameras on",

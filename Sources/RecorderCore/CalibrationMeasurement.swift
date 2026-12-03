@@ -110,6 +110,7 @@ public enum CalibrationMeasurement {
             }
         }
         var inputRows: [CalibrationResultRow] = []
+        var heardNothing: [Calibration.Microphone] = []
         for file in manifest.audioFiles {
             guard let uid = file.audioSourceUID, seen.insert(uid).inserted else { continue }
             let source = SourceCell.audioInput(number(file.name), name: file.audioSource)
@@ -128,10 +129,12 @@ public enum CalibrationMeasurement {
                 outcome.calibration.microphones.append(Calibration.Microphone(
                     uid: uid, name: file.audioSource, audioInputDelay: delay, measured: day))
             } else if row.result == .noSignal {
-                outcome.calibration.microphones.append(.notMeasurable(uid: uid, name: file.audioSource, measured: day))
+                heardNothing.append(.notMeasurable(uid: uid, name: file.audioSource, measured: day))
             }
             inputRows.append(row)
         }
+        // Only a run that proved the tones audible, by another input calibrated, may call an input not measurable.
+        if !outcome.calibration.microphones.isEmpty { outcome.calibration.microphones += heardNothing }
         for source in recorded {
             guard case .input(let uid) = source.id, !seen.contains(uid) else { continue }
             outcome.errors.append("\(source.name): no file was recorded")
