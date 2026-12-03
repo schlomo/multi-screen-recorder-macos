@@ -163,7 +163,9 @@ Arguments other than `--scratch-folder`, `--release` and `--snapshot`
 go to the driver (`--scenario <name>`). The exit
 status is the driver's. All 7 scenarios and the start window's
 screenshot took 2 minutes 10 seconds with the build. Nothing records or
-plays sound on the Mac itself.
+plays sound on the Mac itself: the VM runs with tart's `--no-audio`, as
+without it the VM's sound device is the Mac's own speakers and
+microphone.
 
 **On the owner's Mac:** `scripts/update-homepage-screenshots --this-mac
 [--app <path>]` (D82) builds the driver from the checkout and runs only

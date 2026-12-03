@@ -35,7 +35,7 @@ guest() {
 # Boots the VM $1 without a window and waits until it answers over SSH.
 vm_start() {
     vm_booted=$1
-    tart run --no-graphics "$1" >"$work/tart-run-$1.log" 2>&1 &
+    tart run --no-graphics --no-audio "$1" >"$work/tart-run-$1.log" 2>&1 &
     vm_pid=$!
     vm_ip=$(tart ip --wait 120 "$1") || vm_failed "$1 has no IP address within 120 s"
     local deadline=300
