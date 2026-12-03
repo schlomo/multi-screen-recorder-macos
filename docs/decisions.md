@@ -3699,7 +3699,7 @@ architect's reading.
     moment) is treated like a gap while recording: above the gap
     tolerance (32 ms) it is told by an `audio input gap` event whose
     `at` is the stop moment and `length` the shortfall; within the
-    no-audio time (10 s) it is padded with silence, in pieces of at most
+    no audio time (10 s) it is padded with silence, in pieces of at most
     `RecorderValues.stopPaddingChunk` (1 s); beyond it the file ends at
     its last sound, so a capture stalled for an hour cannot cost
     gigabytes at Stop. A longer shortfall means the capture delivered
