@@ -3697,10 +3697,12 @@ architect's reading.
     as is, by the owner's "maximum coverage wins".
   - Every audio file is padded to the stop moment only when its last
     sound is within the no-audio time (10 s) of it, in pieces of at
-    most `RecorderValues.stopPaddingChunk` (1 s); a longer gap was
-    already told by a "no audio" event, and the file ends at its last
-    sound, so a capture silent for an hour cannot cost gigabytes at
-    Stop.
+    most `RecorderValues.stopPaddingChunk` (1 s). A longer gap means the
+    capture delivered nothing (10 s of delivered silence already ends
+    the file by a "no audio" event; the system audio has no such
+    check): the file ends at its last sound and an `audio input gap`
+    event at Stop tells the missing seconds, so a capture stalled for an
+    hour cannot cost gigabytes at Stop nor end its file unnoticed.
   - An input left out of the mix because its calibration no longer fits
     has its own Sync state, "calibrate again", not "out of sync".
   - A calibrated input taking over the reference leaves an uncalibrated
@@ -3715,3 +3717,7 @@ architect's reading.
     row and the run exits 3; a screen file that cannot be read affects
     only the system audio row ("a screen file could not be read:
     calibrate again").
+  - An audio file a calibration run cannot read gives its row "no sound
+    recorded: calibrate again" and the other rows are kept; camera rows
+    are in camera number order. The system audio delay's names in code
+    are neutral (`Calibration.delay(of:)`, `calibratedDelay`).

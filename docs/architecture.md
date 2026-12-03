@@ -148,8 +148,9 @@ D28).
   taken as 0, a calibrated input is preferred as the reference while
   nothing is synced, and one whose calibration no longer fits the mix's
   wait is left out of the mix (D94). Every audio file still being
-  written at Stop ends at the stop moment, padded with silence to it
-  (D94).
+  written at Stop ends at the stop moment, padded with silence to it,
+  unless its capture delivered nothing for over 10 s: then it ends at
+  its last sound and a gap event tells it (D94).
 - Audio: none, the default microphone, wired (the default microphone
   plus every built-in and wired input) or all inputs, with system audio
   and AGC as separate switches (D12, D44); one audio file per source, every
