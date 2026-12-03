@@ -31,18 +31,11 @@ final class RecordingSession: RecorderObserver {
     ) throws(RecorderStartError) {
         self.output = output
         self.homeFolder = homeFolder
-        let calibration: Calibration
-        var calibrationProblem: CalibrationFileError?
-        do { calibration = try CalibrationFile(homeFolder: homeFolder).load() } catch {
-            calibrationProblem = error
-            calibration = Calibration()
-        }
+        let calibrationRead = CalibrationFile(homeFolder: homeFolder).load()
         recorder = try Recorder(
             settings: settings, homeFolder: homeFolder, app: "Multi Screen Recorder \(runningVersion)",
-            readyCheckFacts: readyCheckFacts, observer: self, calibration: calibration)
-        if let calibrationProblem {
-            RecorderLog.notice("\(calibrationProblem.description); the cameras and microphones are recorded without calibration", category: "recorder")
-        }
+            readyCheckFacts: readyCheckFacts, observer: self, calibration: calibrationRead.calibration)
+        for note in calibrationRead.notes { RecorderLog.notice(note, category: "recorder") }
         startCues = StartCueWindows(recorded: recorder?.recordedDisplayIDs ?? [])
         updateBadge()
         badgeTask = Task { [weak self] in
@@ -75,11 +68,12 @@ final class RecordingSession: RecorderObserver {
     /// offer a report (D64, D84).
     private func remember(_ summary: RecordingSummary) {
         do {
-            try StateFile(homeFolder: homeFolder).update {
+            let notes = try StateFile(homeFolder: homeFolder).update {
                 $0.recorded(
                     folder: summary.recordingFolder, result: summary.endedWithError ? .problems : .ok,
                     noticeWanted: summary.asksToReportIt)
             }
+            for note in notes { RecorderLog.notice(note, category: "state") }
         } catch {
             notRemembered = error
             RecorderLog.error("The recording is not remembered: \(ErrorDetail(error).text)", category: "state")

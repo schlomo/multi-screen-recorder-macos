@@ -180,6 +180,8 @@ the app remembers between starts, written by the app and, at Stop, by
 the last recording's folder, whether its problems are to be told and
 whether they were, D64, D84), kept
 apart from the settings file because the person never edits it (D40).
+Read per entry; one that cannot be read at all is set aside as an
+unreadable file (D95).
 
 ## Restore file
 
@@ -595,8 +597,16 @@ played only on a built-in or wired output (D94).
 
 `calibration.json`, beside the settings file: the picture delay of each
 camera per format, the audio input delay of each microphone and the
-system audio delay, each with its day; a value outside what a calibration run keeps makes it
-unreadable. A recording reads it at its start (D94).
+system audio delay, each with its day; an entry that does not decode or
+has a value outside what a calibration run keeps is dropped and named
+once; a file that cannot be read is renamed aside (see "Unreadable
+file"). A recording reads it at its start (D94, D95).
+
+## Unreadable file
+
+A file of ours (settings, state, calibration) that cannot be read at all,
+renamed beside itself to `<name>.unreadable-<yyyy-MM-dd-HHmmss>`, never
+deleted; the program starts fresh and says once where it went (D95).
 
 ## Recording resolution
 

@@ -46,8 +46,34 @@ public struct AppState: Codable, Equatable, Sendable {
         self.lastRecording = lastRecording
     }
 
-    public init(json: Data) throws {
-        self = try JSONDecoder().decode(AppState.self, from: json)
+    /// What a state file gave: the entries that decode, and a note for each one dropped.
+    public struct Read: Equatable, Sendable {
+        public var state: AppState
+        public var notes: [String]
+
+        public init(state: AppState, notes: [String]) {
+            self.state = state
+            self.notes = notes
+        }
+    }
+
+    /// Keeps every entry that decodes (D95). Throws when the content is no state object at all.
+    public static func read(json: Data) throws -> Read {
+        let stored = try JSONDecoder().decode(Stored.self, from: json)
+        var notes: [String] = []
+        func keep<Value>(_ entry: LossyEntry<Value>?, _ what: String) -> Value? {
+            guard let entry else { return nil }
+            if entry.value == nil { notes.append("The app's memory of \(what) could not be read and was dropped.") }
+            return entry.value
+        }
+        let crashReport = keep(stored.lastOfferedCrashReport, "the last crash report offered")
+        let recording = keep(stored.lastRecording, "the last recording")
+        return Read(state: AppState(lastOfferedCrashReport: crashReport, lastRecording: recording), notes: notes)
+    }
+
+    private struct Stored: Decodable {
+        var lastOfferedCrashReport: LossyEntry<String>?
+        var lastRecording: LossyEntry<LastRecording>?
     }
 
     /// The state with `crashReportName` marked as offered.

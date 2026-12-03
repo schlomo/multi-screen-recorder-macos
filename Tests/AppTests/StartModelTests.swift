@@ -180,7 +180,7 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: SettingsFile.standard(homeFolder: home).url.path(percentEncoded: false)))
     }
 
-    @Test func aSettingsFileThatCannotBeUsedIsNotRefused() async throws {
+    @Test func aSettingsFileThatCannotBeUsedIsNotRefusedAndIsSetAside() async throws {
         defer { try? FileManager.default.removeItem(at: home) }
         let file = SettingsFile.standard(homeFolder: home)
         try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -190,7 +190,20 @@ import Testing
         await waitUntil { model.readyCheck != nil }
         #expect(model.settings == .defaults)
         #expect(model.readyCheck != nil)
-        #expect(try String(contentsOf: file.url, encoding: .utf8) == "garbage")
+        let aside = try #require(FileManager.default.contentsOfDirectory(at: file.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("settings.json.unreadable-") })
+        #expect(try String(contentsOf: aside, encoding: .utf8) == "garbage")
+    }
+
+    @Test func aDamagedCalibrationEntryIsNamedInTheCalibrationDetailsAndTheRestIsKept() async throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = CalibrationFile(homeFolder: home)
+        try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"microphones": [{"uid": "R", "name": "Razer", "audioInputDelay": 2, "measured": "d"}]}"#.utf8).write(to: file.url)
+        let model = makeModel()
+        model.load()
+        await waitUntil { model.readyCheck != nil }
+        #expect(model.calibrationDetails.contains("Calibration of Razer dropped"))
     }
 
     @Test func aSaveThatFailsIsSaidAndTheChoiceStillApplies() async throws {

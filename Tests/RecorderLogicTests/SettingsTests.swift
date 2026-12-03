@@ -501,12 +501,18 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false) + ".previous"))
     }
 
-    @Test func aBrokenFileGivesTheDefaultsAndIsLeftAsItIs() throws {
+    @Test func aFileThatIsNoJSONIsSetAsideBeforeTheDefaultsAreUsed() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try write("garbage")
-        #expect(file.load() == SettingsRead(
-            settings: .defaults, ignored: [IgnoredSetting(key: "the whole file", reason: "not valid JSON")]))
-        #expect(try String(contentsOf: file.url, encoding: .utf8) == "garbage")
+        let read = file.load()
+        let aside = try #require(FileManager.default.contentsOfDirectory(at: file.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("settings.json.unreadable-") })
+        #expect(read.settings == .defaults)
+        #expect(read.ignored == [IgnoredSetting(
+            key: "the whole file", reason: "not valid JSON, was set aside as \(file.url.deletingLastPathComponent().appending(path: aside.lastPathComponent).path(percentEncoded: false))")])
+        #expect(try String(contentsOf: aside, encoding: .utf8) == "garbage")
+        #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
+        #expect(file.load() == SettingsRead(settings: .defaults, ignored: []))
     }
 
     @Test func aFileThatCannotBeReadGivesTheDefaultsAndSaysWhy() throws {

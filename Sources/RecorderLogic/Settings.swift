@@ -454,7 +454,8 @@ public struct SettingsFile: Sendable {
     }
 
     /// What the file gives; the defaults for a missing file, which is not
-    /// written, and for one that cannot be read.
+    /// written, for one that cannot be read, and for one that is no JSON
+    /// object, which is set aside first.
     public func load() -> SettingsRead {
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             return SettingsRead(settings: .defaults, ignored: [])
@@ -466,7 +467,12 @@ public struct SettingsFile: Sendable {
                 ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile,
                                          reason: "cannot be read: \(ErrorDetail(error).text)")])
         }
-        return Settings.read(json: data)
+        var read = Settings.read(json: data)
+        // The next save must not overwrite what cannot be read at all (D95).
+        if let whole = read.ignored.firstIndex(where: { $0.key == IgnoredSetting.wholeFile }) {
+            read.ignored[whole].reason += ", \(UnreadableFile.setAsideSaying(url))"
+        }
+        return read
     }
 
     public func save(_ settings: Settings) throws(SettingsFileError) {

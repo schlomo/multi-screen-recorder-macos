@@ -96,13 +96,16 @@ func loadSettings(from file: SettingsFile) -> Settings {
     return read.settings
 }
 
-/// The recorded cameras' calibration (D94), or why the calibration file cannot be read.
+/// The calibration file's notes, once, on standard error (D95).
+func tellCalibrationNotes(_ read: Calibration.Read) {
+    for note in read.notes { StandardErrorWriter.shared.write("\(note)\n") }
+}
+
+/// The recorded cameras' calibration (D94); what the file dropped is named on standard error.
 func calibrationText(_ shown: WhatWillBeRecorded, homeFolder: URL) -> String {
-    do {
-        return shown.calibrationText(try CalibrationFile(homeFolder: homeFolder).load())
-    } catch {
-        return "Calibration\n  \(error.description)\n"
-    }
+    let read = CalibrationFile(homeFolder: homeFolder).load()
+    tellCalibrationNotes(read)
+    return shown.calibrationText(read.calibration)
 }
 
 func standardSettingsFile() throws -> SettingsFile {

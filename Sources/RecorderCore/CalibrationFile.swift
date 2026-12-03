@@ -9,7 +9,7 @@ public struct CalibrationFileError: LocalizedError, CustomStringConvertible {
     public var errorDescription: String? { description }
 }
 
-/// The calibration file, next to the settings file; `HOME` decides where (D94).
+/// The calibration file, next to the settings file; `HOME` decides where (D94, D95).
 public struct CalibrationFile: Sendable {
     public let url: URL
 
@@ -17,17 +17,22 @@ public struct CalibrationFile: Sendable {
         url = homeFolder.appending(path: "Library/Application Support/Multi Screen Recorder/calibration.json")
     }
 
-    /// A missing file means nothing is calibrated yet; one that cannot be read or decoded is an error.
-    public func load() throws(CalibrationFileError) -> Calibration {
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return Calibration() }
-        do { return try Calibration(json: Data(contentsOf: url)) } catch {
-            throw CalibrationFileError(fileURL: url, problem: ErrorDetail(error).text)
+    /// A missing file means nothing is calibrated yet. It never refuses (D95): a damaged entry is dropped and named in
+    /// the notes; a file that cannot be read at all is set aside, and counts as no calibration.
+    public func load() -> Calibration.Read {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+            return Calibration.Read(calibration: Calibration(), notes: [])
+        }
+        do { return try Calibration.read(json: Data(contentsOf: url)) } catch {
+            return Calibration.Read(
+                calibration: Calibration(),
+                notes: ["The calibration file could not be read and \(UnreadableFile.setAsideSaying(url)); calibrate again."])
         }
     }
 
     /// Keeps the values of cameras and microphones `newer` did not measure.
     public func save(merging newer: Calibration) throws(CalibrationFileError) {
-        let merged = try load().merging(newer)
+        let merged = load().calibration.merging(newer)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try merged.jsonData().write(to: url, options: .atomic)

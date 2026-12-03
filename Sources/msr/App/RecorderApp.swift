@@ -157,16 +157,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The crash report offer, then the notice of the last recording's
-    /// problems, from one read of the state file: one that cannot be read is
-    /// one alert, and nothing is offered.
+    /// problems, from one read of the state file: what it could not read is
+    /// told once in one alert (D95).
     private func offerReports(homeFolder: URL) {
         let stateFile = StateFile(homeFolder: homeFolder)
-        let state: AppState
-        do { state = try stateFile.load() } catch {
-            showAlert("Cannot offer to report a crash or a recording's problems", ErrorDetail(error).text)
-            return
-        }
-        offerProblemReport(state: offerCrashReport(state: state, stateFile: stateFile, homeFolder: homeFolder),
+        let read = stateFile.load()
+        if !read.notes.isEmpty { showAlert("Multi Screen Recorder's memory", read.notes.joined(separator: "\n")) }
+        offerProblemReport(state: offerCrashReport(state: read.state, stateFile: stateFile, homeFolder: homeFolder),
                            stateFile: stateFile)
     }
 

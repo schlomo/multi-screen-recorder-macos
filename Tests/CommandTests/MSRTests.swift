@@ -126,14 +126,16 @@ import Testing
         #expect(outcome.output.contains(#""resolution" : "720p""#))
     }
 
-    @Test func aBrokenSettingsFileGivesTheDefaultsAndIsLeftAsItIs() async throws {
+    @Test func aBrokenSettingsFileGivesTheDefaultsAndIsSetAside() async throws {
         defer { home.remove() }
         try writeSettings("garbage")
         let outcome = try await msr("settings")
+        let aside = try #require(FileManager.default.contentsOfDirectory(at: settingsFile.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("settings.json.unreadable-") })
         #expect(outcome.status == 0)
-        #expect(outcome.errors == "Settings file: ignored the whole file (not valid JSON); using defaults for those.\n")
+        #expect(outcome.errors == "Settings file: ignored the whole file (not valid JSON, was set aside as \(settingsFile.deletingLastPathComponent().appending(path: aside.lastPathComponent).path(percentEncoded: false))); using defaults for those.\n")
         #expect(outcome.output.contains(#""auto" : true"#))
-        #expect(try String(contentsOf: settingsFile, encoding: .utf8) == "garbage")
+        #expect(try String(contentsOf: aside, encoding: .utf8) == "garbage")
     }
 
     @Test func aSettingsFileWithAnInvalidValueIsNeverRefused() async throws {

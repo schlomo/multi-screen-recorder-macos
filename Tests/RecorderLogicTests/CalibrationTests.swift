@@ -43,30 +43,62 @@ import Testing
 
     @Test func itRoundTripsAsReadableJSON() throws {
         let calibration = Calibration(cameras: [Self.osmo], microphones: [Self.razer])
-        #expect(try Calibration(json: calibration.jsonData()) == calibration)
-        #expect(try Calibration(json: Data("{}".utf8)) == Calibration())
+        #expect(try Calibration.read(json: calibration.jsonData()) == .init(calibration: calibration, notes: []))
+        #expect(try Calibration.read(json: Data("{}".utf8)).calibration == Calibration())
         #expect(String(decoding: try calibration.jsonData(), as: UTF8.self).contains(#""pictureDelay" : 0.185"#))
     }
 
-    /// A value outside what a calibration run keeps cannot be read, rather than be applied or skipped silently (D94).
+    /// A value outside what a calibration run keeps drops its entry and names it; the rest is kept (D95).
     @Test(arguments: [
         (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: 0.41, measured: "d")]),
-         "Osmo: picture delay 0.41 s, not 0 to 400 ms; delete the calibration file and calibrate again"),
+         "Calibration of Osmo dropped: its picture delay 0.41 s is not 0 to 400 ms; calibrate again"),
         (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: 1e17, measured: "d")]),
-         "Osmo: picture delay 1e+17 s, not 0 to 400 ms; delete the calibration file and calibrate again"),
+         "Calibration of Osmo dropped: its picture delay 1e+17 s is not 0 to 400 ms; calibrate again"),
         (Calibration(cameras: [.init(uniqueID: "O", name: "Osmo", format: "f", pictureDelay: -0.001, measured: "d")]),
-         "Osmo: picture delay -0.001 s, not 0 to 400 ms; delete the calibration file and calibrate again"),
+         "Calibration of Osmo dropped: its picture delay -0.001 s is not 0 to 400 ms; calibrate again"),
         (Calibration(microphones: [.init(uid: "R", name: "Razer", audioInputDelay: 0.81, measured: "d")]),
-         "Razer: audio input delay 0.81 s, not -20 to 800 ms; delete the calibration file and calibrate again"),
+         "Calibration of Razer dropped: its audio input delay 0.81 s is not -20 to 800 ms; calibrate again"),
         (Calibration(microphones: [.init(uid: "R", name: "Razer", audioInputDelay: -0.021, measured: "d")]),
-         "Razer: audio input delay -0.021 s, not -20 to 800 ms; delete the calibration file and calibrate again"),
+         "Calibration of Razer dropped: its audio input delay -0.021 s is not -20 to 800 ms; calibrate again"),
         (Calibration(systemAudio: .init(delay: 0.21, measured: "d")),
-         "System audio: system audio delay 0.21 s, not -100 to 200 ms; delete the calibration file and calibrate again"),
+         "Calibration of the system audio dropped: its system audio delay 0.21 s is not -100 to 200 ms; calibrate again"),
         (Calibration(systemAudio: .init(delay: -0.11, measured: "d")),
-         "System audio: system audio delay -0.11 s, not -100 to 200 ms; delete the calibration file and calibrate again"),
+         "Calibration of the system audio dropped: its system audio delay -0.11 s is not -100 to 200 ms; calibrate again"),
     ])
-    func aValueOutOfRangeCannotBeRead(calibration: Calibration, problem: String) throws {
-        #expect(throws: Calibration.OutOfRange(problem: problem)) { try Calibration(json: calibration.jsonData()) }
+    func aValueOutOfRangeDropsItsEntry(calibration: Calibration, note: String) throws {
+        let read = try Calibration.read(json: calibration.jsonData())
+        #expect(read.calibration == Calibration())
+        #expect(read.notes == [note])
+    }
+
+    @Test func theEntriesAroundADroppedOneAreKeptAndApplied() throws {
+        let bad = Calibration.Camera(uniqueID: "B", name: "BRIO", format: "f", pictureDelay: 2, measured: "d")
+        let calibration = Calibration(cameras: [Self.osmo, bad], microphones: [Self.razer], systemAudio: .init(delay: 0.01, measured: "d"))
+        let read = try Calibration.read(json: calibration.jsonData())
+        #expect(read.calibration == Calibration(cameras: [Self.osmo], microphones: [Self.razer], systemAudio: .init(delay: 0.01, measured: "d")))
+        #expect(read.notes == ["Calibration of BRIO dropped: its picture delay 2.0 s is not 0 to 400 ms; calibrate again"])
+    }
+
+    @Test func anEntryThatDoesNotDecodeIsDroppedByItsNameOrItsKind() throws {
+        let json = #"""
+        {"cameras": [{"uniqueID": "X", "name": "Webcam", "format": "f", "pictureDelay": "slow", "measured": "d"}, 5],
+         "microphones": [{"name": "Razer"}],
+         "systemAudio": {"delay": "x"}}
+        """#
+        let read = try Calibration.read(json: Data(json.utf8))
+        #expect(read.calibration == Calibration())
+        #expect(read.notes == [
+            "Calibration of Webcam dropped: its entry cannot be read; calibrate again",
+            "Calibration of a camera dropped: its entry cannot be read; calibrate again",
+            "Calibration of Razer dropped: its entry cannot be read; calibrate again",
+            "Calibration of the system audio dropped: its entry cannot be read; calibrate again",
+        ])
+    }
+
+    @Test func aFileThatIsNoCalibrationObjectCannotBeRead() {
+        #expect(throws: (any Error).self) { try Calibration.read(json: Data("not json".utf8)) }
+        #expect(throws: (any Error).self) { try Calibration.read(json: Data("[]".utf8)) }
+        #expect(throws: (any Error).self) { try Calibration.read(json: Data(#"{"cameras": 3}"#.utf8)) }
     }
 
     @Test func valuesAtTheRangesEdgesAreRead() throws {
@@ -75,7 +107,7 @@ import Testing
                       .init(uniqueID: "B", name: "BRIO", format: "f", pictureDelay: 0.4, measured: "d")],
             microphones: [.init(uid: "R", name: "Razer", audioInputDelay: -0.02, measured: "d"),
                           .init(uid: "O", name: "Osmo", audioInputDelay: 0.8, measured: "d")])
-        #expect(try Calibration(json: edges.jsonData()) == edges)
+        #expect(try Calibration.read(json: edges.jsonData()).calibration == edges)
     }
 
     @Test func aMicrophoneHasItsAudioInputDelay() {
@@ -91,7 +123,7 @@ import Testing
         #expect(calibrated.delay(of: .systemAudio) == -0.034)
         #expect(Calibration(microphones: [Self.razer]).delay(of: .input("Razer")) == 0.004)
         #expect(Calibration().delay(of: .systemAudio) == nil)
-        #expect(try Calibration(json: calibrated.jsonData()) == calibrated)
+        #expect(try Calibration.read(json: calibrated.jsonData()).calibration == calibrated)
         #expect(String(decoding: try Calibration().jsonData(), as: UTF8.self).contains("systemAudio") == false)
         #expect(Calibration(microphones: [Self.razer]).merging(calibrated).systemAudio == calibrated.systemAudio)
         #expect(calibrated.merging(Calibration(microphones: [Self.razer])).systemAudio == calibrated.systemAudio)

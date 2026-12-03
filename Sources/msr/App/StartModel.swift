@@ -27,7 +27,8 @@ final class StartModel {
     /// The calibration file's values (D94), read at the start and after each calibration run.
     private(set) var calibration = Calibration()
     /// Why the calibration file cannot be read, if it cannot.
-    private(set) var calibrationError: String?
+    /// What the calibration file dropped or set aside at the newest read, in plain words.
+    private(set) var calibrationNotes: [String] = []
     /// While a calibration run runs, Start waits.
     private(set) var isCalibrating = false
     /// From Start on: the ready check never runs while a recording runs (D45).
@@ -65,13 +66,9 @@ final class StartModel {
     }
 
     private func loadCalibration() {
-        do {
-            calibration = try CalibrationFile(homeFolder: homeFolder).load()
-            calibrationError = nil
-        } catch {
-            calibration = Calibration()
-            calibrationError = error.description
-        }
+        let read = CalibrationFile(homeFolder: homeFolder).load()
+        calibration = read.calibration
+        calibrationNotes = read.notes
     }
 
     /// The calibration button's colour: the worst state of the cameras recorded; nil hides it.
@@ -81,14 +78,13 @@ final class StartModel {
 
     /// The calibration button's mouse-over: each recorded camera's calibration.
     var calibrationDetails: String {
-        calibrationError ?? whatWillBeRecorded?.calibrationText(calibration).trimmingCharacters(in: .newlines) ?? ""
+        let text = whatWillBeRecorded?.calibrationText(calibration).trimmingCharacters(in: .newlines) ?? ""
+        return (calibrationNotes + [text]).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.
     func calibrate() async -> CalibrationWizardResult {
         guard let facts = readyCheckFacts, readyCheck?.isReady == true else { return .init(lines: ["Not ready: see the ready check."]) }
-        loadCalibration()
-        if let calibrationError { return .init(lines: [calibrationError]) }
         isCalibrating = true
         defer {
             isCalibrating = false

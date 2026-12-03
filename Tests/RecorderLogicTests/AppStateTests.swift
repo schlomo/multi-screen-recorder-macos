@@ -4,20 +4,20 @@ import Testing
 
 @Suite struct AppStateTests {
     @Test func theLastOfferedCrashReportIsReadFromJSON() throws {
-        let state = try AppState(json: Data(#"{"lastOfferedCrashReport": "msr-2026-11-14-212425.ips"}"#.utf8))
+        let state = try AppState.read(json: Data(#"{"lastOfferedCrashReport": "msr-2026-11-14-212425.ips"}"#.utf8)).state
         #expect(state.lastOfferedCrashReport == "msr-2026-11-14-212425.ips")
     }
 
     @Test func anEmptyObjectMeansNothingOfferedYet() throws {
-        #expect(try AppState(json: Data("{}".utf8)) == .empty)
+        #expect(try AppState.read(json: Data("{}".utf8)).state == .empty)
     }
 
     @Test func itRoundTrips() throws {
         let state = AppState(lastOfferedCrashReport: "msr-2026-11-14-212425.ips")
-        #expect(try AppState(json: state.jsonData()) == state)
+        #expect(try AppState.read(json: state.jsonData()).state == state)
         #expect(String(decoding: try state.jsonData(), as: UTF8.self)
             == #"{\#n  "lastOfferedCrashReport" : "msr-2026-11-14-212425.ips"\#n}\#n"#)
-        #expect(try AppState(json: AppState.empty.jsonData()) == .empty)
+        #expect(try AppState.read(json: AppState.empty.jsonData()).state == .empty)
     }
 
     @Test func theStateFileIsWrittenLikeTheSettingsFile() throws {
@@ -34,35 +34,39 @@ import Testing
         #expect(CrashReport.toOffer(fileNames: names, lastOffered: marked.lastOfferedCrashReport, procPath: { _ in installed }) == nil)
     }
 
-    @Test func brokenJSONIsAnError() {
-        #expect(throws: (any Error).self) { try AppState(json: Data("{".utf8)) }
-        #expect(throws: (any Error).self) { try AppState(json: Data(#"{"lastOfferedCrashReport": 3}"#.utf8)) }
+    @Test func contentThatIsNoStateObjectCannotBeRead() {
+        #expect(throws: (any Error).self) { try AppState.read(json: Data("{".utf8)) }
+        #expect(throws: (any Error).self) { try AppState.read(json: Data("[]".utf8)) }
+    }
+
+    /// A damaged entry is dropped and named; the other is kept (D95).
+    @Test func aDamagedEntryIsDroppedAndTheOtherKept() throws {
+        let crash = try AppState.read(json: Data(#"{"lastOfferedCrashReport": 3, "lastRecording": {"folder": "/r", "result": "ok", "noticeShown": true}}"#.utf8))
+        #expect(crash.state.lastOfferedCrashReport == nil)
+        #expect(crash.state.lastRecording == AppState.LastRecording(folder: "/r", result: .ok, noticeWanted: false, noticeShown: true))
+        #expect(crash.notes == ["The app's memory of the last crash report offered could not be read and was dropped."])
+        let recording = try AppState.read(json: Data(#"{"lastOfferedCrashReport": "a.ips", "lastRecording": {"folder": "/r"}}"#.utf8))
+        #expect(recording.state == AppState(lastOfferedCrashReport: "a.ips"))
+        #expect(recording.notes == ["The app's memory of the last recording could not be read and was dropped."])
     }
 
     @Test func theLastRecordingIsKeptInTheFile() throws {
         let state = AppState.empty.recorded(folder: "/Users/a/Movies/r", result: .problems, noticeWanted: true)
         #expect(state.lastRecording == AppState.LastRecording(
             folder: "/Users/a/Movies/r", result: .problems, noticeWanted: true, noticeShown: false))
-        #expect(try AppState(json: state.jsonData()) == state)
+        #expect(try AppState.read(json: state.jsonData()).state == state)
         // `result` stays beside `noticeWanted`, for a release before D84 that reads the file.
         #expect(String(decoding: try state.jsonData(), as: UTF8.self).contains(#""noticeWanted" : true"#))
         #expect(String(decoding: try state.jsonData(), as: UTF8.self).contains(#""result" : "problems""#))
         let shown = state.showingProblemsNotice()
-        #expect(try AppState(json: shown.jsonData()) == shown)
+        #expect(try AppState.read(json: shown.jsonData()).state == shown)
     }
 
     /// A state file the release before D84 wrote, with the recording's `result`, decodes: it wants no notice.
     @Test func aStateFileWithTheResultWantsNoNotice() throws {
-        let state = try AppState(json: Data(#"{"lastRecording": {"folder": "/r", "result": "problems", "noticeShown": false}}"#.utf8))
+        let state = try AppState.read(json: Data(#"{"lastRecording": {"folder": "/r", "result": "problems", "noticeShown": false}}"#.utf8)).state
         #expect(state.lastRecording == AppState.LastRecording(folder: "/r", result: .problems, noticeWanted: false))
         #expect(state.problemsNoticeFolder { _ in true } == nil)
-    }
-
-    /// A last recording with neither `noticeWanted` nor `result` is a broken state file.
-    @Test func aLastRecordingWithoutResultIsAnError() {
-        #expect(throws: DecodingError.self) {
-            try AppState(json: Data(#"{"lastRecording": {"folder": "/r", "noticeShown": false}}"#.utf8))
-        }
     }
 
     @Test func theNoticeShowsOnceForARecordingThatWantsItWhoseFolderIsThere() {

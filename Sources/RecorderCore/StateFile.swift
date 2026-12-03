@@ -17,16 +17,22 @@ public struct StateFile: Sendable {
         url = homeFolder.appending(path: "Library/Application Support/Multi Screen Recorder/state.json")
     }
 
-    /// A missing file means nothing is remembered yet; one that cannot be read or decoded is an error.
-    public func load() throws(StateFileError) -> AppState {
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return .empty }
-        let data: Data
-        do { data = try Data(contentsOf: url) } catch {
-            throw StateFileError(fileURL: url, problem: ErrorDetail(error).text)
+    /// A missing file means nothing is remembered yet. It never refuses (D95): a damaged entry is dropped, named in the
+    /// notes and gone from the file; a file that cannot be read at all is set aside, and the app starts fresh.
+    public func load() -> AppState.Read {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+            return AppState.Read(state: .empty, notes: [])
         }
-        do { return try AppState(json: data) } catch {
-            throw StateFileError(fileURL: url, problem: ErrorDetail(error).text)
+        let read: AppState.Read
+        do { read = try AppState.read(json: Data(contentsOf: url)) } catch {
+            return AppState.Read(
+                state: .empty,
+                notes: ["The app's memory of past recordings could not be read and \(UnreadableFile.setAsideSaying(url))."])
         }
+        guard !read.notes.isEmpty else { return read }
+        var told = read
+        do { try save(read.state) } catch { told.notes.append("The rest could not be saved: \(ErrorDetail(error).text)") }
+        return told
     }
 
     public func save(_ state: AppState) throws(StateFileError) {
@@ -38,8 +44,11 @@ public struct StateFile: Sendable {
         }
     }
 
-    /// Loads the state, changes it and saves it.
-    public func update(_ change: (AppState) -> AppState) throws(StateFileError) {
-        try save(change(load()))
+    /// Loads the state, changes it and saves it; the notes of the load.
+    @discardableResult
+    public func update(_ change: (AppState) -> AppState) throws(StateFileError) -> [String] {
+        let read = load()
+        try save(change(read.state))
+        return read.notes
     }
 }

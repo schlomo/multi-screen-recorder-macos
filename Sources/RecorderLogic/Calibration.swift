@@ -89,26 +89,46 @@ public struct Calibration: Codable, Equatable, Sendable {
         self.systemAudio = systemAudio
     }
 
-    /// A value outside what a calibration run keeps, as from a hand-edited file.
-    public struct OutOfRange: LocalizedError, Equatable, CustomStringConvertible {
-        public var problem: String
-        public var description: String { problem }
-        public var errorDescription: String? { problem }
+    /// What a calibration file gave: the entries that decode and are in range, and a note for each one dropped.
+    public struct Read: Equatable, Sendable {
+        public var calibration: Calibration
+        public var notes: [String]
+
+        public init(calibration: Calibration, notes: [String]) {
+            self.calibration = calibration
+            self.notes = notes
+        }
     }
 
-    /// Every value must be one a calibration run keeps: a recording applies it as read.
-    public init(json: Data) throws {
-        let container = try JSONDecoder().decode(Stored.self, from: json)
-        self.init(cameras: container.cameras ?? [], microphones: container.microphones ?? [], systemAudio: container.systemAudio)
-        // The value as written, so one just outside a range never reads as inside it; calibrating needs a readable file.
-        func check(_ name: String, _ what: String, _ value: Double, _ range: ClosedRange<Double>) throws(OutOfRange) {
-            guard !range.contains(value) else { return }
+    /// Keeps every entry that decodes and is in its range: a recording applies it as read. Throws when the content is
+    /// no calibration object at all.
+    public static func read(json: Data) throws -> Read {
+        let stored = try JSONDecoder().decode(Stored.self, from: json)
+        var notes: [String] = []
+        /// The value as written, so one just outside a range never reads as inside it.
+        func keep<Entry: Decodable>(
+            _ entry: LossyEntry<Entry>, kind: String, delay: KeyPath<Entry, Double>, what: String, range: ClosedRange<Double>
+        ) -> Entry? {
+            let called = entry.name ?? kind
+            guard let value = entry.value else {
+                notes.append("Calibration of \(called) dropped: its entry cannot be read; calibrate again")
+                return nil
+            }
+            guard !range.contains(value[keyPath: delay]) else { return value }
             let bounds = "\(Int((range.lowerBound * 1000).rounded())) to \(Int((range.upperBound * 1000).rounded())) ms"
-            throw OutOfRange(problem: "\(name): \(what) \(value) s, not \(bounds); delete the calibration file and calibrate again")
+            notes.append("Calibration of \(called) dropped: its \(what) \(value[keyPath: delay]) s is not \(bounds); calibrate again")
+            return nil
         }
-        for camera in cameras { try check(camera.name, "picture delay", camera.pictureDelay, Self.pictureDelays) }
-        for microphone in microphones { try check(microphone.name, "audio input delay", microphone.audioInputDelay, Self.audioInputDelays) }
-        if let systemAudio { try check("System audio", "system audio delay", systemAudio.delay, Self.systemAudioDelays) }
+        let cameras = (stored.cameras ?? []).compactMap {
+            keep($0, kind: "a camera", delay: \Camera.pictureDelay, what: "picture delay", range: pictureDelays)
+        }
+        let microphones = (stored.microphones ?? []).compactMap {
+            keep($0, kind: "a microphone", delay: \Microphone.audioInputDelay, what: "audio input delay", range: audioInputDelays)
+        }
+        let systemAudio = stored.systemAudio.flatMap {
+            keep($0, kind: "the system audio", delay: \SystemAudio.delay, what: "system audio delay", range: systemAudioDelays)
+        }
+        return Read(calibration: Calibration(cameras: cameras, microphones: microphones, systemAudio: systemAudio), notes: notes)
     }
 
     public func jsonData() throws -> Data {
@@ -159,8 +179,8 @@ public struct Calibration: Codable, Equatable, Sendable {
 
     /// An empty object is no calibration yet.
     private struct Stored: Decodable {
-        var cameras: [Camera]?
-        var microphones: [Microphone]?
-        var systemAudio: SystemAudio?
+        var cameras: [LossyEntry<Camera>]?
+        var microphones: [LossyEntry<Microphone>]?
+        var systemAudio: LossyEntry<SystemAudio>?
     }
 }
