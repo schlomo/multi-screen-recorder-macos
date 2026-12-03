@@ -108,6 +108,7 @@ public struct Calibration: Codable, Equatable, Sendable {
         }
         for camera in cameras { try check(camera.name, "picture delay", camera.pictureDelay, Self.pictureDelays) }
         for microphone in microphones { try check(microphone.name, "audio input delay", microphone.audioInputDelay, Self.audioInputDelays) }
+        if let systemAudio { try check("System audio", "system audio delay", systemAudio.delay, Self.systemAudioDelays) }
     }
 
     public func jsonData() throws -> Data {
@@ -122,8 +123,8 @@ public struct Calibration: Codable, Equatable, Sendable {
     /// off; more means the reference is wrong.
     public static let audioInputDelays = -0.02...0.8
     /// The system audio delays a calibration run keeps: the system audio hears each calibration tone digitally, close to
-    /// the screens' flash.
-    public static let systemAudioDelays = -0.2...0.2
+    /// the screens' flash; it starts where the search for a calibration tone starts.
+    public static let systemAudioDelays = -CalibrationAnalysis.earliest...0.2
 
     public func pictureDelay(uniqueID: String, format: CameraFormat) -> Double? {
         if case .calibrated(let camera) = state(uniqueID: uniqueID, format: format) { camera.pictureDelay } else { nil }

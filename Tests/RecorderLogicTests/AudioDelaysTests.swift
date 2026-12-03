@@ -40,7 +40,7 @@ import Testing
 
     /// A calibrated input in the guide track shows as calibrated, not as synced; the anchor's file stays the reference (D94).
     @Test func aCalibratedInputInTheGuideTrackShowsCalibrated() {
-        var delays = AudioDelays(calibrated: ["A"])
+        var delays = AudioDelays(calibrated: ["A": 0.02])
         _ = delays.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.5, "b.mov": 0.2], at: 20)
         #expect(delays.shown("a.mov") == .calibrated(0.5))
         #expect(delays.shown("b.mov") == .synced(0.2, carriedOver: false))
@@ -65,7 +65,7 @@ import Testing
         let first = delays.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov")
         #expect(rounded(first.earlierBy) == ["r.mov": 0, "a.mov": 0, "b.mov": nil])
         #expect(rounded(first.delays) == ["r.mov": 0, "a.mov": 0])
-        #expect(delays.shown("a.mov") == .synced(0, carriedOver: false))
+        #expect(delays.shown("a.mov") == .calibrated(0))
         #expect(first.lines.contains("a.mov: audio delay 0 ms, as a.mov and r.mov are both calibrated"), "\(first.lines)")
         var beside = AudioDelays(calibrated: ["A": 0.5])
         #expect(beside.update(files: recorded(["a.mov"]), reference: "r.mov").earlierBy == ["r.mov": 0, "a.mov": nil])

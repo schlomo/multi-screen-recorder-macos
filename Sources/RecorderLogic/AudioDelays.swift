@@ -395,7 +395,7 @@ public struct AudioDelays: Sendable {
         }
         // The anchor's file, measured after a move of the reference, shows its own 0 until its first counted window.
         if file.applied.isCarriedOver || file.applied.isMeasured {
-            return calibrated.contains(file.uid) ? .calibrated(placed) : .synced(placed, carriedOver: file.applied.isCarriedOver)
+            return calibrated[file.uid] != nil ? .calibrated(placed) : .synced(placed, carriedOver: file.applied.isCarriedOver)
         }
         return .anchor(placed)
     }

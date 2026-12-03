@@ -60,6 +60,10 @@ import Testing
          "Razer: audio input delay 0.81 s, not -20 to 800 ms; delete the calibration file and calibrate again"),
         (Calibration(microphones: [.init(uid: "R", name: "Razer", audioInputDelay: -0.021, measured: "d")]),
          "Razer: audio input delay -0.021 s, not -20 to 800 ms; delete the calibration file and calibrate again"),
+        (Calibration(systemAudio: .init(delay: 0.21, measured: "d")),
+         "System audio: system audio delay 0.21 s, not -100 to 200 ms; delete the calibration file and calibrate again"),
+        (Calibration(systemAudio: .init(delay: -0.11, measured: "d")),
+         "System audio: system audio delay -0.11 s, not -100 to 200 ms; delete the calibration file and calibrate again"),
     ])
     func aValueOutOfRangeCannotBeRead(calibration: Calibration, problem: String) throws {
         #expect(throws: Calibration.OutOfRange(problem: problem)) { try Calibration(json: calibration.jsonData()) }
@@ -91,6 +95,6 @@ import Testing
         #expect(String(decoding: try Calibration().jsonData(), as: UTF8.self).contains("systemAudio") == false)
         #expect(Calibration(microphones: [Self.razer]).merging(calibrated).systemAudio == calibrated.systemAudio)
         #expect(calibrated.merging(Calibration(microphones: [Self.razer])).systemAudio == calibrated.systemAudio)
-        #expect(Calibration.systemAudioDelays == -0.2...0.2)
+        #expect(Calibration.systemAudioDelays == -CalibrationAnalysis.earliest...0.2)
     }
 }

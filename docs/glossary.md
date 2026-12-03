@@ -560,7 +560,7 @@ How much later the system audio's sound arrives than the screens'
 pictures of the same moment, in seconds, negative when earlier:
 measured by a calibration run as the median of each calibration tone's
 time in the system audio file less the time its flash appears in the
-screen files, kept at -200 to 200 ms. A calibrated system audio is
+screen files, kept at -100 to 200 ms. A calibrated system audio is
 placed earlier by it as an audio input is by its audio input delay; the
 shift applied is the system audio file's `audioInputDelay` in
 `recording.json` (D94). Not the audio delay.
