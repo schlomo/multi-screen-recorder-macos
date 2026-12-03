@@ -119,9 +119,12 @@ D28).
   captures, so the flashes come on the running recording), kept in the
   calibration file and written as `pictureDelay` and `"calibration":
   "full"` in the manifest; a camera on basic sync is recorded as
-  it comes. A flash is the first brightness rise of at least 0.04
-  within 3 frames, searched from a frame before its aimed time, whose
-  top is 0.04 above the brightness before; flashes and the system audio
+  it comes. A camera's flash is measured on the regions of its
+  picture (a 16×9 grid) that follow the flashes at one delay, the
+  earliest such delay, against the camera's own quiet between the
+  flashes; a camera whose picture follows nothing is refused, never
+  given a guessed delay. A screen's flash is the first brightness rise
+  of at least 0.04 within 3 frames. Flashes and the system audio
   agree within a frame either way, a microphone's calibration tones
   within half a frame. With
   the laptop's lid closed its built-in camera and the internal
