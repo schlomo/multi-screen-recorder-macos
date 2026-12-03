@@ -1132,7 +1132,9 @@ checked, reported or rewritten at the next start (D47).
   input's audio delay (above); under
   it the line "Recording 1:07:00 ·
   1.3 GB in 3 files · 120.4 GB free", the elapsed time as `h:mm:ss`
-  (D47) and the sizes as in Written; then "CPU 23 %", our process's CPU
+  (D47) counted from the common start (0:00:00 before it, as does the
+  `Recorded` time of the summary, also for a recording stopped before
+  it) and the sizes as in Written; then "CPU 23 %", our process's CPU
   use in percent of one core as Activity Monitor shows it, sampled every
   second, with the line "Encoding and capture also run in macOS's own
   processes (VTEncoderXPCService, replayd, WindowServer), which this

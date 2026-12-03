@@ -311,6 +311,11 @@ public final class Recorder {
         context.startGate.sinceTheCommonStart(at: context.now()).map { Double($0) / 1_000_000_000 }
     }
 
+    /// The seconds a person is shown for the recording's length: since the common start, 0 before it.
+    private func shownSeconds(at now: Int64) -> Double {
+        max(0, context.startGate.sinceTheCommonStart(at: now).map { Double($0) / 1_000_000_000 } ?? 0)
+    }
+
     /// Whether the common start has passed: every file of a source that delivered by then has started.
     public var commonStartPassed: Bool { context.startGate.start(delivered: nil, at: context.now()) != nil }
 
@@ -371,7 +376,7 @@ public final class Recorder {
                     })),
                     clockDrift: clockDrift),
             RecordingStatusTable.line(
-                elapsedSeconds: elapsedSeconds, bytesWritten: bytesWritten, files: names.count,
+                elapsedSeconds: shownSeconds(at: context.now()), bytesWritten: bytesWritten, files: names.count,
                 freeBytes: free),
             cpu.text)
     }
@@ -528,7 +533,7 @@ public final class Recorder {
             activity = nil
         }
         return RecordingSummary(
-            manifest: manifest, recordingFolder: folder.path(percentEncoded: false), seconds: elapsedSeconds,
+            manifest: manifest, recordingFolder: folder.path(percentEncoded: false), seconds: shownSeconds(at: stoppedAt ?? context.now()),
             manifestWritten: finalManifestWritten, problemsAskToReportIt: problemsTold.asksToReportIt,
             filesEndedByAFullDisk: filesEndedByAFullDisk, problemsCalledToAction: problemsTold.everyProblemCalledToAction)
     }
