@@ -368,7 +368,7 @@ A camera is calibrated per format, so run it again once a change makes
 a camera record another format. The run prints a table: each recorded
 camera, the system audio and each audio input, with its delay, how many
 of the 10 flashes or calibration tones agreed (for one refused, its best
-group) and the result, such as `calibrated` or `the flashes disagree:
+group) and the result, such as `calibrated` or `saw too few clear flashes:
 hold a sheet of white paper in front of it and calibrate again`. The system audio is measured against the screens and,
 when calibrated, placed earlier by its system audio delay. The
 start window has a "Full calibration…" button for the same, shown
