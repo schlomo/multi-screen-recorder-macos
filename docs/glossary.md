@@ -664,10 +664,11 @@ until Calibrate.
 ## Flash
 
 One of the 10 white screen flashes of a calibration run, as a camera
-file's or a screen file's frames show it: the largest rise of the
+file's or a screen file's frames show it: the first rise of the
 whole-frame mean brightness (0 to 1) within the aimed time's search
-window, at least 0.04 within 3 frames, measured from the frame before
-the rise; its time is the first frame at least halfway up. A single-frame
+window of at least 0.04 within 3 frames, measured from the frame before
+the rise (a camera's auto-exposure can dip after a flash and rebound as
+far, later); its time is the first frame at least halfway up. A single-frame
 jump is its own frame; a slower drift is no flash (D94).
 
 ## Calibration tone

@@ -60,6 +60,15 @@ import Testing
         #expect(abs(found.delay - 0.070) < 0.001, "\(found)")
     }
 
+    /// A flash is the first rise far enough: the auto-exposure's rebound after it, as large, is the camera reacting.
+    @Test func aBrioWhoseAutoExposureReboundsAfterEachFlashIsTimedAtTheFlash() throws {
+        let flashes = CalibrationAnalysis.flashes(
+            times: BrioReboundSeries.times, lumas: BrioReboundSeries.lumas, aimed: BrioReboundSeries.aimed)
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioReboundSeries.aimed))
+        #expect(found.agreeing == 10, "\(found)")
+        #expect(abs(found.delay - 0.083) < 0.02, "\(found)")
+    }
+
     @Test func aSlowDriftIsNotAFlash() {
         let (times, lumas) = cameraRising(rise: 0.2, over: 20)
         #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed).isEmpty)

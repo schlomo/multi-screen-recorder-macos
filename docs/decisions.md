@@ -3907,3 +3907,13 @@ architect's reading.
   - `--version` is a global flag beside `--debug` (the owner expected
     it); a flag after the command says it goes before it. With debug on,
     the wizard's kept folder is a link that opens Finder (the owner).
+- **A flash is the first rise far enough (2026-12-03), the architect's,
+  from a live run:** the owner's BRIO facing the room (19:41) showed
+  every flash rising about 0.05 some 0.07 s after its aimed time, then
+  its auto-exposure dipping below where it started and rebounding as
+  far about 0.25 s after; the largest rise picked the rebound for half
+  the flashes, and the votes split. A flash is now the first rise of at
+  least 0.04 within 3 frames in its search window (else, for the debug
+  line, the largest); the run's luma series is a test fixture. The
+  same 10 flashes now agree 10 of 10, within 20 ms of 83 ms (pinned by
+  the fixture's test).

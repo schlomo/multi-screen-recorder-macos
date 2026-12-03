@@ -55,19 +55,32 @@ public enum CalibrationAnalysis {
         public var found: Double?
     }
 
-    /// The largest rise among the frames in `aimed`'s search window, within `flashRiseFrames` frames; a flash when it
-    /// is at least `flashRiseNeeded`, its time the first frame at least halfway up (a one-frame jump is its own
+    /// The first rise in `aimed`'s search window of at least `flashRiseNeeded` within `flashRiseFrames` frames (a
+    /// camera's auto-exposure can dip after a flash and rebound as far: that is the camera reacting), else the largest;
+    /// a flash when it is at least `flashRiseNeeded`, its time the first frame at least halfway up (a one-frame jump is its own
     /// frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less in that time; a chance rise
     /// (a page moving) is outvoted, as `signalsNeeded` flashes must agree on one delay.
     public static func flashRise(times: [Double], lumas: [Double], aimed: Double) -> FlashRise? {
-        var best: (baseline: Int, frames: Int, rise: Double)?
+        var largest: (baseline: Int, frames: Int, rise: Double)?
+        var first: (baseline: Int, frames: Int, rise: Double)?
         for frame in lumas.indices.dropFirst() where times[frame] >= aimed - flashEarliest && times[frame] <= aimed + longestDelay {
+            var fromHere: (baseline: Int, frames: Int, rise: Double)?
             for frames in 1...flashRiseFrames where frame - 1 + frames < lumas.count {
                 let rise = lumas[frame - 1 + frames] - lumas[frame - 1]
-                if best == nil || rise > best!.rise || (rise == best!.rise && frames < best!.frames) { best = (frame - 1, frames, rise) }
+                if fromHere == nil || rise > fromHere!.rise { fromHere = (frame - 1, frames, rise) }
+            }
+            guard let fromHere else { continue }
+            if largest == nil || fromHere.rise > largest!.rise { largest = fromHere }
+            if fromHere.rise >= flashRiseNeeded {
+                first = fromHere
+                break
             }
         }
-        guard let best else { return nil }
+        guard var best = first ?? largest else { return nil }
+        // The rise starts at the last frame before it: flat frames ahead of it are no part of it.
+        while best.frames > 1, lumas[best.baseline + 1] <= lumas[best.baseline] {
+            best = (best.baseline + 1, best.frames - 1, lumas[best.baseline + best.frames] - lumas[best.baseline + 1])
+        }
         let baseline = lumas[best.baseline]
         let halfway = baseline + best.rise / 2
         let found = best.rise >= flashRiseNeeded ? (best.baseline + 1...best.baseline + best.frames).first { lumas[$0] >= halfway } : nil
@@ -86,7 +99,7 @@ public enum CalibrationAnalysis {
         public var aimed: Double
         /// Where the signal was found; nil when none.
         public var found: Double?
-        /// A flash: the largest brightness rise (0 to 1) in the search window; a tone: the best match (0 to 1).
+        /// A flash: the brightness rise (0 to 1) taken for it, see `flashRise`; a tone: the best match (0 to 1).
         public var measure: Double
         /// A flash: that rise's baseline, top and frames; nil without a frame in the search window.
         public var rise: FlashRise?
@@ -113,7 +126,7 @@ public enum CalibrationAnalysis {
         }
     }
 
-    /// For each aimed flash, where the camera's frames show it and the largest brightness rise in its search window.
+    /// For each aimed flash, where the camera's frames show it and the brightness rise taken for it (see `flashRise`).
     public static func flashDetails(times: [Double], lumas: [Double], aimed: [Double]) -> [SignalDetail] {
         aimed.map { time in
             let rise = flashRise(times: times, lumas: lumas, aimed: time)

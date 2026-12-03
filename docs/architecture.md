@@ -119,7 +119,7 @@ D28).
   captures, so the flashes come on the running recording), kept in the
   calibration file and written as `pictureDelay` and `"calibration":
   "full"` in the manifest; a camera on basic sync is recorded as
-  it comes. A flash is the largest brightness rise of at least 0.04
+  it comes. A flash is the first brightness rise of at least 0.04
   within 3 frames, searched from a frame before its aimed time. With
   the laptop's lid closed its built-in camera and the internal
   microphone (by UID) are left out, as a suspended camera is; they join
