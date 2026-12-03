@@ -3870,3 +3870,22 @@ architect's reading.
     shape from the camera (the owner: "better would be to accept what
     the camera reports"); the button's mouse-over is one short line per
     source, as a tooltip wraps.
+- **The calibration keeps rolling (2026-12-03), the owner's design**
+  (signed off: "yes"), after the wizard's own camera preview showed
+  the DJI Osmo, reporting itself in portrait, as a small boxed picture
+  and the calibration's restart of it then failed: "why not use the
+  same orientation detection that the recorder has for the wizard? ...
+  best probably to just keep rolling between wizard and calibration.
+  IMHO the wizard should reuse as much as makes sense from the recorder
+  instead of reinventing wheels". Opening the wizard starts the
+  calibration run's recording, and its previews show the recorder's own
+  camera captures, the orientation check (D76) included; Calibrate
+  starts the countdown and flashes on the running recording; the
+  analysis reads only from the countdown on; Cancel stops and deletes
+  it. `msr calibrate` does the same: recording first, then the prompt,
+  then the flashes. Debug is a global flag only, `msr --debug
+  <command>`, as `--version` ("debug is debug whatever"), and in the app
+  covers the wizard too: the run's folder kept and its detail printed.
+  The instructions tell anyone whose camera faces them to hold a sheet
+  of white paper in front of it (the owner's BRIO saw no flash without
+  one, and calibrated with one).
