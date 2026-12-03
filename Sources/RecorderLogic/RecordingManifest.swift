@@ -586,6 +586,8 @@ public struct RecordingEvent: Codable, Equatable, Sendable {
         case diskFull = "disk full"
         case sleep
         case wake
+        case lidClosed = "lid closed"
+        case lidOpened = "lid opened"
         case audioInputConnected = "audio input connected"
         case audioInputDisconnected = "audio input disconnected"
         case systemAudioStarted = "system audio started"

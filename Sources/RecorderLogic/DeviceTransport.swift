@@ -33,7 +33,8 @@ public enum DeviceTransport: Equatable, Sendable, CaseIterable {
         }
     }
 
-    /// Whether a laptop's lid, closed, leaves a device of this transport out: the built-in camera and microphone.
+    /// Whether a laptop's lid, closed, leaves a camera of this transport out: the built-in camera. The audio
+    /// input the lid leaves out is told by its UID, as the headset jack's input is built in too.
     public var isBehindLid: Bool { self == .builtIn }
 
     /// "USB", "built in", "Bluetooth" and so on.

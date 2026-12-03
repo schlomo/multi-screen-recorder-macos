@@ -54,6 +54,10 @@ struct RecorderDevices: Sendable {
     var watchAudioInputs: @MainActor @Sendable (_ changed: @escaping @MainActor @Sendable () -> Void) throws(DeviceReadError) -> AudioInputWatch =
         { changed throws(DeviceReadError) in try AudioInputWatch(changed: changed) }
 
+    /// Follows the lid, calling `changed` with whether it is now closed at each change.
+    var watchLid: @MainActor @Sendable (_ changed: @escaping @MainActor (_ isClosed: Bool) -> Void) throws(DeviceReadError) -> LidWatch =
+        { changed throws(DeviceReadError) in try LidWatch(changed: changed) }
+
     static let system = RecorderDevices(
         screens: connectedScreens,
         audioInputs: { try currentAudioInputs() },
@@ -558,7 +562,7 @@ public final class Recorder {
         ]
         if readsCameras { cameraWatch = CameraWatch { [weak self] in self?.camerasChanged() } }
         do {
-            lidWatch = try LidWatch { [weak self] in self?.lidChanged() }
+            lidWatch = try devices.watchLid { [weak self] isClosed in self?.lidChanged(isClosed: isClosed) }
         } catch {
             RecorderLog.error("Changes of the lid cannot be followed, the built-in camera and microphone stay as read at the start: \(ErrorDetail(error).text)", category: "recorder")
         }
@@ -856,8 +860,13 @@ public final class Recorder {
         }
     }
 
-    /// The lid opened or closed: the built-in camera and microphone leave or join the recording as read now.
-    func lidChanged() {
+    /// The lid closed or opened: an event, and the built-in camera and microphone leave or join the recording as read now.
+    func lidChanged(isClosed: Bool) {
+        guard !isStopped else { return }
+        let event = RecordingEvent(at: context.now(), event: isClosed ? .lidClosed : .lidOpened)
+        manifest.events.append(event)
+        try? writeManifest()
+        told([event])
         camerasChanged()
         audioInputsChanged()
     }
@@ -937,8 +946,8 @@ public final class Recorder {
         case .stop(let uniqueID):
             guard let (captureNumber, capture) = cameraCaptures.removeValue(forKey: uniqueID) else { return }
             problemsTold.cleared(.cameraStalled(uniqueID), at: context.now())
-            stopInProgress { [weak self] in
-                let file = await capture.stop()
+            stopInProgress { [weak self, stoppedAt] in
+                let file = await capture.stop(endAt: stoppedAt)
                 guard let self else { return }
                 let readAgain = cameraCaptureGone(uniqueID, captureNumber: captureNumber)
                 videoFileEnded(file, captureNumber: captureNumber, source: capture.name, reason: nil, uniqueID: uniqueID)

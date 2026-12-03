@@ -116,9 +116,9 @@ final class VideoFileFeed<File: VideoFileEntry>: @unchecked Sendable {
     }
 
     /// The recording's stop moment, told as Stop is pressed: the file's last frame is the last tick before it, however
-    /// late the capture is asked to stop.
+    /// late the capture is asked to stop. Not told to a ticker whose finish already runs.
     func stopping(at endAt: Int64) {
-        queue.sync { ticker?.ending(at: endAt) }
+        queue.sync { if !isEnding { ticker?.ending(at: endAt) } }
     }
 
     /// Stops the capture at the recorder's request and finalizes its file;

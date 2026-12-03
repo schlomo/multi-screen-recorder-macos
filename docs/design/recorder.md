@@ -678,7 +678,7 @@ fell behind`, `screen file writer failed`, for cameras (D74) `camera
 connected`, `camera disconnected`, `camera frame size changed`,
 `camera orientation changed` (D76),
 `default camera changed`, `camera stream failed`, `camera stalled`, `camera stall ended`, `camera file
-writer fell behind`, `camera file writer failed`, then `disk full`, `sleep`, `wake`,
+writer fell behind`, `camera file writer failed`, then `disk full`, `sleep`, `wake`, `lid closed`, `lid opened`,
 and for audio `audio input connected`, `audio input disconnected`,
 `system audio started`, `system audio stopped`, `default microphone
 changed`, `audio input gap`, `audio input failed`, `system audio

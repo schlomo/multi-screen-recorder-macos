@@ -47,12 +47,13 @@ import Testing
         #expect(listed.map(\.transport) == [.usb, .bluetooth])
     }
 
-    /// Only a built-in input is behind the lid: an input of another transport stays recorded with the lid closed.
-    @Test(arguments: [true, false]) func aClosedLidMarksTheBuiltInInputsOnly(lidClosed: Bool) throws {
+    /// Only the internal microphone is behind the lid: a headset in the jack is also built in, and stays recorded.
+    @Test(arguments: [true, false]) func aClosedLidMarksTheInternalMicrophoneOnly(lidClosed: Bool) throws {
+        let uids: [AudioObjectID: String] = [1: RecorderValues.internalMicrophoneUID, 2: "BuiltInHeadphoneInputDevice", 3: "usb-mic"]
         let listed = try audioInputs(
-            devices: [1, 2], inputChannels: { _ in .count(1) }, name: { "Device \($0)" },
-            transport: { $0 == 1 ? .builtIn : .usb }, uid: { _ in nil }, defaultInput: { 1 }, lidClosed: lidClosed)
-        #expect(listed.map(\.isLidClosed) == [lidClosed, false])
+            devices: [1, 2, 3], inputChannels: { _ in .count(1) }, name: { "Device \($0)" },
+            transport: { $0 == 3 ? .usb : .builtIn }, uid: { uids[$0] }, defaultInput: { 1 }, lidClosed: lidClosed)
+        #expect(listed.map(\.isLidClosed) == [lidClosed, false, false])
     }
 
     @Test func aDeviceWithoutInputChannelsIsNotAskedForItsTransport() throws {

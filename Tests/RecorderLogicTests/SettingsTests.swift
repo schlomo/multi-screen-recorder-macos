@@ -148,7 +148,7 @@ import Testing
         #expect(DeviceTransport.allCases.count == 15)
     }
 
-    /// Only the built-in camera and microphone sit behind the lid.
+    /// Only the built-in camera sits behind the lid.
     @Test func onlyTheBuiltInTransportIsBehindTheLid() {
         #expect(DeviceTransport.allCases.filter(\.isBehindLid) == [.builtIn])
     }
