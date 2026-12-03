@@ -1009,11 +1009,15 @@ checked, reported or rewritten at the next start (D47).
   (no tint, not prominent) when no source is on full calibration or one never
   was; never red, as basic calibration is no fault. Its mouse-over says
   "Basic sync is on. Full calibration lines up audio and video for optimum lip
-  sync.", then each recorded source's level as `msr check` does, then
-  what the calibration file dropped or set aside (D95). It is disabled
+  sync.", a blank line, one short line per recorded source that fits a
+  tooltip line (about 60 characters), such as `Camera 1 - Osmo: full, 168 ms`
+  or `Camera 2 - BRIO: basic sync`, without "(default)", "Measured 2026-12-03."
+  once when the full sources share the day (else the day ends each full
+  line), then what the calibration file dropped or set aside (D95). It is disabled
   whenever Start is, and Start is disabled while a calibration run runs. It opens the calibration wizard "Full calibration", a sheet that explains the run
   (an optional upgrade to basic sync; a source not measured stays on basic sync)
-  and shows a live preview of each recorded camera, to point it at a
+  and shows a live preview of each recorded camera, opened in the format the
+  recording opens it in and shown at the aspect ratio of that format, to point it at a
   screen (its text: "Turn each camera so it can see a screen. A laptop's
   own camera sees the screen's reflection: turn the brightness up and
   hold something light, like a sheet of paper, in front of you. The
@@ -1021,7 +1025,8 @@ checked, reported or rewritten at the next start (D47).
   time. Please stay quiet while it runs."),
   then has Cancel and Calibrate. Calibrate lets the previews go
   of the cameras and runs the calibration run of `msr calibrate` with the
-  window's settings and its ready check's facts; the sheet shows the
+  window's settings and its ready check's facts, the sheet saying "Calibrating…" while
+  the screens flash and "Measuring the delays…" while the recording is read; the sheet shows the
   result as `msr calibrate` prints it, a table in the start window's
   style (each source's icon, number and name, Result wrapping within a
   fixed width), with the run's problems below it, or the error of a run

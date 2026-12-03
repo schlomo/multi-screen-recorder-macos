@@ -266,6 +266,22 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
         return cameraStates + audioStates
     }
 
+    /// The start window's calibration button's mouse-over: `Calibration.buttonHelp`, then one short line per source (no
+    /// "(default)" marker, as a tooltip wraps at about 60 characters), the day measured once when the full sources share
+    /// it, else on each line, then the calibration file's `notes`.
+    public func calibrationTooltip(_ calibration: Calibration, notes: [String]) -> String {
+        let states = calibrationStates(calibration)
+        let days = Set(states.compactMap { if case .full(_, let measured) = $0.state { measured } else { nil } })
+        let sharedDay = days.count == 1 ? days.first : nil
+        let lines = states.map { label, state in
+            var line = label.replacingOccurrences(of: defaultMarker, with: "") + ": " + state.shortText
+            if sharedDay == nil, case .full(_, let measured) = state { line += ", \(measured)" }
+            return line
+        }
+        let measured = sharedDay.map { ["Measured \($0)."] } ?? []
+        return ([Calibration.buttonHelp] + (states.isEmpty ? [] : [""] + lines + measured) + notes).joined(separator: "\n")
+    }
+
     /// What `msr list` and `msr check` print after the table: the summary of each recorded source's calibration
     /// (basic or full) and a line each; empty without a recorded camera, audio input or system audio.
     public func calibrationText(_ calibration: Calibration) -> String {

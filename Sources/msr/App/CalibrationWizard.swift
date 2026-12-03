@@ -1,4 +1,5 @@
 import AVFoundation
+import RecorderCore
 import RecorderLogic
 import SwiftUI
 
@@ -12,7 +13,10 @@ struct CalibrationWizard: View {
     @State private var previewing = true
     @State private var previews = CameraPreviews()
 
-    private var cameras: [WhatWillBeRecorded.Camera] { model.whatWillBeRecorded?.cameras.filter(\.isRecorded) ?? [] }
+    /// The recorded cameras with the format the recording opens each in.
+    private var cameras: [(camera: WhatWillBeRecorded.Camera, format: CameraFormat)] {
+        model.whatWillBeRecorded?.cameras.compactMap { camera in camera.format.map { (camera, $0) } } ?? []
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -31,16 +35,17 @@ struct CalibrationWizard: View {
                 .fixedSize(horizontal: false, vertical: true)
             if previewing {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-                    ForEach(cameras, id: \.uniqueID) { camera in
+                    ForEach(cameras, id: \.camera.uniqueID) { camera, format in
                         VStack {
-                            CameraPreview(session: previews.session(for: camera.uniqueID)).aspectRatio(16 / 9, contentMode: .fit)
+                            CameraPreview(session: previews.session(for: camera.uniqueID, format: format))
+                                .aspectRatio(CGFloat(format.size.width) / CGFloat(format.size.height), contentMode: .fit)
                                 .background(.black)
                             Text(camera.source.text).font(.caption)
                         }
                     }
                 }
             }
-            if model.isCalibrating { ProgressView("Calibrating…") }
+            if model.isCalibrating { ProgressView(model.isMeasuring ? "Measuring the delays…" : "Calibrating…") }
             if let result {
                 if !result.rows.isEmpty { CalibrationResultTable(rows: result.rows) }
                 ForEach(Array(result.lines.enumerated()), id: \.offset) { _, line in
@@ -126,12 +131,21 @@ private final class CameraPreviews {
     private var sessions: [String: AVCaptureSession] = [:]
     private let queue = DispatchQueue(label: "calibration previews")
 
-    func session(for uniqueID: String) -> AVCaptureSession {
+    /// The session opens the camera in `format`, as the recording does, so the calibration run finds it in that format.
+    func session(for uniqueID: String, format: CameraFormat) -> AVCaptureSession {
         if let session = sessions[uniqueID] { return session }
         let session = AVCaptureSession()
-        if let device = AVCaptureDevice(uniqueID: uniqueID), let input = try? AVCaptureDeviceInput(device: device),
-           session.canAddInput(input) {
+        do {
+            guard let device = AVCaptureDevice(uniqueID: uniqueID) else { throw PreviewError(errorDescription: "the camera is gone") }
+            let input = try AVCaptureDeviceInput(device: device)
+            let deviceFormat = try recordingDeviceFormat(format, of: device)
+            guard session.canAddInput(input) else { throw PreviewError(errorDescription: "the capture session does not take the camera") }
+            session.beginConfiguration()
             session.addInput(input)
+            defer { session.commitConfiguration() }
+            _ = try setRecordingFormat(deviceFormat, of: device)
+        } catch {
+            RecorderLog.error("The preview of camera \(uniqueID) cannot open: \(ErrorDetail(error).text)", category: "calibration")
         }
         sessions[uniqueID] = session
         nonisolated(unsafe) let starting = session
@@ -150,6 +164,10 @@ private final class CameraPreviews {
             }
         }
     }
+}
+
+private struct PreviewError: LocalizedError {
+    let errorDescription: String?
 }
 
 /// One camera's live picture.

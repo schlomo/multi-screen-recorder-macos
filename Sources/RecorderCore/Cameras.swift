@@ -178,3 +178,57 @@ public final class CameraWatch {
         observations = []
     }
 }
+
+private struct CameraFormatError: LocalizedError {
+    let errorDescription: String?
+}
+
+/// The device format the recording opens a camera in when it records `format`: one that is not MJPEG when the camera
+/// offers the format both ways.
+public func recordingDeviceFormat(_ format: CameraFormat, of device: AVCaptureDevice) throws -> AVCaptureDevice.Format {
+    let matching = device.formats.filter { cameraFormat(of: $0) == format }
+    guard let deviceFormat = matching.first(where: { !isMJPEG($0) }) ?? matching.first else {
+        throw CameraFormatError(errorDescription: "the camera no longer offers the format \(format)")
+    }
+    if matching.count > 1 {
+        RecorderLog.detail(
+            "camera \(device.uniqueID): \(matching.count) formats are \(format) ("
+                + matching.map { FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType($0.formatDescription)) }
+                    .joined(separator: ", ")
+                + "), opened in \(FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType(deviceFormat.formatDescription)))",
+            category: VideoFileWriter.detailCategory)
+    }
+    return deviceFormat
+}
+
+/// Sets `deviceFormat` and the recording's frame rate on `device`, in a session configuration after the input is added so
+/// the session keeps them; returns the frame duration set, nil when the format lists no frame rate.
+public func setRecordingFormat(_ deviceFormat: AVCaptureDevice.Format, of device: AVCaptureDevice) throws -> CMTime? {
+    let duration = frameDuration(closestTo: TickGrid.recording.framesPerSecond, of: deviceFormat)
+    try device.lockForConfiguration()
+    device.activeFormat = deviceFormat
+    if let duration {
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+    }
+    device.unlockForConfiguration()
+    return duration
+}
+
+/// A format the camera sends as JPEG pictures, which AVFoundation must decode.
+private func isMJPEG(_ format: AVCaptureDevice.Format) -> Bool {
+    let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+    return subtype == kCMVideoCodecType_JPEG || subtype == kCMVideoCodecType_JPEG_OpenDML
+}
+
+/// The frame duration for `wanted` frames per second where one of the format's ranges allows it, otherwise the range's
+/// bound closest to it, as the format gives it, so the device takes it.
+private func frameDuration(closestTo wanted: Int, of format: AVCaptureDevice.Format) -> CMTime? {
+    let ranges = format.videoSupportedFrameRateRanges
+    return switch CameraFormat.frameDuration(closestTo: wanted, in: ranges.map { $0.minFrameRate...$0.maxFrameRate }) {
+    case .shortestOf(let range): ranges[range].minFrameDuration
+    case .longestOf(let range): ranges[range].maxFrameDuration
+    case .oneOver(let rate): CMTime(value: 1, timescale: CMTimeScale(rate))
+    case nil: nil
+    }
+}

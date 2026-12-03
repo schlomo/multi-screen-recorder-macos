@@ -275,14 +275,14 @@ import Testing
         await waitUntil { audioOnly.readyCheck != nil }
         #expect(audioOnly.calibrationLevel == .basic)
         #expect(audioOnly.calibrationDetails.hasPrefix(
-            "Basic sync is on. Full calibration lines up audio and video for optimum lip sync.\n"))
-        #expect(audioOnly.calibrationDetails.contains("Audio 0 - System: basic calibration"))
+            "Basic sync is on. Full calibration lines up audio and video for optimum lip sync.\n\n"))
+        #expect(audioOnly.calibrationDetails.contains("Audio 0 - System: basic sync"))
 
         let model = makeModel(cameras: [camera])
         model.load()
         await waitUntil { model.readyCheck != nil }
         #expect(model.calibrationLevel == .basic)
-        #expect(model.calibrationDetails.contains("Camera 1 - Osmo Pocket 4 (default): basic calibration"))
+        #expect(model.calibrationDetails.contains("Camera 1 - Osmo Pocket 4: basic sync"))
 
         let format = try #require(model.whatWillBeRecorded?.cameras.first?.format)
         try CalibrationFile(homeFolder: home).save(merging: Calibration(
@@ -290,7 +290,8 @@ import Testing
         model.load()
         await waitUntil { model.readyCheck != nil }
         #expect(model.calibrationLevel == .partlyFull)
-        #expect(model.calibrationDetails.contains("Camera 1 - Osmo Pocket 4 (default): full calibration (picture delay 183 ms, measured 2026-12-02)"))
+        #expect(model.calibrationDetails.contains("Camera 1 - Osmo Pocket 4: full, 183 ms\n"))
+        #expect(model.calibrationDetails.hasSuffix("\nMeasured 2026-12-02."))
 
         try CalibrationFile(homeFolder: home).save(merging: Calibration(
             microphones: [.init(uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", audioInputDelay: 0.01, measured: "2026-12-03"),

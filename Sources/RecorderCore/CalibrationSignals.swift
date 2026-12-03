@@ -116,8 +116,9 @@ public final class CalibrationSignals {
         }
         limit.cancel()
         links.forEach { $0.invalidate() }
-        engine.stop()
         windows.forEach { $0.close() }
+        CATransaction.flush()
+        engine.stop()
         return Times(
             flashes: aimed.compactMap { target in
                 shown[target].map { UInt64($0.reduce(0, +) / Double($0.count) * 1_000_000_000) }

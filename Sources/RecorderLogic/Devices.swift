@@ -95,7 +95,7 @@ public struct AudioInputInfo: Equatable, Sendable {
     }
 
     /// "MacBook Pro Microphone (default)" or just the name.
-    public var shownName: String { isDefault ? "\(name) (default)" : name }
+    public var shownName: String { isDefault ? name + defaultMarker : name }
 
     public var channelsText: String {
         switch channelCount {
@@ -338,7 +338,7 @@ public struct CameraInfo: Equatable, Sendable {
     static func orientation(of size: FrameSize) -> Int { (size.width - size.height).signum() }
 
     /// "FaceTime HD Camera (default)" or just the name.
-    public var shownName: String { isDefault ? "\(name) (default)" : name }
+    public var shownName: String { isDefault ? name + defaultMarker : name }
 }
 
 /// An audio input's own input volume: its value, 0 to 1 (nil where it
@@ -379,3 +379,6 @@ public enum USBSpeed: Int, Equatable, Sendable {
         return UInt32(uniqueID.dropFirst(2).prefix(8), radix: 16)
     }
 }
+
+/// What a device's shown name says after the name when it is the Mac's default.
+public let defaultMarker = " (default)"

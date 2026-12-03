@@ -26,7 +26,7 @@ public enum CalibrationMeasurement {
     /// the screen files' flashes; `formats` are the camera files' formats, by file name; `cameras` the cameras the run
     /// was recording and `audioSources` the audio sources it was recording, each of which gets a row, also when it has no
     /// file.
-    public static func measure(
+    @concurrent public static func measure(
         folder: URL, manifest: RecordingManifest, cameras: [CameraTracker.Source], audioSources: [AudioTracker.Source],
         flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
     ) async -> CalibrationOutcome {
@@ -141,7 +141,7 @@ public enum CalibrationMeasurement {
 
     /// Where the calibration tones start in an audio file, on the shared clock, each with its match; nil, with the
     /// error told, when the file cannot be read. The lines for `--debug` go to the outcome.
-    private static func heard(
+    @concurrent private static func heard(
         _ file: RecordingManifest.AudioFile, in folder: URL, aimed tones: [Double], outcome: inout CalibrationOutcome
     ) async -> [CalibrationAnalysis.SignalDetail]? {
         do {

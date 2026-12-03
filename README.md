@@ -365,7 +365,7 @@ calibrate again`. The system audio is measured against the screens and,
 when calibrated, placed earlier by its system audio delay. The
 start window has a "Full calibration…" button for the same, shown
 whenever a camera, an audio input or the system audio is recorded. Its
-mouse-over says that basic sync is on and each source's level. It is
+mouse-over says that basic sync is on and each source's level, one short line each. It is
 plain when no source is on full calibration or one never was, green when
 every recorded source a run can measure is, yellow when a camera was
 calibrated in another format, and never red.

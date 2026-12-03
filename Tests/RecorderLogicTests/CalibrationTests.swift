@@ -39,6 +39,13 @@ import Testing
         #expect(Calibration.State.basic.text == "basic calibration")
     }
 
+    @Test func aStateSaysItsLevelShortForTheTooltip() {
+        #expect(Calibration.State.full(value: "picture delay 184 ms", measured: "2026-12-03").shortText == "full, 184 ms")
+        #expect(Calibration.State.full(value: "system audio delay -34 ms", measured: "2026-12-03").shortText == "full, -34 ms")
+        #expect(Calibration.State.setupChanged(format: "1920×1080 at 30 fps").shortText == "basic sync, format changed")
+        #expect(Calibration.State.basic.shortText == "basic sync")
+    }
+
     /// Neutral unless every source is on full calibration (green) or a source's setup changed (yellow); never red.
     @Test func theButtonShowsWhereTheSourcesRecordedStand() {
         let full = Calibration.State.full(value: "v", measured: "d")

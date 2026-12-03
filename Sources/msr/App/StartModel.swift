@@ -32,6 +32,8 @@ final class StartModel {
     private(set) var fileNotes: [String] = []
     /// While a calibration run runs, Start waits.
     private(set) var isCalibrating = false
+    /// While a calibration run reads its recording for the delays, after the screens stopped flashing.
+    private(set) var isMeasuring = false
     /// From Start on: the ready check never runs while a recording runs (D45).
     private(set) var isRecording = false
     /// Counts the ready checks started, so only the newest shows its result.
@@ -81,8 +83,8 @@ final class StartModel {
 
     /// The calibration button's mouse-over: what basic sync is, each recorded source's level and the file's notes.
     var calibrationDetails: String {
-        let sources = whatWillBeRecorded?.calibrationStates(calibration).map { "\($0.label): \($0.state.text)" } ?? []
-        return ([Calibration.buttonHelp] + sources + calibrationNotes).joined(separator: "\n")
+        whatWillBeRecorded?.calibrationTooltip(calibration, notes: calibrationNotes)
+            ?? ([Calibration.buttonHelp] + calibrationNotes).joined(separator: "\n")
     }
 
     /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.
@@ -91,12 +93,13 @@ final class StartModel {
         isCalibrating = true
         defer {
             isCalibrating = false
+            isMeasuring = false
             // Device changes during the run were not checked.
             checkAgain()
         }
         var problems: [String] = []
         do {
-            let outcome = try await CalibrationRun { problems.append($0) }
+            let outcome = try await CalibrationRun(measuring: { self.isMeasuring = true }) { problems.append($0) }
                 .run(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts)
             let savedNotes = try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
             loadCalibration()
