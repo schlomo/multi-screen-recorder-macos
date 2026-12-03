@@ -3828,3 +3828,41 @@ architect's reading.
     each took its own stop time. The stop moment is now told to every
     capture at Stop, and every video file's last frame is the last tick
     before it.
+- **Flash detection (2026-12-03), found in the owner's try-out:** the
+  Logitech BRIO, a sheet of paper held in front of it, saw every flash
+  but none was found: its auto-exposure spreads a flash's rise of about
+  0.1 over 2 to 3 frames, and the rule needed a one-frame jump of half
+  the brightness range. A flash is now the largest rise of at least
+  0.04 within 3 frames in its search window, timed at the first frame
+  at least halfway up. Replayed on the owner's run: BRIO 10 of 10 at
+  47 to 74 ms, Osmo 10 of 10 at 165 to 214 ms (the old rule: 0 and 4).
+  The flash search window opens at most a frame before the aimed time,
+  as no camera sees a flash before a screen shows it (a page moving
+  just before a flash outbid it once); a rise is no proof of a flash,
+  the 6-of-10 agreement is what protects the value.
+- **Review rulings (2026-12-03), the architect's:**
+  - "Basic sync" is the one term for what every recording does on its
+    own; `recording.json` keeps `"calibration": "basic"`. A source's
+    state is its calibration level, the button's and summary line's
+    the calibration summary.
+  - With the lid closed only the internal microphone (by its UID) and
+    the built-in camera are left out; a headset on the jack stays
+    recorded. The lid closing and opening are events in
+    `recording.json` and the log, neither a problem.
+  - Every video file ends at the last tick before the stop moment,
+    never before its own start; a calibrated camera's capture runs on
+    at Stop for its picture delay and a margin, as the audio inputs do,
+    so its last picture is not a repeat.
+  - An audio input that hears no calibration tone while another input
+    of the same run is calibrated is kept in the calibration file as
+    not measurable (a dock's line-in hears no speaker), and no longer
+    keeps the button from green. A run that hears nothing anywhere (a
+    muted output, headphones) writes nothing for the microphones, and a
+    not-measurable entry never replaces a measured delay.
+  - A save never writes over a damaged original that could not be set
+    aside (D95).
+  - The wizard's camera preview opens each camera as the recording
+    does, in its format only when the recording sets it, and takes its
+    shape from the camera (the owner: "better would be to accept what
+    the camera reports"); the button's mouse-over is one short line per
+    source, as a tooltip wraps.

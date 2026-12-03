@@ -110,17 +110,25 @@ D28).
   no frames for 10 s is a failing stream; a suspended one is not
   recorded; the Camera permission is asked only when a camera would be
   recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred). Two
-  levels of calibration (D94): basic calibration, what every recording
+  levels of calibration (D94): basic sync, what every recording
   does on its own, and full calibration, an optional upgrade: a camera's
   frames are stamped earlier by its picture delay, measured per camera
   and format against the host clock by a calibration run (`msr
-  calibrate`, the start window's "Full calibration…"), kept in the
+  calibrate`, the start window's "Full calibration…", whose preview
+  opens each camera as the recording does), kept in the
   calibration file and written as `pictureDelay` and `"calibration":
-  "full"` in the manifest; a camera on basic calibration is recorded as
-  it comes. With the laptop's lid closed its built-in camera and
-  microphone are left out, as a suspended camera is; they join when it
-  opens (the lid watch, beside the camera and audio input watches).
-  Every video file's last frame is the last tick before the stop moment.
+  "full"` in the manifest; a camera on basic sync is recorded as
+  it comes. A flash is the largest brightness rise of at least 0.04
+  within 3 frames, searched from a frame before its aimed time. With
+  the laptop's lid closed its built-in camera and the internal
+  microphone (by UID) are left out, as a suspended camera is; they join
+  when it opens (the lid watch, beside the camera and audio input
+  watches), the lid's closing and opening are events. An audio input
+  that hears no calibration tone while another input of the run does
+  is kept as not measurable, never over a measured delay.
+  Every video file's last frame is the last tick before the stop moment,
+  never before its start; a calibrated camera's capture runs on at Stop
+  by its picture delay and a margin.
 - Screens (built in PR #11, D45, D46, D47): a screen is known by its
   UUID; a stream starts only after a settle time; every frame is
   checked against its screen and a screen showing another screen's
