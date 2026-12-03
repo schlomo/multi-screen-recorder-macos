@@ -52,14 +52,11 @@ public struct AppState: Codable, Equatable, Sendable {
         public var notes: [String]
         /// Top-level entries this version does not know: the file layer names them when it cleans the file.
         public var unknownKeys: [String]
-        /// The file on disk still holds what was damaged: it could not be set aside, so it must not be overwritten.
-        public var damagedOriginalRemains: Bool
 
-        public init(state: AppState, notes: [String], unknownKeys: [String] = [], damagedOriginalRemains: Bool = false) {
+        public init(state: AppState, notes: [String], unknownKeys: [String] = []) {
             self.state = state
             self.notes = notes
             self.unknownKeys = unknownKeys
-            self.damagedOriginalRemains = damagedOriginalRemains
         }
     }
 

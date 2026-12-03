@@ -158,7 +158,7 @@ and applied (glossary). The first line is the summary, `Calibration: full`,
 source is on full calibration, or `Calibration: full for 1 of 3 sources
 (basic sync: Camera 2 - Brio, Audio 0 - System); recommended: msr calibrate`; it is
 followed by a line per recorded camera (for the format it is recorded in),
-the system audio and audio input, by its label, each with its level: `full calibration
+the system audio and audio input, by its label, each with its calibration level: `full calibration
 (picture delay 185 ms, measured 2026-12-02)` (`audio input delay`, `system audio delay`
 for the others), `basic sync`, for a camera measured in another
 format, `basic sync (measured in <format>, calibrate again)`, or, for an
@@ -465,8 +465,10 @@ picture delay per camera (its unique ID) and format, and a microphone's
 audio input delay per device (its UID), each with the day measured; the
 age of a value is ignored; a microphone from which the run heard no
 calibration tone at all (0 of 10) is an entry with `"measurable": false`, no
-delay and the day, which keeps that input from counting against full
-calibration until a later run measures it and replaces the entry (an entry
+delay and the day, written only when another audio input of the same run was
+calibrated and never over an entry that has a delay; it keeps that input from
+counting against full calibration until a later run measures it and replaces
+the entry (an entry
 without `measurable` is measurable and must have its delay, a `measurable`
 of the wrong type drops the entry as any value does, D95); and the system audio delay, the top-level
 `systemAudio` `{delay, measured}`, missing when the system audio is not
@@ -1026,7 +1028,7 @@ checked, reported or rewritten at the next start (D47).
   once when the full sources share the day (else the day ends each full
   line), then what the calibration file dropped or set aside (D95). It is disabled
   whenever Start is, and Start is disabled while a calibration run runs. It opens the calibration wizard "Full calibration", a sheet that explains the run
-  (an optional upgrade to basic sync; a source not measured stays on basic sync)
+  (an optional upgrade to basic sync; a source not measured stays as it was: on basic sync, or on the value measured earlier)
   and shows a live preview of each recorded camera, opened in the format the
   recording opens it in and shown at the aspect ratio of that format, to point it at a
   screen (its text: "Turn each camera so it can see a screen. A laptop's
@@ -1410,7 +1412,9 @@ the file's end (`writer.finish(lastTick:)`, `end` in the manifest and the end of
 the guide tracks) is capped at that last tick, as a feed's timer can fire between
 the stop moment and the moment its capture is told of it (37.896 s stop, timer at
 37.905 s: the file ends at 37.900 s, not 37.933 s), and a feed whose finish already
-runs is not told again; the end-to-end check holds every video file of a
+runs is not told again; a file whose first tick is at or after the stop moment
+(its first frame came during a camera's run-on, below) ends at its own first
+tick, one frame, never before its start; the end-to-end check holds every video file of a
 source no event names to the same end, at most one frame after the audio's end
 (before, a file asked later wrote one more frame whose tick lay after the stop
 moment: on the owner's Mac, 2026-12-03, the Wacom screen file ended at 37.900 s
@@ -1516,10 +1520,10 @@ placed, no file starts for sound at or after it nor at a first tick at or
 after it, the events `no audio started` and `no audio stopped` are not told
 for silence found at or after it, and a file that ends by itself before
 its capture stops ends there too; a calibrated input records on until its sound of that moment came,
-plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*), and a camera on full
-calibration's capture runs on at Stop until its frames stamped up to the stop moment have arrived,
-its picture delay plus a margin of 200 ms (`RecorderValues.cameraEndMargin`, *data*), so its
-file's last picture delay's length is not a repeated frame, its file still ending at the stop moment. Measured
+plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*), and the capture of a camera on full
+calibration runs on at Stop until its frames stamped up to the stop moment have arrived,
+its picture delay plus a margin of 200 ms (`RecorderValues.cameraEndMargin`, *data*), so the last stretch of
+its file, as long as its picture delay, is not a repeated frame, its file still ending at the stop moment. Measured
 on the owner's Mac, 2026-12-02: all files start at 3.0 s, the audio ends at
 35.108 s and the video at 35.133 s (a video file ends at the first tick boundary at or after the stop moment: 35.133 s is the end of the last tick before it).
 A file still being written at Stop whose audio ends before the stop

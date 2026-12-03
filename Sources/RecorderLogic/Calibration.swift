@@ -93,7 +93,7 @@ public struct Calibration: Codable, Equatable, Sendable {
         }
     }
 
-    /// A recorded source's level (glossary): on full calibration when its value is in the calibration file and
+    /// A recorded source's calibration level (glossary): on full calibration when its value is in the calibration file and
     /// applied, else on basic sync.
     public enum Level: Equatable, Sendable {
         /// `value` as a line says it, "picture delay 184 ms", and the day it was measured.

@@ -403,7 +403,8 @@ public struct ManifestCheck {
     }
 
     /// The video files that run the whole recording end together, each at most a frame after the audio's end: both
-    /// end at the stop moment, the video at the first tick boundary at or after it.
+    /// end at the stop moment, the video at the first tick boundary at or after it. A file that starts at or after the
+    /// stop moment (one frame, recorder.md) cannot be one of them: a file of a source no event names starts by the common start.
     private mutating func checkVideoEnds(of wholeRecording: [ListedFile]) {
         let videoEnds = wholeRecording.filter { !$0.source.isAudio }.compactMap { file in file.end.map { (file, $0) } }
         if let first = videoEnds.map(\.1).min(), let last = videoEnds.map(\.1).max(), last - first > Self.endTolerance {

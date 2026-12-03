@@ -1,0 +1,21 @@
+import Testing
+@testable import RecorderCore
+import RecorderLogic
+
+struct CameraCaptureTests {
+    private let stop: Int64 = 40_000_000_000
+    private let delay: Int64 = 300_000_000
+
+    /// A camera not on full calibration has no picture delay to wait for: its capture stops at Stop.
+    @Test func anUncalibratedCameraDoesNotRunOnAtStop() {
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: 0, now: stop) == 0)
+    }
+
+    /// A camera on full calibration runs on until its picture of the stop moment came, plus the margin.
+    @Test func aCalibratedCameraRunsOnUntilItsPictureOfTheStopMomentCameAndTheMargin() {
+        let margin = RecorderValues.cameraEndMargin.nanoseconds
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop) == delay + margin)
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop + 100_000_000) == delay + margin - 100_000_000)
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop + delay + margin + 1) == 0)
+    }
+}

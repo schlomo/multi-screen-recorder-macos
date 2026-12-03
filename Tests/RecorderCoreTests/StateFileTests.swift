@@ -98,7 +98,7 @@ import RecorderLogic
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path(percentEncoded: false))
             try? FileManager.default.removeItem(at: home)
         }
-        #expect(file.load().damagedOriginalRemains)
+        _ = file.load()
         let error = #expect(throws: StateFileError.self) { try file.save(AppState(lastOfferedCrashReport: "x")) }
         #expect(error?.problem.contains("not overwritten") == true)
         #expect(try String(contentsOf: file.url, encoding: .utf8) == original)

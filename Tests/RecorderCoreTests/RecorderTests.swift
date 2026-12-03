@@ -1535,8 +1535,10 @@ extension GlobalRecordingLog {
         }
 
         /// A camera on full calibration has its capture run on at Stop until its frames stamped up to the stop moment
-        /// have arrived (picture delay and margin), and its file still ends at the stop moment, not at the capture's
-        /// stop: the stop moment told to the feed is what keeps its late ticks out.
+        /// have arrived: a frame that comes during the run-on, stamped before the stop moment, is the file's only
+        /// one and gives it its ticks, and the file ends at the stop moment, not at the capture's stop (the stop
+        /// moment told to the feed keeps its late ticks out). Without the run-on the capture is stopped before
+        /// the frame comes and no file starts.
         @Test func aCalibratedCamerasCaptureRunsOnAtStopAndItsFileEndsAtTheStopMoment() async throws {
             cameras.connected.withLock { $0 = [Self.camera] }
             let measured = Calibration.Camera(
@@ -1544,27 +1546,18 @@ extension GlobalRecordingLog {
                 measured: "2026-12-02")
             try start(cameraMode: .real, calibration: Calibration(cameras: [measured]))
             let camera = try #require(cameras.last)
-            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            try await wait("1 s of recording") { recorder.elapsedSeconds > 1.0 }
             let before = recorder.elapsedSeconds
-            let pressed = ContinuousClock.now
-            let summary = await recorder.stop()
-            let stoppedAfter = try #require(camera.stopCalledAt.withLock { $0 }) - pressed
+            let stopping = Task { await recorder.stop() }
+            try await wait("Stop") { recorder.isStopped }
+            #expect(!camera.isStopped, "the capture stopped before the frames up to the stop moment could arrive")
+            try camera.sendFrame()
+            let summary = await stopping.value
             #expect(camera.isStopped)
-            #expect(stoppedAfter >= .seconds(0.3) + RecorderValues.cameraEndMargin, "the capture stopped after \(stoppedAfter)")
-            let end = try #require(summary.manifest.cameraFiles.first?.end)
+            let file = try #require(summary.manifest.cameraFiles.first, "the frame that came during the run-on started no file")
+            let end = try #require(file.end)
+            #expect(end > file.start, "the frame that came during the run-on gave the file no tick")
             #expect(end > before - 0.1 && end < before + 0.1, "the file ends at \(end) s, the stop was at \(before) s")
-        }
-
-        /// A camera not on full calibration has no picture delay to wait for: its capture stops at Stop.
-        @Test func anUncalibratedCamerasCaptureStopsAtOnceAtStop() async throws {
-            cameras.connected.withLock { $0 = [Self.camera] }
-            try start(cameraMode: .real)
-            let camera = try #require(cameras.last)
-            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
-            let pressed = ContinuousClock.now
-            _ = await recorder.stop()
-            let stoppedAfter = try #require(camera.stopCalledAt.withLock { $0 }) - pressed
-            #expect(stoppedAfter < RecorderValues.cameraEndMargin, "the capture stopped after \(stoppedAfter)")
         }
 
         /// The observer is told once that the common start has passed, by its maximum at the latest: the start cues

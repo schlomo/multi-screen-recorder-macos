@@ -24,7 +24,7 @@ struct CalibrationWizard: View {
             Text("""
                 Full calibration is an optional upgrade to the basic sync every recording has: it measures the delays of the \
                 cameras, the audio inputs and the system audio, and applies them in the files. A source it cannot measure stays \
-                on basic sync, as before, and keeps a value measured earlier.
+                as it was: on basic sync, or on the value measured earlier.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             Text("""

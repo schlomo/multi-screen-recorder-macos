@@ -14,8 +14,8 @@ public enum CalibrationAnalysis {
     /// How far before its aimed time a signal is looked for.
     public static let earliest = 0.1
     /// How far before its aimed time a flash is looked for: a camera cannot see a flash before the screens show it,
-    /// which they do within one frame of their own of the aimed time.
-    public static let flashEarliest = 1.0 / 30
+    /// which they do within one frame of the recording's tick grid (the screen files' frame) of the aimed time.
+    public static let flashEarliest = 1.0 / Double(RecorderValues.framesPerSecond)
     /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
     /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
     public static let toneMatchNeeded: Float = 0.3

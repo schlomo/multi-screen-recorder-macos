@@ -30,8 +30,7 @@ public struct StateFile: Sendable {
         } catch {
             let said = SetAsideFile.saying(url)
             return AppState.Read(
-                state: .empty, notes: ["The app's memory of past recordings could not be read and \(said.sentence)."],
-                damagedOriginalRemains: !said.succeeded)
+                state: .empty, notes: ["The app's memory of past recordings could not be read and \(said.sentence)."])
         }
         guard !read.notes.isEmpty else { return read }
         var told = read
@@ -41,10 +40,8 @@ public struct StateFile: Sendable {
                 told.notes += read.unknownKeys.map { "Unknown entry \($0) dropped from the state file." }
             }
             told.notes.append(replacement.sentence)
-            told.damagedOriginalRemains = !replacement.isCleaned
         } catch {
             told.notes.append("The state file could not be cleaned (\(ErrorDetail(error).text)).")
-            told.damagedOriginalRemains = true
         }
         return told
     }
