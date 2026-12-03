@@ -8,7 +8,7 @@ import SwiftUI
 struct CalibrationWizard: View {
     let model: StartModel
     @Environment(\.dismiss) private var dismiss
-    @State private var result: String?
+    @State private var result: CalibrationWizardResult?
     @State private var previewing = true
     @State private var previews = CameraPreviews()
 
@@ -18,10 +18,9 @@ struct CalibrationWizard: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Calibrate cameras").font(.title2)
             Text("""
-                Turn each camera so it can see a screen, or a room lit by one. \
-                The screens then flash white for about 20 seconds, with a short sound each time. Please stay quiet while it runs.
-
-                The built-in camera can't see its own screen, so it isn't calibrated.
+                Turn each camera so it can see a screen. A laptop's own camera sees the screen's reflection: turn the \
+                brightness up and hold something light, like a sheet of paper, in front of you. The screens then flash white \
+                for about 20 seconds, with a short sound each time. Please stay quiet while it runs.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             if previewing {
@@ -37,7 +36,10 @@ struct CalibrationWizard: View {
             }
             if model.isCalibrating { ProgressView("Calibrating…") }
             if let result {
-                Text(result).textSelection(.enabled).font(.body.monospaced()).fixedSize(horizontal: false, vertical: true)
+                if !result.rows.isEmpty { CalibrationResultTable(rows: result.rows) }
+                ForEach(Array(result.lines.enumerated()), id: \.offset) { _, line in
+                    Text(line).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
             }
             HStack {
                 Spacer()
@@ -61,8 +63,54 @@ struct CalibrationWizard: View {
         }
         .padding(TableLayout.windowPadding)
         // A fixed width: a long result wraps instead of widening the start window.
-        .frame(width: 520)
+        .frame(width: 680)
         .onDisappear { Task { await previews.stop() } }
+    }
+}
+
+/// What the wizard shows after a calibration run: the result's rows, and lines: the error of a run that failed as a
+/// whole, or the run's problems.
+struct CalibrationWizardResult {
+    var rows: [CalibrationResultRow] = []
+    var lines: [String] = []
+}
+
+/// The calibration result in the start window's table style: a header, striped rows and a border (D94).
+private struct CalibrationResultTable: View {
+    let rows: [CalibrationResultRow]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            row(nil, CalibrationResultRow.columns)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .background(.quaternary.opacity(0.5))
+            Divider()
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                self.row(row.source, row.cells).background(WhatWillBeRecordedView.stripe(index))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+    }
+
+    /// Source takes the width the others leave; Result wraps within its width.
+    private func row(_ source: SourceCell?, _ cells: [String]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: TableLayout.columnSpacing) {
+            Group {
+                if let source { SourceCellView(cell: source) } else { Text(cells[0]).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(Array(TableLayout.calibrationColumnWidths.enumerated()), id: \.offset) { offset, width in
+                Text(cells[offset + 1]).lineLimit(1).frame(width: width, alignment: .leading)
+            }
+            Text(cells[3])
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: TableLayout.calibrationResultWidth, alignment: .leading)
+        }
+        .monospacedDigit()
+        .padding(.horizontal, TableLayout.cellPadding)
+        .padding(.vertical, 3)
     }
 }
 

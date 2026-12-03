@@ -26,11 +26,11 @@ struct SampleRecording {
             var entry = file(name, start: start, end: end, timecode: timecode).merging([
                 "audioSource": source, "channels": channels,
                 "clockDriftCorrection": killed ? NSNull() : 0.0, "clockDriftPpm": NSNull(), "delays": [Any](),
+                "audioInputDelay": NSNull(),
             ]) { first, _ in first }
             if let uid {
                 entry["audioSourceUID"] = uid
                 entry["inputVolume"] = 1.0
-                entry["audioInputDelay"] = NSNull()
             }
             return entry
         }
@@ -167,10 +167,12 @@ struct SampleRecording {
         sample.manifest["extra"] = 1
         sample.files[0]["framesRepeatedForLateness"] = nil
         sample.files[2]["note"] = "x"
+        sample.files[1]["audioInputDelay"] = nil
         let failures = sample.check().failures
         #expect(failures.contains { $0.hasPrefix("recording.json has the keys") })
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the keys are") })
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: the keys are") })
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 0 - System.mov: the keys are") })
     }
 
     @Test func aWrongTimecodeFails() {

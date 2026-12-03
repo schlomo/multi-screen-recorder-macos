@@ -1,8 +1,8 @@
 import AppKit
 import RecorderLogic
 
-/// The widths of the start window's table "What will be recorded" and of
-/// the status window's table. The columns after Source are as wide as their
+/// The widths of the start window's table "What will be recorded", of
+/// the status window's table and of the calibration wizard's result. The columns after Source are as wide as their
 /// widest possible content in the font the tables use, so nothing moves when
 /// a setting or, while recording, a state or a size changes; Source is as
 /// wide as the longest name of what is connected, whole, and in the start
@@ -59,6 +59,16 @@ enum TableLayout {
     /// The status window's columns after Source; its headers, in a bolder
     /// font, may make a column wider still, which does not move either.
     static let statusColumnWidths: [CGFloat] = statusSamples.map(measuredWidth)
+
+    /// The widest possible content of the calibration result's Delay and Agree columns (D94).
+    static let calibrationSamples: [[String]] = [["-888 ms", "–"], ["88 of 88", "–"]]
+
+    static let calibrationColumnWidths: [CGFloat] = calibrationSamples.enumerated().map { offset, samples in
+        measuredWidth(samples + [CalibrationResultRow.columns[offset + 1]])
+    }
+
+    /// The calibration result's Result column: a longer result wraps.
+    static let calibrationResultWidth: CGFloat = 260
 
     /// An audio row's level meter and input volume slider, after the text columns (D69).
     static let levelMeterWidth: CGFloat = 120

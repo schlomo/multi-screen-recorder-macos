@@ -85,10 +85,10 @@ final class StartModel {
     }
 
     /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.
-    func calibrate() async -> String {
-        guard let facts = readyCheckFacts, readyCheck?.isReady == true else { return "Not ready: see the ready check." }
+    func calibrate() async -> CalibrationWizardResult {
+        guard let facts = readyCheckFacts, readyCheck?.isReady == true else { return .init(lines: ["Not ready: see the ready check."]) }
         loadCalibration()
-        if let calibrationError { return calibrationError }
+        if let calibrationError { return .init(lines: [calibrationError]) }
         isCalibrating = true
         defer {
             isCalibrating = false
@@ -101,9 +101,9 @@ final class StartModel {
                 .run(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts)
             try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
             loadCalibration()
-            return (problems + [outcome.text]).joined(separator: "\n")
+            return CalibrationWizardResult(rows: outcome.rows, lines: problems)
         } catch {
-            return ErrorDetail(error).text
+            return .init(lines: [ErrorDetail(error).text])
         }
     }
 

@@ -699,6 +699,20 @@ import Testing
         #expect(firstSound < 0.01)
     }
 
+    /// The system audio, calibrated, is placed earlier by its delay as an audio input is, and lists it (D94).
+    @Test func aCalibratedSystemAudiosFileStartsWithTheSoundOfTheCommonStart() async throws {
+        let capture = capture(.systemAudio, startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), audioInputDelay: 0.5)
+        try send(0.25, buffers: 0..<27, channels: 2)
+        try send(0, buffers: 27..<45, channels: 2)
+        try send(0.25, buffers: 45..<90, channels: 2)
+        await capture.stop()
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+        #expect(file.audioInputDelay == 0.5)
+        let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
+        #expect(firstSound < 0.01)
+    }
+
     /// Every file ends at the moment the recording stopped: a calibrated input's with the sound that came its delay later (D94).
     @Test(arguments: [0, 0.5]) func aStopEndsTheFileAtTheStopMoment(delay: Double) async throws {
         let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: delay)

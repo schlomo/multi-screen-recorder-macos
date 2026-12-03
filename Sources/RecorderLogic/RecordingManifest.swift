@@ -198,8 +198,8 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         /// An audio input's input volume at the file's start, 0 to 1; nil
         /// when it cannot be read, and for the system audio, which has none (D69).
         public var inputVolume: Double?
-        /// Seconds an audio input's sound was placed earlier by its calibration (D94); nil when not calibrated, and for
-        /// the system audio.
+        /// Seconds the sound was placed earlier by its calibration, an audio input's audio input delay or the system
+        /// audio delay (D94); nil when not calibrated.
         public var audioInputDelay: Double?
         /// The file's audio delays (D80), one entry per change; empty when
         /// never set, as for the system audio.
@@ -269,7 +269,8 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         }
 
         /// `end`, `clockDriftPpm` and `clockDriftCorrection` are written as null until known;
-        /// `audioSourceUID`, `inputVolume` (null when it cannot be read) and `audioInputDelay` only for an audio input.
+        /// `audioInputDelay` is written as null when not calibrated; `audioSourceUID` and `inputVolume` (null when it
+        /// cannot be read) only for an audio input.
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(name, forKey: .name)
@@ -282,10 +283,8 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(state, forKey: .state)
             try container.encode(clockDriftPpm, forKey: .clockDriftPpm)
             try container.encode(clockDriftCorrection, forKey: .clockDriftCorrection)
-            if audioSourceUID != nil {
-                try container.encode(inputVolume, forKey: .inputVolume)
-                try container.encode(audioInputDelay, forKey: .audioInputDelay)
-            }
+            if audioSourceUID != nil { try container.encode(inputVolume, forKey: .inputVolume) }
+            try container.encode(audioInputDelay, forKey: .audioInputDelay)
             try container.encode(delays, forKey: .delays)
         }
     }

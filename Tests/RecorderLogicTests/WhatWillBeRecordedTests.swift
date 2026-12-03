@@ -348,7 +348,7 @@ import Testing
     }
 
     @Test func underNoneOrDefaultCameraTheSettingsLineGivesTheReason() {
-        #expect(section { $0.cameraMode = .none }.settingsLine.contains("camera mode None (no camera is recorded), "))
+        #expect(section { $0.cameraMode = CameraMode.none }.settingsLine.contains("camera mode None (no camera is recorded), "))
         #expect(section { $0.cameraMode = .defaultCamera }.settingsLine
             .contains("camera mode Default camera (only the default camera is recorded), "))
     }
@@ -409,6 +409,38 @@ import Testing
             """)
         #expect(Calibration.Urgency(of: shown.calibrationStates(calibration).map(\.state)) == .recommended)
         #expect(Calibration.Urgency(of: shown.calibrationStates(Calibration()).map(\.state)) == .needed)
+    }
+
+    /// Only the recorded cameras colour the calibration button, the built-in camera like any other (D94): one left
+    /// out by the camera mode, the recording resolution None, a missing Camera permission or its own rule changes nothing.
+    @Test func onlyRecordedCamerasCountForTheCalibrationButtonTheBuiltInCameraToo() throws {
+        let format = try #require(Self.builtInCamera.chosenFormat(resolution: Settings.defaults.effectiveResolution))
+        let builtInCalibrated = Calibration(cameras: [
+            .init(uniqueID: "A", name: "FaceTime HD Camera", format: format.description, pictureDelay: 0.05, measured: "2026-12-03"),
+        ])
+        func urgency(_ calibration: Calibration, _ edit: (inout Settings) -> Void = { _ in },
+                     cameraPermissionDenied: Bool = false) -> Calibration.Urgency? {
+            var settings = Settings.defaults
+            edit(&settings)
+            let shown = WhatWillBeRecorded(
+                settings: settings, screens: .success(DesignExample.screens), audioInputs: .success(DesignExample.audioInputs),
+                cameras: [Self.obs, Self.brio, Self.builtInCamera], cameraPermissionDenied: cameraPermissionDenied, outputFolder: nil)
+            return Calibration.Urgency(of: shown.calibrationStates(calibration).map(\.state))
+        }
+        let defaultCameraOnly: (inout Settings) -> Void = { $0.auto = false; $0.cameraMode = .defaultCamera }
+        #expect(urgency(builtInCalibrated, defaultCameraOnly) == .calibrated)
+        #expect(urgency(Calibration(), defaultCameraOnly) == .needed)
+        // The virtual camera, left out by the camera mode All real, is never calibrated and changes nothing.
+        #expect(urgency(builtInCalibrated) == .needed)
+        let brioCalibrated = builtInCalibrated.merging(Calibration(cameras: [
+            .init(uniqueID: "B", name: "Logitech BRIO", format: try #require(Self.brio.chosenFormat(
+                resolution: Settings.defaults.effectiveResolution, limited: Settings.defaults.limitCameras)).description,
+                  pictureDelay: 0.04, measured: "2026-12-03"),
+        ]))
+        #expect(urgency(brioCalibrated) == .calibrated)
+        #expect(urgency(Calibration()) { $0.auto = false; $0.cameraMode = CameraMode.none } == nil)
+        #expect(urgency(Calibration()) { $0.auto = false; $0.resolution = RecordingResolution.none } == nil)
+        #expect(urgency(Calibration(), cameraPermissionDenied: true) == nil)
     }
 
     @Test func underAllTheVirtualCameraIsRecordedAndAtTheResolutionNoneNoCamera() {
@@ -573,7 +605,7 @@ import Testing
 
     // Audio only: the recording resolution None.
 
-    private var audioOnly: WhatWillBeRecorded { section { $0.resolution = .none } }
+    private var audioOnly: WhatWillBeRecorded { section { $0.resolution = RecordingResolution.none } }
 
     @Test func atTheResolutionNoneTheSettingsLineSaysThatNoScreenIsRecorded() {
         #expect(audioOnly.settingsLine
@@ -593,14 +625,14 @@ import Testing
     }
 
     @Test func atTheResolutionNoneUnreadableScreensKeepTheTotal() {
-        let broken = section({ $0.resolution = .none }, screens: .failure(DeviceReadError("no screen")))
+        let broken = section({ $0.resolution = RecordingResolution.none }, screens: .failure(DeviceReadError("no screen")))
         #expect(broken.screensError == "The screens cannot be read: no screen")
         #expect(broken.total == audioOnly.total)
     }
 
     /// A screen not recorded keeps its name's column, the `Screen <n> - ` part blank, as an audio source not recorded does.
     @Test func atTheResolutionNoneTheTextKeepsTheScreensNamesColumn() {
-        #expect(section({ $0.resolution = .none }, audioInputs: []).text == """
+        #expect(section({ $0.resolution = RecordingResolution.none }, audioInputs: []).text == """
             What will be recorded
               Settings: resolution None (no screen and no camera is recorded), audio mode Default microphone (only the default microphone is recorded), camera mode All real, system audio on, limit cameras on
               Source                              Looks like  Drawn at   Records at  GB/h max

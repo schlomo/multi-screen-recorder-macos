@@ -1,87 +1,91 @@
 import Foundation
 import RecorderLogic
 
-/// A calibration run's result (D94): the values measured, how many of the signals agreed on each, and the cameras
-/// and microphones recorded that have none, by name.
+/// A calibration run's result (D94): the values kept, and a row per recorded camera, audio input and the system audio.
 public struct CalibrationOutcome: Sendable {
     public var calibration: Calibration
-    /// How many flashes agreed on each camera's value, by unique ID, and how many calibration tones on each
-    /// microphone's, by UID; out of `flashesShown` and `tonesAimed`.
-    public var flashesAgreeing: [String: Int]
-    public var tonesAgreeing: [String: Int]
-    public var flashesShown: Int
-    public var tonesAimed: Int
-    public var camerasNotMeasured: [NotMeasured]
-    public var microphonesNotMeasured: [NotMeasured]
-    /// Whether calibration tones were played: not on a speaker that is not built in or wired.
-    public var tonesPlayed: Bool { tonesAimed > 0 }
+    /// The cameras', then the system audio's, then the audio inputs', as the start window lists them.
+    public var rows: [CalibrationResultRow]
 
-    public init(
-        calibration: Calibration, flashesAgreeing: [String: Int] = [:], tonesAgreeing: [String: Int] = [:],
-        flashesShown: Int, tonesAimed: Int, camerasNotMeasured: [NotMeasured], microphonesNotMeasured: [NotMeasured]
-    ) {
+    public init(calibration: Calibration, rows: [CalibrationResultRow]) {
         self.calibration = calibration
-        self.flashesAgreeing = flashesAgreeing
-        self.tonesAgreeing = tonesAgreeing
-        self.flashesShown = flashesShown
-        self.tonesAimed = tonesAimed
-        self.camerasNotMeasured = camerasNotMeasured
-        self.microphonesNotMeasured = microphonesNotMeasured
+        self.rows = rows
     }
-}
 
-/// A source the run measured no value for, by name, with its largest group of agreeing signals, if any.
-public struct NotMeasured: Equatable, Sendable {
-    public var name: String
-    public var best: CalibrationAnalysis.Agreement?
-
-    public init(_ name: String, best: CalibrationAnalysis.Agreement? = nil) {
-        self.name = name
-        self.best = best
-    }
+    public var everyCameraMeasured: Bool { rows.filter { $0.source.kind == .camera }.allSatisfy { $0.keptDelay != nil } }
 }
 
 public enum CalibrationMeasurement {
     /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file, against
-    /// the flashes and calibration tones (seconds on the recording's shared clock); `formats` are the camera files'
-    /// formats, by file name.
+    /// the flashes and calibration tones (seconds on the recording's shared clock), and the system audio delay against
+    /// the screen files' flashes; `formats` are the camera files' formats, by file name.
     public static func measure(
         folder: URL, manifest: RecordingManifest, flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
     ) async throws -> CalibrationOutcome {
-        var outcome = CalibrationOutcome(
-            calibration: Calibration(), flashesShown: flashes.count, tonesAimed: tones.count,
-            camerasNotMeasured: [], microphonesNotMeasured: [])
+        var outcome = CalibrationOutcome(calibration: Calibration(), rows: [])
+        func number(_ file: String) -> Int { SourceLabel.listPosition(ofFileName: file).number }
         var seen = Set<String>()
         for file in manifest.cameraFiles where seen.insert(file.cameraUniqueID).inserted {
-            guard let format = formats[file.name] else {
-                outcome.camerasNotMeasured.append(NotMeasured(file.camera))
+            let source = SourceCell.camera(number(file.name), name: file.camera)
+            guard let format = formats[file.name],
+                  let (times, lumas) = try? await CalibrationReader.brightness(of: folder.appending(path: file.name)) else {
+                outcome.rows.append(CalibrationResultRow(source: source, result: .noPictureRecorded))
                 continue
             }
-            let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: file.name))
             let found = CalibrationAnalysis.flashes(times: times.map { $0 + file.start }, lumas: lumas)
-            let agreed = CalibrationAnalysis.delay(of: found, aimed: flashes)
-            if let agreed, CalibrationAnalysis.accepts(agreed, within: Calibration.pictureDelays) {
+            let row = CalibrationResultRow(
+                source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes), signals: flashes.count,
+                range: Calibration.pictureDelays)
+            if let delay = row.keptDelay {
                 outcome.calibration.cameras.append(Calibration.Camera(
-                    uniqueID: file.cameraUniqueID, name: file.camera, format: format.description, pictureDelay: agreed.delay,
-                    measured: day))
-                outcome.flashesAgreeing[file.cameraUniqueID] = agreed.agreeing
+                    uniqueID: file.cameraUniqueID, name: file.camera, format: format.description, pictureDelay: delay, measured: day))
+            }
+            outcome.rows.append(row)
+        }
+        if let file = manifest.audioFiles.first(where: { $0.audioSourceUID == nil }) {
+            let source = SourceCell.systemAudio(isRecorded: true)
+            if manifest.files.isEmpty {
+                outcome.rows.append(CalibrationResultRow(source: source, result: .noScreenRecorded))
+            } else if tones.isEmpty {
+                outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
             } else {
-                outcome.camerasNotMeasured.append(NotMeasured(file.camera, best: agreed))
+                var screens: [[Double]] = []
+                for screen in manifest.files {
+                    let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: screen.name))
+                    screens.append(CalibrationAnalysis.flashes(times: times.map { $0 + screen.start }, lumas: lumas))
+                }
+                let row = CalibrationResultRow(
+                    source: source,
+                    agreement: CalibrationAnalysis.delay(
+                        of: try await heard(file, in: folder, aimed: tones),
+                        aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes)),
+                    signals: tones.count, range: Calibration.systemAudioDelays)
+                if let delay = row.keptDelay { outcome.calibration.systemAudio = Calibration.SystemAudio(delay: delay, measured: day) }
+                outcome.rows.append(row)
             }
         }
         for file in manifest.audioFiles {
             guard let uid = file.audioSourceUID, seen.insert(uid).inserted else { continue }
-            let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
-            let found = CalibrationAnalysis.tones(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
-            let agreed = CalibrationAnalysis.delay(of: found, aimed: tones)
-            if let agreed, CalibrationAnalysis.accepts(agreed, within: Calibration.audioInputDelays) {
-                outcome.calibration.microphones.append(Calibration.Microphone(
-                    uid: uid, name: file.audioSource, audioInputDelay: agreed.delay, measured: day))
-                outcome.tonesAgreeing[uid] = agreed.agreeing
-            } else {
-                outcome.microphonesNotMeasured.append(NotMeasured(file.audioSource, best: agreed))
+            let source = SourceCell.audioInput(number(file.name), name: file.audioSource)
+            guard !tones.isEmpty else {
+                outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
+                continue
             }
+            let row = CalibrationResultRow(
+                source: source, agreement: CalibrationAnalysis.delay(of: try await heard(file, in: folder, aimed: tones), aimed: tones),
+                signals: tones.count, range: Calibration.audioInputDelays)
+            if let delay = row.keptDelay {
+                outcome.calibration.microphones.append(Calibration.Microphone(
+                    uid: uid, name: file.audioSource, audioInputDelay: delay, measured: day))
+            }
+            outcome.rows.append(row)
         }
         return outcome
+    }
+
+    /// Where the calibration tones start in an audio file, on the shared clock.
+    private static func heard(_ file: RecordingManifest.AudioFile, in folder: URL, aimed tones: [Double]) async throws -> [Double] {
+        let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
+        return CalibrationAnalysis.tones(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
     }
 }
