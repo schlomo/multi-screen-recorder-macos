@@ -91,6 +91,14 @@ public struct TickLoop<Frame> {
 
     public var waitingTicks: Int { waiting.count }
 
+    /// The file's end, the recording's stop moment: no tick at or after it is decided or written.
+    public mutating func end(before endAt: Int64) {
+        self.endAt = min(self.endAt ?? endAt, endAt)
+        waiting.removeAll { grid.time(ofTick: $0.tick) >= endAt }
+    }
+
+    private var endAt: Int64?
+
     /// A frame that passed the screen check, captured at `time` and arrived
     /// at `arrival` (nanoseconds from t0; nil: at its capture). The first
     /// one decides the file's first tick. A frame older than the newest one
@@ -115,7 +123,7 @@ public struct TickLoop<Frame> {
     public mutating func advance(
         to now: Int64, waitingForLateFrames: Bool = true, write: (Int64, Frame) throws -> Bool
     ) rethrows -> Outcome {
-        guard firstTick != nil, let lastDue = grid.lastTick(atOrBefore: now) else { return .running }
+        guard firstTick != nil, let lastDue = grid.lastTick(atOrBefore: min(now, (endAt ?? .max) - 1)) else { return .running }
         while nextTick <= lastDue {
             let tickTime = grid.time(ofTick: nextTick)
             if waitingForLateFrames, now - tickTime < decisionDelay, let newest = frames.last, newest.time <= tickTime { break }

@@ -201,6 +201,9 @@ final class CameraCapture: @unchecked Sendable {
     /// The running file's frames repeated for lateness and placed late so far, for the status window.
     func lateness() -> (repeated: Int, placedLate: Int)? { feed.lateness() }
 
+    /// The recording's stop moment, told as Stop is pressed.
+    func stopping(at endAt: Int64) { feed.stopping(at: endAt) }
+
     /// Stops the capture at the recorder's request and finalizes its file;
     /// if the capture is already ending by itself, waits for that.
     func stop() async -> VideoFileEnd<RecordingManifest.CameraFile>? {

@@ -168,6 +168,7 @@ public final class VideoFileTicker<File: VideoFileEntry> {
     private func begin(at start: Int64) {
         isStarted = true
         ticks = TickLoop(notBefore: max(captureStart, start), decisionDelay: decisionDelay.nanoseconds)
+        if let stopMoment { ticks.end(before: stopMoment) }
         if let held { ticks.receive(held.frame, capturedAt: held.time, arrivedAt: held.arrival) }
         held = nil
     }
@@ -184,6 +185,14 @@ public final class VideoFileTicker<File: VideoFileEntry> {
             return .ended(error.isDiskFull ? .diskFull : .writerFailed(error.detail))
         }
     }
+
+    /// The recording's stop moment: no tick at or after it is written.
+    public func ending(at endAt: Int64) {
+        stopMoment = endAt
+        ticks.end(before: endAt)
+    }
+
+    private var stopMoment: Int64?
 
     /// Writes the ticks decided by `now`, at the file's end with
     /// `waitingForLateFrames` false all due by then; why the file must end, if it must.

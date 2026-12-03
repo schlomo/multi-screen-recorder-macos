@@ -1361,8 +1361,15 @@ at the first tick after its stream's first frame that passes the
 screen check (below), and never before the stream's own start or the
 common start (see "Start gate"). A
 screen file and a camera file end at the tick at or before the moment
-their end was asked (Stop, sleep, a change or a failure), however long
-the stream then takes to stop: an audit of a 240 s recording on the
+their end was asked (sleep, a change or a failure), however long
+the stream then takes to stop; at Stop every video file ends at the same
+frame boundary: the recorder tells each capture the stop moment as Stop is
+pressed, no tick whose time is not before it is written (`TickLoop.end(before:)`),
+so the last frame is the last tick before the stop moment and the file ends at the
+first tick boundary at or after it, however late the capture is asked to stop
+(before, a file asked later wrote one more frame whose tick lay after the stop
+moment: on the owner's Mac, 2026-12-03, the Wacom screen file ended at 37.900 s
+and the other video files at 37.933 s, the audio at the stop moment 37.896 s): an audit of a 240 s recording on the
 owner's Mac, 2026-11-23, found a suspended FaceTime HD Camera's
 `stopRunning` blocking about 2.6 s and its file, ended when the stream
 had stopped, repeating its last frame 77 times after Stop, and every
@@ -1466,7 +1473,7 @@ for silence found at or after it, and a file that ends by itself before
 its capture stops ends there too; a calibrated input records on until its sound of that moment came,
 plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*). Measured
 on the owner's Mac, 2026-12-02: all files start at 3.0 s, the audio ends at
-35.108 s and the video at 35.133 s (a video file ends at its next tick).
+35.108 s and the video at 35.133 s (a video file ends at the first tick boundary at or after the stop moment: 35.133 s is the end of the last tick before it).
 A file still being written at Stop whose audio ends before the stop
 moment is padded with silence up to it, so it ends there too, in chunks
 of at most 1 s (`RecorderValues.stopPaddingChunk`, *data*), when its audio

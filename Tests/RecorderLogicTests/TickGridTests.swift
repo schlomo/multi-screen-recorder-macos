@@ -198,6 +198,26 @@ import Testing
         #expect(written == [0, 1, 2, 3])
     }
 
+    @Test func aTickWaitingAtTheEndIsDroppedWhenItsTimeIsNotBeforeTheEnd() {
+        var ticks = loop()
+        var written: [Int64] = []
+        ticks.receive("a", capturedAt: 0)
+        _ = ticks.advance(to: ticks.grid.time(ofTick: 2)) { _, _ in false }
+        ticks.end(before: ticks.grid.time(ofTick: 2))
+        #expect(ticks.drain { tick, _ in written.append(tick); return true } == 0)
+        #expect(written == [0, 1])
+        #expect(ticks.lastWrittenTick == 1)
+    }
+
+    @Test func aTickAtTheEndItselfIsNotWritten() {
+        var ticks = loop()
+        var written: [Int64] = []
+        ticks.receive("a", capturedAt: 0)
+        ticks.end(before: ticks.grid.time(ofTick: 4))
+        _ = ticks.advance(to: ticks.grid.time(ofTick: 9)) { tick, _ in written.append(tick); return true }
+        #expect(written == [0, 1, 2, 3])
+    }
+
     @Test func drainingWritesTheWaitingTicksInOrder() {
         var ticks = loop()
         ticks.receive("a", capturedAt: 0)

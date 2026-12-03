@@ -483,6 +483,8 @@ public final class Recorder {
             let stoppedAt = context.now()
             self.stoppedAt = stoppedAt
             for (_, capture) in audioCaptures.values { capture.stopping(at: stoppedAt) }
+            for (_, capture) in captures.values { capture.stopping(at: stoppedAt) }
+            for (_, capture) in cameraCaptures.values { capture.stopping(at: stoppedAt) }
             dueTask?.cancel()
             commonStartTask?.cancel()
             cameraDueTask?.cancel()

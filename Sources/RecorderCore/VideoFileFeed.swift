@@ -115,6 +115,12 @@ final class VideoFileFeed<File: VideoFileEntry>: @unchecked Sendable {
         Task { onEnded(reason, await finishing.value) }
     }
 
+    /// The recording's stop moment, told as Stop is pressed: the file's last frame is the last tick before it, however
+    /// late the capture is asked to stop.
+    func stopping(at endAt: Int64) {
+        queue.sync { ticker?.ending(at: endAt) }
+    }
+
     /// Stops the capture at the recorder's request and finalizes its file;
     /// if the capture is already ending by itself, waits for that.
     func stop() async -> VideoFileEnd<File>? {

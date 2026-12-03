@@ -375,6 +375,52 @@ import Testing
         #expect(end.file.end == grid.seconds(ofTick: 5))
     }
 
+    /// The recording stops at 37.896 s; its stop moment is told at once, the feeds finish later, and the timer of a
+    /// feed has run on: every video file ends at the tick boundary at or after the stop moment, in 30 fps ticks.
+    private let stopMoment = Int64(37_896_000_000)
+    private var lastTickBeforeTheStop: Int64 { grid.lastTick(atOrBefore: stopMoment - 1)! }
+
+    @Test func aMovingScreensFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        ticker.ending(at: stopMoment)
+        _ = ticker.receive(frame, capturedAt: stopMoment - 5_000_000, arrivedAt: stopMoment - 5_000_000)
+        _ = ticker.tick(now: grid.time(ofTick: lastTickBeforeTheStop + 2))
+        let end = try #require(await ticker.finish(now: grid.time(ofTick: lastTickBeforeTheStop + 2), writeWaitingTicks: true))
+        #expect(writer()?.written.last == lastTickBeforeTheStop)
+        #expect(grid.time(ofTick: lastTickBeforeTheStop + 1) >= stopMoment)
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
+    }
+
+    @Test func aStillScreensFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        _ = ticker.tick(now: stopMoment - 1_000_000)
+        ticker.ending(at: stopMoment)
+        _ = ticker.tick(now: grid.time(ofTick: lastTickBeforeTheStop + 1))
+        let end = try #require(await ticker.finish(now: grid.time(ofTick: lastTickBeforeTheStop + 2), writeWaitingTicks: true))
+        #expect(writer()?.written.last == lastTickBeforeTheStop)
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
+    }
+
+    @Test func aCamerasFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
+        nonisolated(unsafe) var made: StandInWriter?
+        let ticker = VideoFileTicker<RecordingManifest.CameraFile>(
+            captureStart: 0, decisionDelay: RecorderValues.cameraDecisionDelay, drainTimeout: .milliseconds(50)) { firstTick throws(VideoFileWriterError) in
+            let writer = StandInWriter(firstTick: firstTick)
+            made = writer
+            return (writer, RecordingManifest.CameraFile(
+                name: "c.mov", camera: "C", cameraUniqueID: "U", frameSize: FrameSize(width: 16, height: 16),
+                start: TickGrid.recording.seconds(ofTick: firstTick), timecode: "00:00:00:00"))
+        }
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        ticker.ending(at: stopMoment)
+        _ = ticker.receive(frame, capturedAt: stopMoment + 20_000_000, arrivedAt: stopMoment + 25_000_000)
+        let end = try #require(await ticker.finish(now: stopMoment + 60_000_000, writeWaitingTicks: true))
+        #expect(made?.written.last == lastTickBeforeTheStop)
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
+    }
+
     @Test func aWriterThatCannotBeCreatedEndsTheCapture() {
         let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: 0) { _ throws(VideoFileWriterError) in
             throw VideoFileWriterError(description: "cannot create f.mov", isDiskFull: false)
