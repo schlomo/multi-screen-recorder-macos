@@ -3,10 +3,11 @@
 # Cirrus Labs' macOS 26 vanilla image cloned to the VM msr-end-to-end, SIP
 # disabled through Recovery with Packer, the recording permissions written
 # into TCC.db as actions/runner-images does for GitHub's runners, Python 3.15,
-# and ffmpeg, ffprobe and BlackHole 2ch from scripts/install-end-to-end-tools.
-# Re-running replaces the VM. Needs tart and packer on the PATH, installs
-# neither, and takes about 4 minutes with the base image cached (its
-# first download is 28 GB) and 30 GB of disk.
+# ffmpeg, ffprobe and BlackHole 2ch from scripts/install-end-to-end-tools, and
+# the test camera from scripts/build-test-camera, approved. Re-running replaces
+# the VM. Needs tart and packer on the PATH, installs neither, and takes about
+# 6 minutes with the base image cached (its first download is 28 GB) and 30 GB
+# of disk.
 set -euo pipefail
 
 me="scripts/end-to-end-setup"
@@ -21,7 +22,7 @@ fi
 
 cd "$(dirname "$0")/.."
 source scripts/end-to-end-vm/lib.sh
-require tart packer ssh
+require tart packer ssh tar
 work=$(mktemp -d)
 trap 'set +e; vm_stop; rm -rf "$work"' EXIT
 
@@ -31,6 +32,7 @@ python_url="https://www.python.org/ftp/python/$python_version/$python_pkg"
 python_team="BMM5U3QVKW"
 sip_template="$vm_dir/disable-sip.pkr.hcl"
 start=$(date +%s)
+test_camera=$(scripts/build-test-camera)
 
 if vm_exists "$image_vm"; then tart delete "$image_vm"; fi
 tart clone "$base_image" "$image_vm"
@@ -59,9 +61,22 @@ guest "set -euo pipefail
 guest "cat > ~/install-end-to-end-tools && chmod +x ~/install-end-to-end-tools" <scripts/install-end-to-end-tools
 guest "export PATH=/usr/local/bin:\$PATH && ~/install-end-to-end-tools '$guest_tools' && rm ~/install-end-to-end-tools"
 
-# A restart makes tccd read the new entries, as the runner image's build does.
+# The test camera's installer asks the admin user's GUI session, so it waits for the login.
+vm_wait_for_login
+tar -C "$(dirname "$test_camera")" -cf - "$(basename "$test_camera")" | guest "mkdir -p ~/test-camera && tar -C ~/test-camera -xf -"
+guest "cat > ~/guest-install-test-camera" <"$vm_dir/guest-install-test-camera"
+guest "sudo PATH=/usr/local/bin:\$PATH /bin/bash ~/guest-install-test-camera ~/test-camera/'$(basename "$test_camera")' &&
+    rm -rf ~/guest-install-test-camera ~/test-camera"
+
+# A restart makes tccd read the new entries, as the runner image's build does, and loads the test camera.
 vm_stop
 vm_start "$image_vm"
+vm_wait_for_login
 guest "ls '$guest_tools/ffmpeg' '$guest_tools/ffprobe' /Library/Audio/Plug-Ins/HAL/BlackHole2ch.driver >/dev/null"
+extensions=$(guest systemextensionsctl list)
+[[ $extensions == *org.schapiro.multiscreenrecorder.testcamera.extension*'[activated enabled]'* ]] \
+    || die "the test camera is not activated and enabled in $image_vm: $extensions"
+guest "sudo launchctl asuser \$(id -u $guest_user) sudo -u $guest_user '/Applications/$(basename "$test_camera")/Contents/MacOS/msr-end-to-end' test-camera" \
+    || die "the test camera's devices are not listed in $image_vm"
 vm_stop
 echo "$me: $image_vm is ready in $(( ($(date +%s) - start) / 60 )) min"

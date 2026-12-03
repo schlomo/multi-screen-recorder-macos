@@ -15,7 +15,7 @@ if [[ ${1-} == -h || ${1-} == --help ]]; then
                   to <folder>, which must be new or empty: run.log, review/ (the quick look, with
                   the app's windows as PNG and video in light and dark in review/app/) and, per
                   scenario, its whole folder with the recordings, recording.json and logs; the
-                  driver's arguments, such as --scenario <name> (repeat for more), pass through
+                  driver's arguments, such as --scenario <name> (repeat for more) and --seed <n>, pass through
   --release       runs the zip of the latest release instead of a fresh build (the driver is
                   still built here), downloaded with scripts/install-app into a scratch folder
   --snapshot <n>  runs the zip of PR <n>'s snapshot release (tag pr-<n>) instead, likewise
