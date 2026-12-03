@@ -217,4 +217,15 @@ import Testing
         let details = CalibrationAnalysis.toneDetails(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
         #expect(CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed) == details.compactMap(\.found))
     }
+
+    /// A sound read from a later sample on, as a calibration run reads it from the countdown on, finds the same.
+    @Test func aSoundReadFromALaterSampleFindsTheSame() {
+        let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
+        let samples = microphoneHearing([(tone, 0.558, 1.5)], noise: 0.01)
+        let whole = CalibrationAnalysis.toneDetails(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        let firstSample = Int(Self.rate) + 7
+        let later = CalibrationAnalysis.toneDetails(
+            samples: Array(samples[firstSample...]), firstSample: firstSample, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        #expect(later == whole)
+    }
 }

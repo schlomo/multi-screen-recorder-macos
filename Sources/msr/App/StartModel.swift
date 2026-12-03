@@ -30,10 +30,14 @@ final class StartModel {
     private(set) var calibrationNotes: [String] = []
     /// What the settings file and the calibration file set aside at the start, for the start's one alert (D95).
     private(set) var fileNotes: [String] = []
-    /// While a calibration run runs, Start waits.
+    /// While the wizard's calibration run runs, from its opening on, Start waits and the ready check does not run.
     private(set) var isCalibrating = false
     /// While a calibration run reads its recording for the delays, after the screens stopped flashing.
     private(set) var isMeasuring = false
+    /// The open wizard's calibration run.
+    @ObservationIgnored private var calibrationRun: CalibrationRun?
+    /// Its problems and failures, for the wizard's result.
+    @ObservationIgnored private var calibrationProblems: [String] = []
     /// From Start on: the ready check never runs while a recording runs (D45).
     private(set) var isRecording = false
     /// Counts the ready checks started, so only the newest shows its result.
@@ -87,27 +91,58 @@ final class StartModel {
             ?? ([Calibration.buttonHelp] + calibrationNotes).joined(separator: "\n")
     }
 
-    /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.
-    func calibrate() async -> CalibrationWizardResult {
-        guard let facts = readyCheckFacts, readyCheck?.isReady == true else { return .init(lines: ["Not ready: see the ready check."]) }
-        isCalibrating = true
-        defer {
-            isCalibrating = false
-            isMeasuring = false
-            // Device changes during the run were not checked.
-            checkAgain()
+    /// Opening the wizard starts a calibration run's recording with the settings and the newest ready check's facts, its
+    /// cameras' frames going to `cameraPreview`; nil once it runs, else the result to show.
+    func openCalibration(cameraPreview: @escaping Recorder.CameraPreview) -> CalibrationWizardResult? {
+        guard let facts = readyCheckFacts, readyCheck?.isReady == true, calibrationRun == nil else {
+            return .init(lines: ["Not ready: see the ready check."])
         }
-        var problems: [String] = []
+        calibrationProblems = []
+        let run = CalibrationRun(keepsFolder: RecorderLog.isDebug, measuring: { self.isMeasuring = true }) { self.calibrationProblems.append($0) }
         do {
-            let outcome = try await CalibrationRun(measuring: { self.isMeasuring = true }) { problems.append($0) }
-                .run(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts)
-            let savedNotes = try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
-            loadCalibration()
-            for note in savedNotes { RecorderLog.notice(note, category: "calibration") }
-            return CalibrationWizardResult(rows: outcome.rows, lines: problems + outcome.errors + savedNotes)
+            try run.start(CalibrationRun.recorder(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts, cameraPreview: cameraPreview))
         } catch {
             return .init(lines: [ErrorDetail(error).text])
         }
+        calibrationRun = run
+        isCalibrating = true
+        return nil
+    }
+
+    /// Calibrate in the wizard: the signals on the running recording, then its result for the wizard. With
+    /// `msr --debug` the folder's path is a line below the result and what was found per source goes to standard error.
+    func calibrate() async -> CalibrationWizardResult {
+        guard let run = calibrationRun else { return .init(lines: ["Not ready: see the ready check."]) }
+        defer { calibrationEnded(run) }
+        do {
+            let outcome = try await run.measure()
+            let savedNotes = try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
+            loadCalibration()
+            for note in savedNotes { RecorderLog.notice(note, category: "calibration") }
+            if RecorderLog.isDebug { StandardErrorWriter.shared.write(outcome.details.map { $0 + "\n" }.joined()) }
+            return CalibrationWizardResult(
+                rows: outcome.rows, lines: calibrationProblems + outcome.errors + savedNotes + [run.keptFolderLine].compactMap(\.self))
+        } catch {
+            return .init(lines: [ErrorDetail(error).text] + [run.keptFolderLine].compactMap(\.self))
+        }
+    }
+
+    /// Closing the wizard: a run still running is cancelled, its recording stopped; a kept folder's path goes to
+    /// standard error.
+    func closeCalibration() async {
+        guard let run = calibrationRun else { return }
+        await run.cancel()
+        if let line = run.keptFolderLine { StandardErrorWriter.shared.write(line + "\n") }
+        calibrationEnded(run)
+    }
+
+    private func calibrationEnded(_ run: CalibrationRun) {
+        guard calibrationRun === run else { return }
+        calibrationRun = nil
+        isCalibrating = false
+        isMeasuring = false
+        // Device changes during the run were not checked.
+        checkAgain()
     }
 
     /// Changes a setting, saves the settings file and re-runs the ready check.

@@ -49,7 +49,14 @@ import Testing
 
     @Test func onlyTheVirtualScreenScenariosRecordWithDebugDetail() {
         // Their msr.err keeps the recorder's detail on the screens for a later look.
-        #expect(Scenario.named.filter { $0.flags.contains("--debug") }.map(\.name) == ["virtual-screen", "virtual-screen-stress"])
+        #expect(Scenario.named.filter { $0.debug }.map(\.name) == ["virtual-screen", "virtual-screen-stress"])
+    }
+
+    /// `--debug` is global: before the command.
+    @Test func debugComesBeforeTheRecordCommand() throws {
+        let scenario = try #require(Scenario.named.first { $0.debug })
+        #expect(Array(scenario.arguments(outputFolder: "/s").prefix(2)) == ["--debug", "record"])
+        #expect(scenario.arguments(outputFolder: "/s").filter { $0 == "--debug" }.count == 1)
     }
 
     @Test func theStressScenarioSwitchesTenTimesAboutTwoSecondsApart() throws {

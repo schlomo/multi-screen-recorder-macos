@@ -368,7 +368,7 @@ a missing or misplaced notice fails the start too, naming it. `run.log`
 shows each change's times, the screen's last change, the anchor and
 where it came from, the windows' widths and, after a connect or mode
 switch, how long after the settle time its file started. The `virtual-screen`
-scenarios record with `--debug`, so their `msr.err` keeps the recorder's detail;
+scenarios record with `msr --debug`, so their `msr.err` keeps the recorder's detail;
 it changes only standard error, which nothing asserts.
 
 **The system log of a failed scenario (D66).** When a scenario fails,

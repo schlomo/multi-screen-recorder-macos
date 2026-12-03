@@ -15,6 +15,11 @@ public final class CalibrationSignals {
         public var flashes: [UInt64]
         /// When each calibration tone was aimed to come out of the speaker; empty when the output's delay is unknown.
         public var tones: [UInt64]
+
+        public init(flashes: [UInt64], tones: [UInt64]) {
+            self.flashes = flashes
+            self.tones = tones
+        }
     }
 
     /// About one flash a second, never more than 3 (photosensitivity), apart by more than the longest delay looked for.
@@ -91,7 +96,8 @@ public final class CalibrationSignals {
         }
     }
 
-    /// Flashes `flashCount` times, starting in `lead` seconds, then closes the windows.
+    /// Flashes `flashCount` times, starting in `lead` seconds, then closes the windows; cancelled, it ends at once, with
+    /// the flashes shown so far.
     public func run(lead: Double) async -> Times {
         var time = CACurrentMediaTime() + lead
         for _ in 0..<Self.flashCount {
@@ -106,13 +112,18 @@ public final class CalibrationSignals {
             try? await Task.sleep(for: .seconds(time - CACurrentMediaTime() + 2))
             self?.finish()
         }
-        await withCheckedContinuation { continuation in
-            finished = continuation
-            for screen in NSScreen.screens.prefix(windows.count) {
-                let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
-                link.add(to: .main, forMode: .common)
-                links.append(link)
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                finished = continuation
+                guard !Task.isCancelled else { return finish() }
+                for screen in NSScreen.screens.prefix(windows.count) {
+                    let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
+                    link.add(to: .main, forMode: .common)
+                    links.append(link)
+                }
             }
+        } onCancel: {
+            Task { @MainActor in self.finish() }
         }
         limit.cancel()
         links.forEach { $0.invalidate() }

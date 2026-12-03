@@ -63,7 +63,7 @@ import Testing
         _ manifest: RecordingManifest, cameras: [CameraTracker.Source], audioSources: [AudioTracker.Source] = [], tones: [Double] = [1, 2, 3]
     ) async -> CalibrationOutcome {
         await CalibrationMeasurement.measure(
-            folder: folder, manifest: manifest, cameras: cameras, audioSources: audioSources, flashes: [1, 2, 3], tones: tones,
+            folder: folder, manifest: manifest, cameras: cameras, audioSources: audioSources, flashes: [1, 2, 3], tones: tones, from: 0,
             formats: ["t Camera 1 - Osmo.mov": CameraFormat(size: FrameSize(width: 2, height: 2), maxFramesPerSecond: 30)], day: "2026-12-03")
     }
 
@@ -97,7 +97,7 @@ import Testing
         manifest.cameraFiles[0].cameraUniqueID = "C2"
         let brio = CameraTracker.Source(uniqueID: "C2", number: 2, name: "Brio", state: .recording(FrameSize(width: 2, height: 2)))
         let outcome = await CalibrationMeasurement.measure(
-            folder: folder, manifest: manifest, cameras: [osmo(), brio], audioSources: [], flashes: [1], tones: [1],
+            folder: folder, manifest: manifest, cameras: [osmo(), brio], audioSources: [], flashes: [1], tones: [1], from: 0,
             formats: ["t Camera 2 - Brio.mov": CameraFormat(size: FrameSize(width: 2, height: 2), maxFramesPerSecond: 30)], day: "d")
         #expect(outcome.rows.map(\.source.number) == [1, 2])
     }

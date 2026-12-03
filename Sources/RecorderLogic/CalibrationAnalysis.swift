@@ -133,15 +133,18 @@ public enum CalibrationAnalysis {
         toneDetails(samples: samples, start: start, sampleRate: sampleRate, aimed: aimed).compactMap(\.found)
     }
 
-    /// `tones` with, for each aimed time, the best match found, also when it is too weak to be the tone.
-    public static func toneDetails(samples: [Float], start: Double, sampleRate: Double, aimed: [Double]) -> [SignalDetail] {
+    /// `tones` with, for each aimed time, the best match found, also when it is too weak to be the tone. `samples`
+    /// begin at `firstSample` of the sound that begins at `start`: a sound read from a later sample on finds the same.
+    public static func toneDetails(
+        samples: [Float], firstSample: Int = 0, start: Double, sampleRate: Double, aimed: [Double]
+    ) -> [SignalDetail] {
         let tone = tone(sampleRate: sampleRate)
         let toneEnergy = tone.reduce(0.0) { $0 + Double($1) * Double($1) }
         return aimed.map { time in
-            let first = max(0, Int(((time - earliest - start) * sampleRate).rounded()))
-            let end = min(samples.count, Int(((time + longestDelay - start) * sampleRate).rounded()) + tone.count)
+            let first = max(firstSample, Int(((time - earliest - start) * sampleRate).rounded()))
+            let end = min(firstSample + samples.count, Int(((time + longestDelay - start) * sampleRate).rounded()) + tone.count)
             guard end - first > tone.count else { return SignalDetail(kind: .tone, aimed: time, found: nil, measure: 0) }
-            let window = Array(samples[first..<end])
+            let window = Array(samples[(first - firstSample)..<(end - firstSample)])
             let lags = window.count - tone.count + 1
             var products = [Float](repeating: 0, count: lags)
             vDSP_conv(window, 1, tone, 1, &products, 1, vDSP_Length(lags), vDSP_Length(tone.count))

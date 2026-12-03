@@ -1,0 +1,137 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import RecorderCore
+@testable import RecorderLogic
+
+extension GlobalRecordingLog {
+    /// A calibration run's files are read from the countdown on (D94): the preview before it, however long, is not read,
+    /// and what is measured is the same as from the whole file. Nested here as the video writer writes detail lines.
+    @Suite struct CalibrationReaderTests {
+        private let folder = FileManager.default.temporaryDirectory.appending(path: "calibration-reader-\(UUID().uuidString)", directoryHint: .isDirectory)
+        private static let flashes = (0..<10).map { 4.0 + 0.4 * Double($0) }
+        private static let frameSize = FrameSize(width: 320, height: 180)
+        /// The camera file starts 1.5 s into the recording, at tick 45.
+        private static let cameraFirstTick: Int64 = 45
+        private static let cameraFile = "t Camera 1 - Osmo.mov"
+        private static let microphoneFile = "t Audio 1 - Razer.mov"
+
+        private func frame(luma: UInt8) throws -> CVPixelBuffer {
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(
+                nil, Self.frameSize.width, Self.frameSize.height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+            let picture = try #require(buffer)
+            CVPixelBufferLockBaseAddress(picture, [])
+            for plane in 0..<CVPixelBufferGetPlaneCount(picture) {
+                let bytes = CVPixelBufferGetBytesPerRowOfPlane(picture, plane) * CVPixelBufferGetHeightOfPlane(picture, plane)
+                memset(CVPixelBufferGetBaseAddressOfPlane(picture, plane)!, Int32(plane == 0 ? luma : 128), bytes)
+            }
+            CVPixelBufferUnlockBaseAddress(picture, [])
+            return picture
+        }
+
+        /// A camera file up to 9 s into the recording: dark, white for 3 frames from 0.1 s after each flash.
+        private func writeCameraFile() async throws {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let writer = try VideoFileWriter(
+                url: folder.appending(path: Self.cameraFile), frameSize: Self.frameSize, firstTick: Self.cameraFirstTick,
+                timecode: Timecode(start: Date(), timeZone: .current),
+                metadata: VideoFileMetadata(
+                    source: .camera(uniqueID: "C1", number: 1, name: "Osmo"), frameSize: Self.frameSize,
+                    recordingStarted: "2026-12-03T10:00:00.000+01:00", app: "tests"))
+            let dark = try frame(luma: 40), white = try frame(luma: 220)
+            let lastTick: Int64 = 270
+            for tick in Self.cameraFirstTick...lastTick {
+                let time = TickGrid.recording.seconds(ofTick: tick)
+                let lit = Self.flashes.contains { time >= $0 + 0.09 && time < $0 + 0.19 }
+                while try !writer.append(lit ? white : dark, tick: tick) { try await Task.sleep(for: .milliseconds(1)) }
+            }
+            try await writer.finish(lastTick: lastTick)
+        }
+
+        /// A microphone file of 10 s from the recording's start, with the calibration tone 0.2 s after each flash.
+        private func writeMicrophoneFile() async throws {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let description = AudioFileDescription(source: .systemAudio, recordingStarted: "2026-12-03T10:00:00.000+01:00", app: "tests")
+            let writer = try AudioFileWriter(
+                url: folder.appending(path: Self.microphoneFile), description: description, firstTick: 0,
+                timecode: Timecode(start: Date(), timeZone: .current))
+            let rate = RecorderValues.audioSampleRate
+            var samples = [Float](repeating: 0, count: 10 * rate)
+            for time in Self.flashes.map({ $0 + 0.2 }) {
+                for (index, sample) in CalibrationAnalysis.tone(sampleRate: Double(rate)).enumerated() { samples[Int(time * Double(rate)) + index] = sample }
+            }
+            while try !writer.append([samples, samples], at: 0) { try await Task.sleep(for: .milliseconds(1)) }
+            try await writer.finish(endPosition: Int64(samples.count))
+        }
+
+        private var manifest: RecordingManifest {
+            var manifest = RecordingManifest(app: "x", started: Date(), timeZone: .current, settings: .defaults)
+            manifest.cameraFiles.append(.init(
+                name: Self.cameraFile, camera: "Osmo", cameraUniqueID: "C1", frameSize: Self.frameSize,
+                start: TickGrid.recording.seconds(ofTick: Self.cameraFirstTick), timecode: "00:00:01:15"))
+            manifest.audioFiles.append(.init(
+                name: Self.microphoneFile, audioSource: "Razer", audioSourceUID: "R", channels: .mono(1), start: 0, timecode: "00:00:00:00"))
+            return manifest
+        }
+
+        private func measure(_ manifest: RecordingManifest, from: Double) async -> CalibrationOutcome {
+            await CalibrationMeasurement.measure(
+                folder: folder, manifest: manifest, cameras: [], audioSources: [], flashes: Self.flashes,
+                tones: Self.flashes, from: from,
+                formats: [Self.cameraFile: CameraFormat(size: Self.frameSize, maxFramesPerSecond: 30)], day: "2026-12-03")
+        }
+
+        @Test func theStretchFromTheCountdownOnMeasuresWhatTheWholeFileMeasures() async throws {
+            try await writeCameraFile()
+            try await writeMicrophoneFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let whole = await measure(manifest, from: 0)
+            let fromTheCountdown = await measure(manifest, from: 3.5)
+            #expect(whole.rows.map(\.result) == [.calibrated, .calibrated], "\(whole.rows)")
+            #expect(fromTheCountdown.calibration == whole.calibration)
+            #expect(fromTheCountdown.rows == whole.rows)
+            #expect(fromTheCountdown.errors == whole.errors)
+            #expect(fromTheCountdown.details == whole.details)
+        }
+
+        @Test func aCameraFileIsReadOnlyFromTheCountdownOn() async throws {
+            try await writeCameraFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let url = folder.appending(path: Self.cameraFile)
+            let whole = try await CalibrationReader.brightness(of: url, from: 0)
+            let stretch = try await CalibrationReader.brightness(of: url, from: 2)
+            #expect(whole.times.first == 0)
+            let first = try #require(stretch.times.first)
+            #expect(abs(first - 2) < 1.0 / 30, "\(first)")
+            #expect(Array(whole.times.suffix(stretch.times.count)) == stretch.times)
+            #expect(Array(whole.lumas.suffix(stretch.lumas.count)) == stretch.lumas)
+        }
+
+        @Test func anAudioFileIsReadOnlyFromTheCountdownOn() async throws {
+            try await writeMicrophoneFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let url = folder.appending(path: Self.microphoneFile)
+            let stretch = try await CalibrationReader.sound(of: url, from: 3)
+            #expect(abs(stretch.firstSample - 3 * RecorderValues.audioSampleRate) < RecorderValues.audioSampleRate / 10, "\(stretch.firstSample)")
+            #expect(stretch.samples.count < 8 * RecorderValues.audioSampleRate)
+        }
+
+        /// A camera file that ended before the countdown, as one whose capture restarted during the preview, is not measured.
+        @Test func aFileThatEndedBeforeTheCountdownIsNotMeasured() async throws {
+            var manifest = RecordingManifest(app: "x", started: Date(), timeZone: .current, settings: .defaults)
+            for (name, start, end) in [("t Camera 1 - Osmo.mov", 0.0, 1.0), ("t Camera 1 - Osmo 2.mov", 1.2, nil)] as [(String, Double, Double?)] {
+                var file = RecordingManifest.CameraFile(
+                    name: name, camera: "Osmo", cameraUniqueID: "C1", frameSize: Self.frameSize, start: start, timecode: "00:00:00:00")
+                file.end = end
+                manifest.cameraFiles.append(file)
+            }
+            let outcome = await CalibrationMeasurement.measure(
+                folder: folder, manifest: manifest, cameras: [], audioSources: [], flashes: [3], tones: [], from: 2,
+                formats: Dictionary(uniqueKeysWithValues: manifest.cameraFiles.map { ($0.name, CameraFormat(size: Self.frameSize, maxFramesPerSecond: 30)) }),
+                day: "2026-12-03")
+            #expect(outcome.errors.count == 1 && outcome.errors[0].hasPrefix("t Camera 1 - Osmo 2.mov could not be read: "), "\(outcome.errors)")
+        }
+    }
+}

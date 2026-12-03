@@ -21,19 +21,21 @@ public struct CalibrationOutcome: Sendable {
 }
 
 public enum CalibrationMeasurement {
-    /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file, against
-    /// the flashes and calibration tones (seconds on the recording's shared clock), and the system audio delay against
-    /// the screen files' flashes; `formats` are the camera files' formats, by file name; `cameras` the cameras the run
-    /// was recording and `audioSources` the audio sources it was recording, each of which gets a row, also when it has no
-    /// file.
+    /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file still
+    /// recording at `from`, against the flashes and calibration tones (seconds on the recording's shared clock), and the
+    /// system audio delay against the screen files' flashes; the files are read from `from`, the countdown's start, on,
+    /// so the preview before it costs no time. `formats` are the camera files' formats, by file name; `cameras` the
+    /// cameras the run was recording and `audioSources` the audio sources it was recording, each of which gets a row,
+    /// also when it has no file.
     @concurrent public static func measure(
         folder: URL, manifest: RecordingManifest, cameras: [CameraTracker.Source], audioSources: [AudioTracker.Source],
-        flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
+        flashes: [Double], tones: [Double], from: Double, formats: [String: CameraFormat], day: String
     ) async -> CalibrationOutcome {
         var outcome = CalibrationOutcome(calibration: Calibration(), rows: [])
         func number(_ file: String) -> Int { SourceLabel.listPosition(ofFileName: file).number }
+        func isRecording(_ end: Double?) -> Bool { (end ?? .infinity) > from }
         var seen = Set<String>()
-        for file in manifest.cameraFiles where seen.insert(file.cameraUniqueID).inserted {
+        for file in manifest.cameraFiles where isRecording(file.end) && seen.insert(file.cameraUniqueID).inserted {
             let source = SourceCell.camera(number(file.name), name: file.camera)
             guard let format = formats[file.name] else {
                 outcome.errors.append("\(file.name): its format is not known")
@@ -43,7 +45,7 @@ public enum CalibrationMeasurement {
             let times: [Double]
             let lumas: [Double]
             do {
-                (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: file.name))
+                (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: file.name), from: max(0, from - file.start))
             } catch {
                 outcome.errors.append("\(file.name) could not be read: \(ErrorDetail(error).text)")
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noPictureRecorded))
@@ -70,23 +72,26 @@ public enum CalibrationMeasurement {
         }
         outcome.rows.sort { ($0.source.number ?? .max) < ($1.source.number ?? .max) }
         let recorded = audioSources.filter { $0.state != .notRecorded }
-        if recorded.contains(where: { $0.id == .systemAudio }), !manifest.audioFiles.contains(where: { $0.audioSourceUID == nil }) {
+        let audioFiles = manifest.audioFiles.filter { isRecording($0.end) }
+        let screenFiles = manifest.files.filter { isRecording($0.end) }
+        if recorded.contains(where: { $0.id == .systemAudio }), !audioFiles.contains(where: { $0.audioSourceUID == nil }) {
             outcome.errors.append("System audio: no file was recorded")
             outcome.rows.append(CalibrationResultRow(source: .systemAudio(isRecorded: true), result: .noSoundCame))
         }
-        if let file = manifest.audioFiles.first(where: { $0.audioSourceUID == nil }) {
+        if let file = audioFiles.first(where: { $0.audioSourceUID == nil }) {
             let source = SourceCell.systemAudio(isRecorded: true)
-            if manifest.files.isEmpty {
+            if screenFiles.isEmpty {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noScreenRecorded))
             } else if tones.isEmpty {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
             } else {
-                let heard = await heard(file, in: folder, aimed: tones, outcome: &outcome)
+                let heard = await heard(file, in: folder, from: from, aimed: tones, outcome: &outcome)
                 var screens: [[Double]] = []
                 var isUnreadable = false
-                for screen in manifest.files {
+                for screen in screenFiles {
                     do {
-                        let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: screen.name))
+                        let (times, lumas) = try await CalibrationReader.brightness(
+                            of: folder.appending(path: screen.name), from: max(0, from - screen.start))
                         screens.append(CalibrationAnalysis.flashes(times: times.map { $0 + screen.start }, lumas: lumas, aimed: flashes))
                     } catch {
                         outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
@@ -111,14 +116,14 @@ public enum CalibrationMeasurement {
         }
         var inputRows: [CalibrationResultRow] = []
         var heardNothing: [Calibration.Microphone] = []
-        for file in manifest.audioFiles {
+        for file in audioFiles {
             guard let uid = file.audioSourceUID, seen.insert(uid).inserted else { continue }
             let source = SourceCell.audioInput(number(file.name), name: file.audioSource)
             guard !tones.isEmpty else {
                 inputRows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
                 continue
             }
-            guard let heard = await heard(file, in: folder, aimed: tones, outcome: &outcome)?.compactMap(\.found) else {
+            guard let heard = await heard(file, in: folder, from: from, aimed: tones, outcome: &outcome)?.compactMap(\.found) else {
                 inputRows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
                 continue
             }
@@ -144,14 +149,16 @@ public enum CalibrationMeasurement {
         return outcome
     }
 
-    /// Where the calibration tones start in an audio file, on the shared clock, each with its match; nil, with the
-    /// error told, when the file cannot be read. The lines for `--debug` go to the outcome.
+    /// Where the calibration tones start in an audio file read from `from` on, on the shared clock, each with its match;
+    /// nil, with the error told, when the file cannot be read. The lines for `--debug` go to the outcome.
     @concurrent private static func heard(
-        _ file: RecordingManifest.AudioFile, in folder: URL, aimed tones: [Double], outcome: inout CalibrationOutcome
+        _ file: RecordingManifest.AudioFile, in folder: URL, from: Double, aimed tones: [Double], outcome: inout CalibrationOutcome
     ) async -> [CalibrationAnalysis.SignalDetail]? {
         do {
-            let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
-            let details = CalibrationAnalysis.toneDetails(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
+            let (samples, sampleRate, firstSample) = try await CalibrationReader.sound(
+                of: folder.appending(path: file.name), from: max(0, from - file.start))
+            let details = CalibrationAnalysis.toneDetails(
+                samples: samples, firstSample: firstSample, start: file.start, sampleRate: sampleRate, aimed: tones)
             outcome.details += details.map { "\(file.name): \($0.text)" }
             return details
         } catch {
