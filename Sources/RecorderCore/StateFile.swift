@@ -17,8 +17,9 @@ public struct StateFile: Sendable {
         url = homeFolder.appending(path: "Library/Application Support/Multi Screen Recorder/state.json")
     }
 
-    /// A missing file means nothing is remembered yet. It never refuses (D95): a damaged entry is dropped, named in the
-    /// notes and gone from the file; a file that cannot be read at all is set aside, and the app starts fresh.
+    /// A missing file means nothing is remembered yet. It never refuses (D95): a file that cannot be read at all is set
+    /// aside and the app starts fresh; one with a damaged entry is set aside, replaced by one without the entry, and
+    /// the entry is named in the notes.
     public func load() -> AppState.Read {
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             return AppState.Read(state: .empty, notes: [])
@@ -27,11 +28,15 @@ public struct StateFile: Sendable {
         do { read = try AppState.read(json: Data(contentsOf: url)) } catch {
             return AppState.Read(
                 state: .empty,
-                notes: ["The app's memory of past recordings could not be read and \(UnreadableFile.setAsideSaying(url))."])
+                notes: ["The app's memory of past recordings could not be read and \(SetAsideFile.saying(url))."])
         }
         guard !read.notes.isEmpty else { return read }
         var told = read
-        do { try save(read.state) } catch { told.notes.append("The rest could not be saved: \(ErrorDetail(error).text)") }
+        do {
+            told.notes.append(SetAsideFile.replacing(url, with: try read.state.jsonData(), what: "The state file"))
+        } catch {
+            told.notes.append("The state file could not be replaced by a cleaned one (\(ErrorDetail(error).text)).")
+        }
         return told
     }
 

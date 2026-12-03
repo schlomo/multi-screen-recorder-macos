@@ -191,7 +191,7 @@ import Testing
         #expect(model.settings == .defaults)
         #expect(model.readyCheck != nil)
         let aside = try #require(FileManager.default.contentsOfDirectory(at: file.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.hasPrefix("settings.json.unreadable-") })
+            .first { $0.lastPathComponent.hasPrefix("settings.json.set-aside-") })
         #expect(try String(contentsOf: aside, encoding: .utf8) == "garbage")
     }
 

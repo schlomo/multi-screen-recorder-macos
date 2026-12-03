@@ -17,17 +17,27 @@ public struct CalibrationFile: Sendable {
         url = homeFolder.appending(path: "Library/Application Support/Multi Screen Recorder/calibration.json")
     }
 
-    /// A missing file means nothing is calibrated yet. It never refuses (D95): a damaged entry is dropped and named in
-    /// the notes; a file that cannot be read at all is set aside, and counts as no calibration.
+    /// A missing file means nothing is calibrated yet. It never refuses (D95): a file that cannot be read at all is set
+    /// aside and counts as no calibration; one with a damaged entry is set aside, replaced by one without the entry,
+    /// and the entry is named in the notes.
     public func load() -> Calibration.Read {
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             return Calibration.Read(calibration: Calibration(), notes: [])
         }
-        do { return try Calibration.read(json: Data(contentsOf: url)) } catch {
+        let read: Calibration.Read
+        do { read = try Calibration.read(json: Data(contentsOf: url)) } catch {
             return Calibration.Read(
                 calibration: Calibration(),
-                notes: ["The calibration file could not be read and \(UnreadableFile.setAsideSaying(url)); calibrate again."])
+                notes: ["The calibration file could not be read and \(SetAsideFile.saying(url)); calibrate again."])
         }
+        guard !read.notes.isEmpty else { return read }
+        var told = read
+        do {
+            told.notes.append(SetAsideFile.replacing(url, with: try read.calibration.jsonData(), what: "The calibration file"))
+        } catch {
+            told.notes.append("The calibration file could not be replaced by a cleaned one (\(ErrorDetail(error).text)).")
+        }
+        return told
     }
 
     /// Keeps the values of cameras and microphones `newer` did not measure.

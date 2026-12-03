@@ -63,6 +63,9 @@ import Testing
         #expect(CalibrationResultRow(source: osmoMicrophone, result: .noSoundCame).cells == [
             "Audio 2 - OsmoPocket4P", "–", "–", "no sound came: is it on?",
         ])
+        #expect(CalibrationResultRow(source: system, result: .noSoundCame).cells == [
+            "Audio 0 - System", "–", "–", "no sound came: calibrate again",
+        ])
         #expect(CalibrationResultRow(source: system, result: .screenFileUnreadable).cells == [
             "Audio 0 - System", "–", "–", "a screen file could not be read: calibrate again",
         ])

@@ -439,8 +439,8 @@ public struct SettingsFileError: Error, Sendable, CustomStringConvertible {
     public var description: String { "Settings file \(fileURL.path(percentEncoded: false)) cannot be written (\(reason))" }
 }
 
-/// The settings file: only read, never refused, and written only when a
-/// person saves.
+/// The settings file: never refused, written only when a person saves; one
+/// that cannot be read at all is set aside first (D95).
 public struct SettingsFile: Sendable {
     public let url: URL
 
@@ -454,8 +454,8 @@ public struct SettingsFile: Sendable {
     }
 
     /// What the file gives; the defaults for a missing file, which is not
-    /// written, for one that cannot be read, and for one that is no JSON
-    /// object, which is set aside first.
+    /// written, and for one that cannot be read or is no JSON object, which
+    /// is set aside first (D95).
     public func load() -> SettingsRead {
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             return SettingsRead(settings: .defaults, ignored: [])
@@ -465,12 +465,12 @@ public struct SettingsFile: Sendable {
             return SettingsRead(
                 settings: .defaults,
                 ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile,
-                                         reason: "cannot be read: \(ErrorDetail(error).text)")])
+                                         reason: "cannot be read: \(ErrorDetail(error).text), \(SetAsideFile.saying(url))")])
         }
         var read = Settings.read(json: data)
         // The next save must not overwrite what cannot be read at all (D95).
         if let whole = read.ignored.firstIndex(where: { $0.key == IgnoredSetting.wholeFile }) {
-            read.ignored[whole].reason += ", \(UnreadableFile.setAsideSaying(url))"
+            read.ignored[whole].reason += ", \(SetAsideFile.saying(url))"
         }
         return read
     }

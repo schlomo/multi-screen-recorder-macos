@@ -506,7 +506,7 @@ import Testing
         try write("garbage")
         let read = file.load()
         let aside = try #require(FileManager.default.contentsOfDirectory(at: file.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.hasPrefix("settings.json.unreadable-") })
+            .first { $0.lastPathComponent.hasPrefix("settings.json.set-aside-") })
         #expect(read.settings == .defaults)
         #expect(read.ignored == [IgnoredSetting(
             key: "the whole file", reason: "not valid JSON, was set aside as \(file.url.deletingLastPathComponent().appending(path: aside.lastPathComponent).path(percentEncoded: false))")])
@@ -523,6 +523,8 @@ import Testing
         #expect(result.settings == .defaults)
         #expect(result.ignored.map(\.key) == ["the whole file"])
         #expect(result.ignored.first?.reason.hasPrefix("cannot be read: ") == true)
+        #expect(result.ignored.first?.reason.contains("was set aside as ") == true)
+        #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
     }
 
     @Test func aFailedWriteIsAReadableErrorNamingTheFile() throws {

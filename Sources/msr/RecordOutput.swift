@@ -29,6 +29,8 @@ struct RecordOutput {
         /// The summary of a run that exits 3 or asks to report it: `--quiet` still tells it.
         case summaryAlwaysTold
         case error
+        /// What one of our own files dropped or set aside (D95): told even with `--quiet`, as it changes what the recording applies.
+        case fileNote
 
         static func readyCheck(isReady: Bool) -> Kind { isReady ? .readyCheckPassed : .readyCheckFailed }
 
@@ -65,7 +67,7 @@ struct RecordOutput {
     func destination(of kind: Kind) -> Destination {
         switch kind {
         case .recordingFolder: .standardOutput
-        case .readyCheckFailed, .summaryAlwaysTold, .error: .standardError
+        case .readyCheckFailed, .summaryAlwaysTold, .error, .fileNote: .standardError
         case .problemOfAnEvent: .nowhere
         case .callToAction: quiet ? .standardError : .nowhere
         case .banner, .whatWillBeRecorded, .readyCheckPassed, .recordingFolderNotice, .stopMessage, .event, .failureEvent, .problem,

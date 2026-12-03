@@ -97,8 +97,18 @@ func loadSettings(from file: SettingsFile) -> Settings {
 }
 
 /// The calibration file's notes, once, on standard error (D95).
-func tellCalibrationNotes(_ read: Calibration.Read) {
-    for note in read.notes { StandardErrorWriter.shared.write("\(note)\n") }
+func tellCalibrationNotes(_ read: Calibration.Read, to writer: StandardErrorWriter = .shared) {
+    for note in read.notes { writer.write("\(note)\n") }
+}
+
+/// What our own files dropped or set aside while a recording starts or ends (D95): in the unified log, in the
+/// recording log while it runs, and on standard error for `msr record`.
+func tellFileNotes(_ notes: [String], category: String, output: RecordOutput?) {
+    for note in notes {
+        RecorderLog.notice(note, category: category)
+        RecorderLog.detail(note, category: category)
+        output?.tell(.fileNote, "\(note)\n")
+    }
 }
 
 /// The recorded cameras' calibration (D94); what the file dropped is named on standard error.

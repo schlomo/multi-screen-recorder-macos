@@ -63,7 +63,9 @@ public struct AppState: Codable, Equatable, Sendable {
         var notes: [String] = []
         func keep<Value>(_ entry: LossyEntry<Value>?, _ what: String) -> Value? {
             guard let entry else { return nil }
-            if entry.value == nil { notes.append("The app's memory of \(what) could not be read and was dropped.") }
+            if entry.value == nil {
+                notes.append("The app's memory of \(what) could not be read and was dropped (\(entry.reason ?? "unknown")).")
+            }
             return entry.value
         }
         let crashReport = keep(stored.lastOfferedCrashReport, "the last crash report offered")

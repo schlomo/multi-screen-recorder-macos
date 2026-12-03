@@ -32,10 +32,12 @@ final class RecordingSession: RecorderObserver {
         self.output = output
         self.homeFolder = homeFolder
         let calibrationRead = CalibrationFile(homeFolder: homeFolder).load()
+        // Read now, so a damaged state file is told at the start, in the recording log, not at Stop.
+        let stateRead = StateFile(homeFolder: homeFolder).load()
         recorder = try Recorder(
             settings: settings, homeFolder: homeFolder, app: "Multi Screen Recorder \(runningVersion)",
             readyCheckFacts: readyCheckFacts, observer: self, calibration: calibrationRead.calibration)
-        for note in calibrationRead.notes { RecorderLog.notice(note, category: "recorder") }
+        tellFileNotes(calibrationRead.notes + stateRead.notes, category: "recorder", output: output)
         startCues = StartCueWindows(recorded: recorder?.recordedDisplayIDs ?? [])
         updateBadge()
         badgeTask = Task { [weak self] in
@@ -73,7 +75,7 @@ final class RecordingSession: RecorderObserver {
                     folder: summary.recordingFolder, result: summary.endedWithError ? .problems : .ok,
                     noticeWanted: summary.asksToReportIt)
             }
-            for note in notes { RecorderLog.notice(note, category: "state") }
+            tellFileNotes(notes, category: "state", output: output)
         } catch {
             notRemembered = error
             RecorderLog.error("The recording is not remembered: \(ErrorDetail(error).text)", category: "state")
