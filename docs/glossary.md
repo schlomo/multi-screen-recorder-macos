@@ -431,6 +431,17 @@ file's end as `clockDriftPpm` (D57; under D49 it was measured over the
 whole file) and the sound the correction added as
 `clockDriftCorrection`.
 
+## Sync
+
+The status window's column for an audio input's audio delay (the system
+audio has none): `reference` for the anchor's file, `in sync` for one
+whose audio delay is measured or carried over, `calibrated` for an input
+with a calibration in the guide track, `syncing…` before it has one, `no
+clear sound`, or `out of sync by 950 ms` when it is not in the guide
+track. The placement in ms is in the row's mouse-over. Clock drift is
+its own column: the drift, with the clock drift correction so far in the
+mouse-over.
+
 ## Audio delay
 
 How much later an audio input's sound arrives than the anchor's,

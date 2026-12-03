@@ -502,7 +502,7 @@ video from the e2e runs"):
     traffic lights and the pointer; the video has no shadow, its margin is
     black. The audio rows are final when every audio source whose newest
     file is being written shows its clock drift (no longer "measuring")
-    and, for an audio input, its sync (no longer "not synced yet"); the
+    and, for an audio input, its sync (no longer "syncing…"); the
     system audio's sync is not shown, so only its clock drift is waited
     for. It is read from the recording's `recording.log`, polled once a
     second (`AudioRowsFinal`), keyed by the source's number N of its
@@ -519,7 +519,7 @@ video from the e2e runs"):
     has `no clear sound to sync`, which the source's newer files keep (the anchor's own
     file joins at its start, and a new file of the anchor's device logs
     nothing); a `reference … every input starts over` line clears it for
-    every input but the new anchor, which show "not synced yet" again
+    every input but the new anchor, which show "syncing…" again
     until they join or have their audio delay set or, unable to sync to the new anchor, show "no clear
     sound" (D89); a reference miss's line `reference <file>: no counted window …`
     and a re-base change no row. A source in no audio (a `no audio started` event

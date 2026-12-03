@@ -244,7 +244,7 @@ a microphone that drops out and comes back, shows nothing and is only
 kept in the recording's log and manifest. Click the Dock icon or quit to open the status
 window: each screen, camera and audio source with its files, the data written
 and its state (hold the mouse over a row for its details and, while it
-records, its late frames, stall or clock drift), each audio source's level meter (red from −1 dBFS) and,
+records, its late frames, stall or clock drift, and for an audio source how it is placed against the others), each audio source's level meter (red from −1 dBFS) and,
 where macOS lets it be set, a slider for an audio input's input volume
 (it changes that input's volume for every app on the Mac, and stays as
 set after Stop), the time recorded (`h:mm:ss`, every second), data and

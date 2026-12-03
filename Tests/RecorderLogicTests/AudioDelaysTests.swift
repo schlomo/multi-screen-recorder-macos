@@ -38,6 +38,16 @@ import Testing
         #expect(rounded(measured.earlierBy) == ["r.mov": 0.04, "a.mov": 0])
     }
 
+    /// A calibrated input in the guide track shows as calibrated, not as synced; the anchor's file stays the reference (D94).
+    @Test func aCalibratedInputInTheGuideTrackShowsCalibrated() {
+        var delays = AudioDelays(calibrated: ["A"])
+        _ = delays.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.5, "b.mov": 0.2], at: 20)
+        #expect(delays.shown("a.mov") == .calibrated(0.5))
+        #expect(delays.shown("b.mov") == .synced(0.2, carriedOver: false))
+        #expect(delays.shown("r.mov") == .anchor(0))
+        #expect(delays.shown("a.mov").map(RecordingStatusTable.audioDelayText) == "calibrated")
+    }
+
     /// Two calibrated inputs are both on the host clock: a lag measured between them is taken as 0, as a repeating sound
     /// can fool the measurement by a hundred milliseconds (D94); an input not calibrated is placed by its lag.
     @Test func aLagBetweenTwoCalibratedInputsIsTakenAsZero() {
@@ -261,12 +271,12 @@ import Testing
         #expect(changed.isMoved)
     }
 
-    /// A placement that rounds to 0 ms shows its sync, 0 ms, as every synced input does (D86).
-    @Test func aPlacementRoundingTo0MillisecondsShowsSynced0Milliseconds() {
+    /// A placement that rounds to 0 ms shows its sync, as every synced input does (D86).
+    @Test func aPlacementRoundingTo0MillisecondsShowsInSync() {
         var delays = AudioDelays()
         _ = delays.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.0004], at: 10)
-        #expect(delays.shown("a.mov").map(RecordingStatusTable.audioDelayText) == "synced 0 ms")
-        #expect(delays.shown("r.mov").map(RecordingStatusTable.audioDelayText) == "synced 0 ms")
+        #expect(delays.shown("a.mov").map(RecordingStatusTable.audioDelayText) == "in sync")
+        #expect(delays.shown("r.mov").map(RecordingStatusTable.audioDelayText) == "reference")
     }
 
     /// A counted window no rule takes and a lag dropped say why in the recording log.
