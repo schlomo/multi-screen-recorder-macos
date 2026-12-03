@@ -23,7 +23,7 @@ import Testing
 
     private func agreement(_ signal: CalibrationAnalysis.FlashSignal) -> CalibrationAnalysis.Agreement? {
         CalibrationAnalysis.delay(
-            of: CalibrationAnalysis.flashes(times: Self.times, lumas: signal.lumas, aimed: Self.aimed), aimed: Self.aimed,
+            of: CalibrationAnalysis.flashes(times: Self.times, lumas: signal.lumas, aimed: Self.aimed, needed: signal.needed), aimed: Self.aimed,
             within: CalibrationAnalysis.agreementOfFrameTimes)
     }
 
@@ -36,7 +36,8 @@ import Testing
             let signal = CalibrationAnalysis.flashSignal(times: times, regions: lumas.map { [$0] }, aimed: aimed)
             #expect(signal.lumas == lumas)
             #expect(signal.text == "the whole picture")
-            let flashes = CalibrationAnalysis.flashes(times: times, lumas: signal.lumas, aimed: aimed)
+            #expect(signal.needed == CalibrationAnalysis.flashRiseNeeded)
+            let flashes = CalibrationAnalysis.flashes(times: times, lumas: signal.lumas, aimed: aimed, needed: signal.needed)
             let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
             #expect(found.agreeing == agreeing && abs(found.delay - delay) < 0.001, "\(found)")
         }
@@ -44,16 +45,20 @@ import Testing
 
     /// The owner's BRIO and Osmo facing the room, no paper: the whole picture rose 0.02 to 0.04 at each flash, too
     /// little, the regions facing the screens 0.12 to 0.29; the Osmo's regions where the owner moves rose up to 0.36
-    /// between the flashes.
+    /// between the flashes. The Osmo in a lamp-lit room, 2026-12-03 21:14: its best regions rose only about 0.02, but
+    /// were still between the flashes, so a rise of 0.01 is a flash there; the whole picture rose about 0.01.
     @Test(arguments: [
-        ("BRIO", RoomFlashSeries.brio, "8 of 12 regions", 0.084),
-        ("Osmo", RoomFlashSeries.osmo, "17 of 21 regions", 0.186),
+        ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.brio, "6 of 12 regions", 0.084),
+        ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.osmo, "5 of 21 regions", 0.186),
+        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.176),
     ])
-    func aCameraFacingTheRoomIsCalibratedByTheRegionsFacingTheScreens(camera: String, regions: [[Double]], used: String, delay: Double) throws {
-        let signal = CalibrationAnalysis.flashSignal(times: RoomFlashSeries.times, regions: regions, aimed: RoomFlashSeries.aimed)
+    func aCameraFacingTheRoomIsCalibratedByTheRegionsFacingTheScreens(
+        camera: String, times: [Double], aimed: [Double], regions: [[Double]], used: String, delay: Double
+    ) throws {
+        let signal = CalibrationAnalysis.flashSignal(times: times, regions: regions, aimed: aimed)
         #expect(signal.text == used, "\(camera)")
-        let flashes = CalibrationAnalysis.flashes(times: RoomFlashSeries.times, lumas: signal.lumas, aimed: RoomFlashSeries.aimed)
-        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: RoomFlashSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
+        let flashes = CalibrationAnalysis.flashes(times: times, lumas: signal.lumas, aimed: aimed, needed: signal.needed)
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "\(camera): \(found)")
         #expect(found.agreeing == 10, "\(camera): \(found)")
         #expect(abs(found.delay - delay) < 0.001, "\(camera): \(found)")
@@ -87,7 +92,7 @@ import Testing
     /// delay either.
     @Test func noiseWithoutAFlashGivesNone() {
         let still = CalibrationAnalysis.flashSignal(times: Self.times, regions: regions(noise: 0.02), aimed: Self.aimed)
-        #expect(CalibrationAnalysis.flashes(times: Self.times, lumas: still.lumas, aimed: Self.aimed).isEmpty)
+        #expect(CalibrationAnalysis.flashes(times: Self.times, lumas: still.lumas, aimed: Self.aimed, needed: still.needed).isEmpty)
         var frames = regions(noise: 0.02)
         var random = SeededRandom(seed: 67)
         for frame in frames.indices {
@@ -95,6 +100,35 @@ import Testing
         }
         let moving = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
         #expect(agreement(moving).map { !CalibrationAnalysis.accepts($0, within: Calibration.pictureDelays) } ?? true)
+    }
+
+    /// The BRIO's auto-exposure and a moving page make its frames between the flashes anything but quiet: its rise
+    /// needed stays at the most ever needed.
+    @Test(arguments: [(BrioFlashSeries.times, BrioFlashSeries.lumas, BrioFlashSeries.aimed), (BrioReboundSeries.times, BrioReboundSeries.lumas, BrioReboundSeries.aimed)])
+    func aNoisySignalNeedsTheMost(times: [Double], lumas: [Double], aimed: [Double]) {
+        let quiet = CalibrationAnalysis.quietRise(times: times, lumas: lumas, aimed: aimed)
+        #expect(quiet * CalibrationAnalysis.flashNoiseFactor > CalibrationAnalysis.flashRiseNeeded, "\(quiet)")
+        #expect(CalibrationAnalysis.riseNeeded(times: times, lumas: lumas, aimed: aimed) == 0.04)
+    }
+
+    @Test func aStillSignalNeedsTheFloor() {
+        let lumas = regions(noise: 0.0005).map { $0[0] }
+        #expect(CalibrationAnalysis.quietRise(times: Self.times, lumas: lumas, aimed: Self.aimed) < 0.002)
+        #expect(CalibrationAnalysis.riseNeeded(times: Self.times, lumas: lumas, aimed: Self.aimed) == 0.01)
+    }
+
+    /// A clean step of 0.02, half what a noisy signal needs, is a flash in a still picture.
+    @Test func aStillSignalsSmallCleanStepIsFound() throws {
+        var frames = regions(noise: 0.0005).map { [$0[0]] }
+        lighting(&frames, regions: [0], by: 0.02, after: 0.18)
+        let lumas = frames.map { $0[0] }
+        #expect(CalibrationAnalysis.flashes(times: Self.times, lumas: lumas, aimed: Self.aimed, needed: CalibrationAnalysis.flashRiseNeeded).isEmpty)
+        let signal = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
+        #expect(signal.needed == CalibrationAnalysis.flashRiseFloor)
+        let found = try #require(agreement(signal))
+        #expect(found.agreeing == 10 && abs(found.delay - 0.18) < CalibrationAnalysis.agreementOfFrameTimes, "\(found)")
+        let detail = try #require(CalibrationAnalysis.flashDetails(times: Self.times, lumas: lumas, aimed: [2.0], needed: 0.03).first)
+        #expect(detail.text.hasSuffix(", 0.030 needed"), "\(detail.text)")
     }
 
     @Test func noFramesAreTheWholePicture() {

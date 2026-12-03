@@ -18,7 +18,7 @@ banner, the recording log and the error detail (D64), the timeline file
 camera files and the camera mode (D74), the orientation (D76), the audio
 delay and the lag (D77, D80), recovered (D78), the picture delay, the
 audio input delay, the system audio delay, the calibration run, the
-region, the calibration file and the start gate (D94), the start cues, and the end-to-end
+region, the quiet rise, the calibration file and the start gate (D94), the start cues, and the end-to-end
 tests' first named scenarios, with the restore file, virtual screens and
 the test tone (D63).
 
@@ -676,14 +676,23 @@ deleted (D94).
 One of the 10 white screen flashes of a calibration run, as a camera
 file's or a screen file's frames show it: the first rise of the mean
 brightness (0 to 1) within the aimed time's search
-window of at least 0.04 within 3 frames, measured from the frame before
-the rise, to a top at least 0.04 above the brightness just before the
-search window (a camera's auto-exposure can dip after a flash and rebound
+window of at least the rise needed within 3 frames, measured from the
+frame before the rise, to a top at least the rise needed above the
+brightness just before the search window (a camera's auto-exposure can dip after a flash and rebound
 as far, later, but only climbs back to where it was); its time is the
 first frame at least halfway up the whole rise. A single-frame jump is its
 own frame; a slower drift is no flash (D94). A screen file's brightness is
 the whole picture's; a camera file's is that of the regions it sees the
-flashes in (see region).
+flashes in (see region). The rise needed is 0.04 for a screen file; for a
+camera, 4 times its quiet rise, at least 0.01 and at most 0.04.
+
+## Quiet rise
+
+How far a camera's brightness rises between a calibration run's flashes:
+the 99th percentile of its rises within 3 frames over the frames outside
+every flash's search window. A camera needs a flash to rise 4 times its
+quiet rise, from 0.01 to 0.04: never more, as a BRIO's auto-exposure and a
+moving page make its frames between the flashes anything but quiet (D94).
 
 ## Region
 
@@ -694,8 +703,9 @@ person sees a screen in a few regions only, so its flashes rise far
 there but little in the whole picture. A region's rise is the median of
 its rises at the run's flashes (so motion at one or two flashes does not
 count); the camera's flashes are found in the mean brightness of the
-regions rising at least half as far as the best one, or in the whole
-picture when that rises further (D94).
+regions whose median rise, over their own rise needed (see flash), is at
+least half the best one's, or in the whole picture when that shows the
+flashes more clearly (D94).
 
 ## Calibration tone
 

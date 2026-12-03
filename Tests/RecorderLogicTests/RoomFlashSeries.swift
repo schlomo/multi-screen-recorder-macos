@@ -19,7 +19,7 @@ enum RoomFlashSeries {
     static let osmo = frames(osmoValues)
 
     /// Per region, two hex digits per frame.
-    private static func frames(_ regions: [String]) -> [[Double]] {
+    static func frames(_ regions: [String]) -> [[Double]] {
         let values = regions.map { region in
             let digits = Array(region.filter(\.isHexDigit))
             return stride(from: 0, to: digits.count, by: 2).map { Double(Int(String(digits[$0...$0 + 1]), radix: 16)!) / 255 }

@@ -260,7 +260,7 @@ import Testing
         let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed).first)
         #expect(first.found == nil)
         #expect(abs(first.measure - 0.01) < 1e-9)
-        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.04 needed", "\(first.text)")
+        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.040 needed", "\(first.text)")
     }
 
     @Test func aRiseThatOnlyClimbsBackSaysItsTopIsTooLow() throws {
@@ -268,7 +268,7 @@ import Testing
         let lumas = times.map { $0 >= 2.1 && $0 < 2.2 ? 0.2 : 0.3 }
         let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: [2.0]).first)
         #expect(first.found == nil)
-        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.10 from 0.20 to 0.30 in 1 frame, a top 0.04 above 0.30 needed", "\(first.text)")
+        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.10 from 0.20 to 0.30 in 1 frame, a top 0.040 above 0.30 needed", "\(first.text)")
     }
 
     @Test func aToneHeardHasItsTimeAndMatchAndOneNotHeardHasItsBestMatch() throws {

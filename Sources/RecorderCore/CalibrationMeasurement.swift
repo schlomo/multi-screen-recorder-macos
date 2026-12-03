@@ -53,10 +53,11 @@ public enum CalibrationMeasurement {
             }
             let shifted = times.map { $0 + file.start }
             let signal = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes)
-            let found = CalibrationAnalysis.flashes(times: shifted, lumas: signal.lumas, aimed: flashes)
+            let found = CalibrationAnalysis.flashes(times: shifted, lumas: signal.lumas, aimed: flashes, needed: signal.needed)
             outcome.details.append(String(
-                format: "%@: brightness of %@ from %.2f to %.2f", file.name, signal.text, signal.lumas.min() ?? 0, signal.lumas.max() ?? 0))
-            outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: signal.lumas, aimed: flashes).map { "\(file.name): \($0.text)" }
+                format: "%@: brightness of %@ from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, signal.text,
+                signal.lumas.min() ?? 0, signal.lumas.max() ?? 0, signal.needed, signal.quiet))
+            outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: signal.lumas, aimed: flashes, needed: signal.needed).map { "\(file.name): \($0.text)" }
             let row = CalibrationResultRow(
                 source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes, within: CalibrationAnalysis.agreementOfFrameTimes), signals: flashes.count,
                 range: Calibration.pictureDelays)

@@ -206,6 +206,7 @@ extension GlobalRecordingLog {
             let outcome = await measure(manifest, from: 0)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
             #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions from ") == true, "\(outcome.details)")
+            #expect(outcome.details.first?.contains(", a flash needs 0.010 (quiet 0.000)") == true, "\(outcome.details)")
         }
 
         @Test func anAudioFileIsReadOnlyFromTheCountdownOn() async throws {
