@@ -47,6 +47,25 @@ import Testing
         #expect(tracker.due(at: 6 * second).actions == [.startInput(uid: "Razer", number: 2, name: "Razer Seiren V3 Mini")])
     }
 
+    /// The built-in microphone of a laptop whose lid is closed is left out: its file ends with no event and no
+    /// problem; with the lid open it joins again after the settle time, as a plugged-in input does.
+    @Test func aLidClosedLeavesTheBuiltInMicrophoneOutAndTheOpenLidBringsItBack() {
+        var closed = builtIn
+        closed.isLidClosed = true
+        #expect(!AudioTracker.records(closed, settings: settings(.wired)))
+        var tracker = AudioTracker(settings: settings(.wired))
+        _ = tracker.begin(inputs: [builtIn, usb], mainDisplayID: 1, screens: [1], at: 0)
+        let off = tracker.observe([closed, usb], at: 10 * second)
+        #expect(off.events.isEmpty)
+        #expect(off.actions == [.stop(.input("BuiltIn"))])
+        #expect(tracker.sourcesShown.first { $0.id == .input("BuiltIn") }?.state == .notRecorded)
+        let on = tracker.observe([builtIn, usb], at: 20 * second)
+        #expect(on.events.isEmpty)
+        #expect(tracker.due(at: 21 * second).actions == [.startInput(uid: "BuiltIn", number: 1, name: "MacBook Pro Microphone")])
+        var closedAtStart = AudioTracker(settings: settings(.wired))
+        #expect(closedAtStart.begin(inputs: [closed], mainDisplayID: 1, screens: [1], at: 0) == AudioTracker.Step())
+    }
+
     @Test func anInputThatDisconnectsEndsItsFileAndAReplugStartsANewOne() {
         var tracker = AudioTracker(settings: settings(.wired))
         _ = tracker.begin(inputs: [builtIn, usb], mainDisplayID: 1, screens: [1], at: 0)

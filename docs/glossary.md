@@ -550,6 +550,34 @@ A window of an audio delay measurement whose match is clear enough to
 count, its peak of |correlation| at least 12 times its median (D77):
 only counted windows give a lag.
 
+## Basic calibration
+
+What every recording does on its own, with no calibration run: every
+file starts at the common start and ends at the stop moment, the audio
+inputs are lined up live in the guide track by their audio delays, and
+cameras and microphones are recorded as they come. A camera or audio
+file of `recording.json` says `"calibration": "basic"` (D94).
+
+## Full calibration
+
+Basic calibration plus the delays a calibration run measured (the
+picture delay, the audio input delay and the system audio delay),
+applied in the files: an optional, recommended upgrade, with no
+regression for a person who never runs it. It is per source: a source is
+on full calibration when its value is in the calibration file and
+applied, else on basic calibration. "Calibrated" always means on full
+calibration; the file entry says `"calibration": "full"`, and the start
+window's "Full calibration…" button runs it (D94).
+
+## Lid closed
+
+A laptop's lid closed, read from IOKit's `IOPMrootDomain` property
+`AppleClamshellState` (a Mac without a lid reads open): the built-in
+camera and the built-in microphone (transport type built in) are then
+left out of the recording like a suspended camera, shown `(lid closed)`,
+with no problem; they join when the lid opens, as a plugged-in device
+would.
+
 ## Picture delay
 
 How much later a camera's picture arrives than the host clock says it
@@ -581,7 +609,7 @@ shift applied is the system audio file's `systemAudioDelay` in
 
 ## Calibration run
 
-`msr calibrate`, or the start window's "Calibrate cameras" button and
+`msr calibrate`, or the start window's "Full calibration…" button and
 its wizard: the recorder records the settings' sources into a throwaway
 folder while every screen flashes white 10 times, with a countdown to
 the run's end, and the default output plays a calibration tone with each

@@ -33,6 +33,9 @@ public enum DeviceTransport: Equatable, Sendable, CaseIterable {
         }
     }
 
+    /// Whether a laptop's lid, closed, leaves a device of this transport out: the built-in camera and microphone.
+    public var isBehindLid: Bool { self == .builtIn }
+
     /// "USB", "built in", "Bluetooth" and so on.
     public var shownName: String {
         switch self {

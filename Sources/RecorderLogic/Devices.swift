@@ -73,10 +73,12 @@ public struct AudioInputInfo: Equatable, Sendable {
     public var sampleRate: Double?
     /// Its own input volume, nil for an input that has none.
     public var inputVolume: InputVolumeReading?
+    /// A built-in input of a laptop whose lid is closed: left out, as nobody speaks into it.
+    public var isLidClosed: Bool
 
     public init(
         name: String, channelCount: Result<Int, DeviceReadError>, isDefault: Bool, transport: DeviceTransport = .builtIn,
-        uid: String? = nil, sampleRate: Double? = nil, inputVolume: InputVolumeReading? = nil
+        uid: String? = nil, sampleRate: Double? = nil, inputVolume: InputVolumeReading? = nil, isLidClosed: Bool = false
     ) {
         self.name = name
         self.channelCount = channelCount
@@ -85,6 +87,7 @@ public struct AudioInputInfo: Equatable, Sendable {
         self.uid = uid
         self.sampleRate = sampleRate
         self.inputVolume = inputVolume
+        self.isLidClosed = isLidClosed
     }
 
     public init(name: String, channelCount: Int, isDefault: Bool, transport: DeviceTransport = .builtIn, uid: String? = nil) {
@@ -262,12 +265,14 @@ public struct CameraInfo: Equatable, Sendable {
     public var activeFrameRates: ClosedRange<Double>?
     /// The speed of a USB camera's link, nil for another camera or where it cannot be read.
     public var usbSpeed: USBSpeed?
+    /// A built-in camera of a laptop whose lid is closed: it sees nothing, so it is left out.
+    public var isLidClosed: Bool
 
     public init(
         uniqueID: String, name: String, isDefault: Bool, isVirtual: Bool, isContinuity: Bool = false, formats: [CameraFormat],
         isSuspended: Bool = false, activeFormat: CameraFormat? = nil, isRunningElsewhere: Bool = false,
         transport: DeviceTransport = .unknown, offeredFormats: [CameraFormat] = [], activeFrameRates: ClosedRange<Double>? = nil,
-        usbSpeed: USBSpeed? = nil
+        usbSpeed: USBSpeed? = nil, isLidClosed: Bool = false
     ) {
         self.uniqueID = uniqueID
         self.name = name
@@ -282,6 +287,7 @@ public struct CameraInfo: Equatable, Sendable {
         self.offeredFormats = offeredFormats
         self.activeFrameRates = activeFrameRates
         self.usbSpeed = usbSpeed
+        self.isLidClosed = isLidClosed
     }
 
     /// The format a recording at `resolution` records the camera in (D74).

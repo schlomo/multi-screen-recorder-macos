@@ -16,19 +16,42 @@ import Testing
         #expect(calibration.pictureDelay(uniqueID: "BRIO", format: Self.portrait) == nil)
     }
 
-    @Test func aCameraIsCalibratedChangedOrNeverCalibrated() {
+    @Test func aCameraIsOnFullCalibrationOnlyInTheFormatItWasMeasuredIn() {
         let calibration = Calibration(cameras: [Self.osmo])
-        #expect(calibration.state(uniqueID: "Osmo", format: Self.portrait) == .calibrated(Self.osmo))
-        #expect(calibration.state(uniqueID: "Osmo", format: Self.landscape) == .setupChanged(Self.osmo))
-        #expect(calibration.state(uniqueID: "BRIO", format: Self.portrait) == .never)
+        #expect(calibration.state(uniqueID: "Osmo", format: Self.portrait) == .full(value: "picture delay 185 ms", measured: "2026-12-02"))
+        #expect(calibration.state(uniqueID: "Osmo", format: Self.landscape) == .setupChanged(format: Self.portrait.description))
+        #expect(calibration.state(uniqueID: "BRIO", format: Self.portrait) == .basic)
     }
 
-    @Test func theButtonShowsTheWorstStateOfTheCamerasRecorded() {
-        let changed = Calibration.CameraState.setupChanged(Self.osmo)
-        #expect(Calibration.Urgency(of: []) == nil)
-        #expect(Calibration.Urgency(of: [.calibrated(Self.osmo)]) == .calibrated)
-        #expect(Calibration.Urgency(of: [.calibrated(Self.osmo), changed]) == .recommended)
-        #expect(Calibration.Urgency(of: [changed, .never]) == .needed)
+    @Test func anAudioInputAndTheSystemAudioAreOnFullCalibrationWithTheirValue() {
+        let calibration = Calibration(microphones: [Self.razer], systemAudio: .init(delay: -0.034, measured: "2026-12-03"))
+        #expect(calibration.state(inputUID: "Razer") == .full(value: "audio input delay 4 ms", measured: "2026-12-02"))
+        #expect(calibration.state(inputUID: "Other") == .basic)
+        #expect(calibration.systemAudioState == .full(value: "system audio delay -34 ms", measured: "2026-12-03"))
+        #expect(Calibration().systemAudioState == .basic)
+    }
+
+    @Test func aStateSaysItsLevelInWords() {
+        #expect(Calibration.State.full(value: "picture delay 184 ms", measured: "2026-12-03").text
+            == "full calibration (picture delay 184 ms, measured 2026-12-03)")
+        #expect(Calibration.State.setupChanged(format: "1920×1080 at 30 fps").text
+            == "basic calibration (measured in 1920×1080 at 30 fps, calibrate again)")
+        #expect(Calibration.State.basic.text == "basic calibration")
+    }
+
+    /// Neutral unless every source is on full calibration (green) or a source's setup changed (yellow); never red.
+    @Test func theButtonShowsWhereTheSourcesRecordedStand() {
+        let full = Calibration.State.full(value: "v", measured: "d")
+        let changed = Calibration.State.setupChanged(format: "f")
+        #expect(Calibration.Level(of: []) == nil)
+        #expect(Calibration.Level(of: [full]) == .full)
+        #expect(Calibration.Level(of: [full, full]) == .full)
+        #expect(Calibration.Level(of: [.basic]) == .basic)
+        #expect(Calibration.Level(of: [.basic, .basic]) == .basic)
+        #expect(Calibration.Level(of: [full, .basic]) == .partlyFull)
+        #expect(Calibration.Level(of: [full, changed]) == .setupChanged)
+        #expect(Calibration.Level(of: [changed]) == .setupChanged)
+        #expect(Calibration.Level(of: [changed, .basic]) == .basic)
     }
 
     @Test func aNewRunReplacesTheValuesItMeasuredAndKeepsTheRest() {

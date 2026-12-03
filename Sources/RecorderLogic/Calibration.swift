@@ -53,27 +53,51 @@ public struct Calibration: Codable, Equatable, Sendable {
         }
     }
 
-    /// A camera's calibration for the format it records in.
-    public enum CameraState: Equatable, Sendable {
-        case calibrated(Camera)
-        /// Measured, but in another format: an earlier value of the camera.
-        case setupChanged(Camera)
-        case never
+    /// A recorded source's level of calibration (glossary): on full calibration when its value is in the calibration
+    /// file and applied, else on basic calibration.
+    public enum State: Equatable, Sendable {
+        /// `value` as a line says it, "picture delay 184 ms", and the day it was measured.
+        case full(value: String, measured: String)
+        /// A camera measured in another format: an earlier value of the camera, not applied.
+        case setupChanged(format: String)
+        case basic
+
+        public var isFull: Bool { if case .full = self { true } else { false } }
+
+        /// "full calibration (picture delay 184 ms, measured 2026-12-03)" or "basic calibration".
+        public var text: String {
+            switch self {
+            case .full(let value, let measured): "full calibration (\(value), measured \(measured))"
+            case .setupChanged(let format): "basic calibration (measured in \(format), calibrate again)"
+            case .basic: "basic calibration"
+            }
+        }
     }
 
-    /// What the start window's button says about the cameras recorded: their worst state.
-    public enum Urgency: Equatable, Sendable {
-        case calibrated, recommended, needed
+    /// The first line of the start window's calibration button's mouse-over.
+    public static let buttonHelp = "Basic sync is on. Full calibration lines up audio and video for optimum lip sync."
 
-        /// Nil when no camera is recorded.
-        public init?(of states: [CameraState]) {
+    /// What the start window's button says about the sources recorded.
+    public enum Level: Equatable, Sendable {
+        /// No source is on full calibration.
+        case basic
+        /// Some are, some never were.
+        case partlyFull
+        /// None never was, but a camera's setup changed since its calibration.
+        case setupChanged
+        /// Every source a calibration run can measure is.
+        case full
+
+        /// Nil when no source is recorded.
+        public init?(of states: [State]) {
             guard !states.isEmpty else { return nil }
-            if states.contains(.never) {
-                self = .needed
-            } else if states.contains(where: { if case .setupChanged = $0 { true } else { false } }) {
-                self = .recommended
+            let full = states.filter(\.isFull).count
+            if full == states.count {
+                self = .full
+            } else if states.contains(.basic) {
+                self = full == 0 ? .basic : .partlyFull
             } else {
-                self = .calibrated
+                self = .setupChanged
             }
         }
     }
@@ -163,8 +187,11 @@ public struct Calibration: Codable, Equatable, Sendable {
     /// the screens' flash; it starts where the search for a calibration tone starts.
     public static let systemAudioDelays = -CalibrationAnalysis.earliest...0.2
 
+    /// What `recording.json` says of a source with a delay applied or not.
+    public static func manifestText(isFull: Bool) -> String { isFull ? "full" : "basic" }
+
     public func pictureDelay(uniqueID: String, format: CameraFormat) -> Double? {
-        if case .calibrated(let camera) = state(uniqueID: uniqueID, format: format) { camera.pictureDelay } else { nil }
+        cameras.first { $0.uniqueID == uniqueID && $0.format == format.description }?.pictureDelay
     }
 
     public func audioInputDelay(uid: String) -> Double? {
@@ -179,11 +206,25 @@ public struct Calibration: Codable, Equatable, Sendable {
         }
     }
 
-    public func state(uniqueID: String, format: CameraFormat) -> CameraState {
+    public func state(uniqueID: String, format: CameraFormat) -> State {
         let measured = cameras.filter { $0.uniqueID == uniqueID }
-        if let camera = measured.first(where: { $0.format == format.description }) { return .calibrated(camera) }
-        return measured.last.map { .setupChanged($0) } ?? .never
+        if let camera = measured.first(where: { $0.format == format.description }) {
+            return .full(value: "picture delay \(Self.milliseconds(camera.pictureDelay)) ms", measured: camera.measured)
+        }
+        return measured.last.map { .setupChanged(format: $0.format) } ?? .basic
     }
+
+    public func state(inputUID uid: String) -> State {
+        microphones.first { $0.uid == uid }.map {
+            .full(value: "audio input delay \(Self.milliseconds($0.audioInputDelay)) ms", measured: $0.measured)
+        } ?? .basic
+    }
+
+    public var systemAudioState: State {
+        systemAudio.map { .full(value: "system audio delay \(Self.milliseconds($0.delay)) ms", measured: $0.measured) } ?? .basic
+    }
+
+    private static func milliseconds(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
 
     /// This calibration with a newer run's values replacing those of the same camera format or microphone.
     public func merging(_ newer: Calibration) -> Calibration {

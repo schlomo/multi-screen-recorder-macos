@@ -264,30 +264,41 @@ import Testing
         model.recordingStarted()
         #expect(!model.canStart)
     }
-    /// The calibration button: hidden without a camera, red for one never calibrated, green once its format is.
-    @Test func theCalibrationButtonShowsTheRecordedCamerasCalibration() async throws {
+    /// The calibration button shows for any recorded source: neutral on basic calibration, the mouse-over says basic
+    /// sync is on and each source's level; green once every source is on full calibration.
+    @Test func theCalibrationButtonShowsTheRecordedSourcesCalibration() async throws {
         let camera = CameraInfo(uniqueID: "Osmo", name: "Osmo Pocket 4", isDefault: true, isVirtual: false, formats: [
             CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30),
         ])
-        let withoutCamera = makeModel()
-        withoutCamera.load()
-        await waitUntil { withoutCamera.readyCheck != nil }
-        #expect(withoutCamera.calibrationUrgency == nil)
+        let audioOnly = makeModel()
+        audioOnly.load()
+        await waitUntil { audioOnly.readyCheck != nil }
+        #expect(audioOnly.calibrationLevel == .basic)
+        #expect(audioOnly.calibrationDetails.hasPrefix(
+            "Basic sync is on. Full calibration lines up audio and video for optimum lip sync.\n"))
+        #expect(audioOnly.calibrationDetails.contains("Audio 0 - System: basic calibration"))
 
         let model = makeModel(cameras: [camera])
         model.load()
         await waitUntil { model.readyCheck != nil }
-        #expect(model.calibrationUrgency == .needed)
-        #expect(model.calibrationDetails.contains("not calibrated"))
+        #expect(model.calibrationLevel == .basic)
+        #expect(model.calibrationDetails.contains("Camera 1 - Osmo Pocket 4 (default): basic calibration"))
 
         let format = try #require(model.whatWillBeRecorded?.cameras.first?.format)
-        try CalibrationFile(homeFolder: home).save(merging: Calibration(cameras: [
-            .init(uniqueID: "Osmo", name: "Osmo Pocket 4", format: format.description, pictureDelay: 0.183, measured: "2026-12-02"),
-        ]))
+        try CalibrationFile(homeFolder: home).save(merging: Calibration(
+            cameras: [.init(uniqueID: "Osmo", name: "Osmo Pocket 4", format: format.description, pictureDelay: 0.183, measured: "2026-12-02")]))
         model.load()
         await waitUntil { model.readyCheck != nil }
-        #expect(model.calibrationUrgency == .calibrated)
-        #expect(model.calibrationDetails.contains("picture 183 ms late"))
+        #expect(model.calibrationLevel == .partlyFull)
+        #expect(model.calibrationDetails.contains("Camera 1 - Osmo Pocket 4 (default): full calibration (picture delay 183 ms, measured 2026-12-02)"))
+
+        try CalibrationFile(homeFolder: home).save(merging: Calibration(
+            microphones: [.init(uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", audioInputDelay: 0.01, measured: "2026-12-03"),
+                          .init(uid: "RODE", name: "RØDE Wireless GO II RX", audioInputDelay: 0.02, measured: "2026-12-03")],
+            systemAudio: .init(delay: 0, measured: "2026-12-03")))
+        model.load()
+        await waitUntil { model.readyCheck != nil }
+        #expect(model.calibrationLevel == .full)
     }
 }
 

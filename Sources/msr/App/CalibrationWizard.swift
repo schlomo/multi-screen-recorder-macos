@@ -16,7 +16,13 @@ struct CalibrationWizard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Calibrate cameras").font(.title2)
+            Text("Full calibration").font(.title2)
+            Text("""
+                Full calibration is an optional upgrade to the basic sync every recording has: it measures the delays of the \
+                cameras, the audio inputs and the system audio, and applies them in the files. A source it cannot measure stays \
+                on basic sync, as before.
+                """)
+                .fixedSize(horizontal: false, vertical: true)
             Text("""
                 Turn each camera so it can see a screen. A laptop's own camera sees the screen's reflection: turn the \
                 brightness up and hold something light, like a sheet of paper, in front of you. The screens then flash white \

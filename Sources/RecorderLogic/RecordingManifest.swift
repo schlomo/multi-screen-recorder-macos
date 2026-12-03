@@ -145,6 +145,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(guideTracks, forKey: .guideTracks)
             try container.encode(framesRepeatedForLateness, forKey: .framesRepeatedForLateness)
             try container.encode(pictureDelay, forKey: .pictureDelay)
+            try encodeCalibration(isFull: pictureDelay != nil, to: encoder)
         }
     }
 
@@ -275,7 +276,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
 
         /// `end`, `clockDriftPpm` and `clockDriftCorrection` are written as null until known;
         /// `audioInputDelay` (an audio input's) and `systemAudioDelay` (the system audio's) are written as null when not
-        /// calibrated; `audioSourceUID`, `inputVolume` (null when it cannot be read) and `audioInputDelay` only for an audio
+        /// calibrated and `calibration` as basic then, else full; `audioSourceUID`, `inputVolume` (null when it cannot be read) and `audioInputDelay` only for an audio
         /// input, `systemAudioDelay` only for the system audio.
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
@@ -295,6 +296,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             } else {
                 try container.encode(systemAudioDelay, forKey: .systemAudioDelay)
             }
+            try encodeCalibration(isFull: (audioSourceUID == nil ? systemAudioDelay : audioInputDelay) != nil, to: encoder)
             try container.encode(delays, forKey: .delays)
         }
     }
@@ -827,4 +829,12 @@ extension RecordingManifest.CameraFile {
     public static let writerFailedEvent = RecordingEvent.Kind.cameraFileWriterFailed
     public static var eventSubject: WritableKeyPath<RecordingEvent, String?> { \.camera }
     public static var manifestFiles: WritableKeyPath<RecordingManifest, [Self]> { \.cameraFiles }
+}
+
+/// The key of a camera or audio file's level of calibration, which follows from its delay: written, never read.
+private enum CalibrationKey: String, CodingKey { case calibration }
+
+private func encodeCalibration(isFull: Bool, to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CalibrationKey.self)
+    try container.encode(Calibration.manifestText(isFull: isFull), forKey: .calibration)
 }

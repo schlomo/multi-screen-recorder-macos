@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// For the rest of the process's life.
     private var audioWatch: AudioInputWatch?
     private var cameraWatch: CameraWatch?
+    private var lidWatch: LidWatch?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
@@ -40,6 +41,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { model.devicesChanged() }
         }
         cameraWatch = CameraWatch { model.devicesChanged() }
+        do {
+            lidWatch = try LidWatch { model.devicesChanged() }
+        } catch {
+            RecorderLog.error("Changes of the lid cannot be followed: \(ErrorDetail(error).text)", category: "app")
+        }
         self.model = model
         startWindow = makeWindow(
             title: "Multi Screen Recorder", content: StartView(model: model) { [weak self] in self?.startRecording() })

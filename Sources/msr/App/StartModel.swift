@@ -74,15 +74,15 @@ final class StartModel {
         for note in read.notes { RecorderLog.notice(note, category: "calibration") }
     }
 
-    /// The calibration button's colour: the worst state of the cameras recorded; nil hides it.
-    var calibrationUrgency: Calibration.Urgency? {
-        whatWillBeRecorded.flatMap { Calibration.Urgency(of: $0.calibrationStates(calibration).map(\.state)) }
+    /// The calibration button's colour: by the states of the sources recorded; nil hides it.
+    var calibrationLevel: Calibration.Level? {
+        whatWillBeRecorded.flatMap { Calibration.Level(of: $0.calibrationStates(calibration).map(\.state)) }
     }
 
-    /// The calibration button's mouse-over: each recorded camera's calibration.
+    /// The calibration button's mouse-over: what basic sync is, each recorded source's level and the file's notes.
     var calibrationDetails: String {
-        let text = whatWillBeRecorded?.calibrationText(calibration).trimmingCharacters(in: .newlines) ?? ""
-        return (calibrationNotes + [text]).filter { !$0.isEmpty }.joined(separator: "\n")
+        let sources = whatWillBeRecorded?.calibrationStates(calibration).map { "\($0.label): \($0.state.text)" } ?? []
+        return ([Calibration.buttonHelp] + sources + calibrationNotes).joined(separator: "\n")
     }
 
     /// A calibration run with the settings and the newest ready check's facts; its result for the wizard.

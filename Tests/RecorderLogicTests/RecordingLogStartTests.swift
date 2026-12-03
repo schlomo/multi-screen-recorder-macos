@@ -36,13 +36,40 @@ import Testing
         let table: [String] = WhatWillBeRecorded(settings: .defaults, facts: facts).text
             .split(separator: "\n").map(String.init)
         let readyCheck: [String] = ReadyCheck.evaluate(facts, settings: .defaults).text.split(separator: "\n").map(String.init)
-        let categories: [String] = Array(repeating: "what will be recorded", count: table.count)
+        // The system audio is the one source to calibrate in these facts: a line between the table and the ready check.
+        let categories: [String] = Array(repeating: "what will be recorded", count: table.count) + ["calibration"]
             + Array(repeating: "ready check", count: readyCheck.count + 1)
         #expect(rest.map { $0.category } == categories)
         #expect(rest[..<table.count].map { $0.message } == table)
-        #expect(rest[table.count].message == DetailLine.facts(facts, resolution: Settings.defaults.effectiveResolution, limitCameras: true))
-        #expect(rest[(1 + table.count)...].map { $0.message } == readyCheck)
+        #expect(rest[table.count].message == "Audio 0 - System: basic calibration")
+        #expect(rest[table.count + 1].message == DetailLine.facts(facts, resolution: Settings.defaults.effectiveResolution, limitCameras: true))
+        #expect(rest[(2 + table.count)...].map { $0.message } == readyCheck)
         #expect(readyCheck.contains { $0.hasPrefix("ok ") })
+    }
+
+    /// One line per calibrable source: full calibration with its value and day, or basic calibration; none for a
+    /// recording with nothing to calibrate.
+    @Test func eachCalibrableSourceStatesItsCalibration() throws {
+        let camera = CameraInfo(uniqueID: "A", name: "FaceTime HD Camera", isDefault: true, isVirtual: false, formats: [
+            CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30),
+        ])
+        let withCamera = ReadyCheckFacts(
+            screenRecording: .granted, microphoneGranted: true, screens: .success([dell]),
+            audioInputs: .success([AudioInputInfo(name: "Razer", channelCount: 1, isDefault: true, uid: "R")]),
+            outputFolder: .usable(.bytes(120_400_000_000)), cameraGranted: true, cameras: [camera])
+        var settings = Settings.defaults
+        settings.systemAudio = false
+        let calibration = Calibration(
+            cameras: [.init(uniqueID: "A", name: "FaceTime HD Camera", format: "1920×1080 at 30 fps", pictureDelay: 0.184, measured: "2026-12-03")])
+        let lines = try RecordingLogStart.lines(
+            app: "a", recordingFolder: "f", macOS: "m", macModel: nil, settings: settings, facts: withCamera, calibration: calibration)
+        #expect(lines.filter { $0.category == "calibration" }.map(\.message) == [
+            "Camera 1 - FaceTime HD Camera (default): full calibration (picture delay 184 ms, measured 2026-12-03)",
+            "Audio 1 - Razer (default): basic calibration",
+        ])
+        #expect(try RecordingLogStart.lines(
+            app: "a", recordingFolder: "f", macOS: "m", macModel: nil, settings: .defaults, facts: facts, calibration: Calibration())
+            .filter { $0.category == "calibration" }.map(\.message).first == "Audio 0 - System: basic calibration")
     }
 
     @Test func anUnknownMacModelIsSaid() throws {

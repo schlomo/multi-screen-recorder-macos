@@ -24,10 +24,10 @@ struct StartView: View {
             ReadyCheckView(result: model.readyCheck, isChecking: model.isChecking) { model.checkAgain() }
             Divider()
             HStack {
-                if let urgency = model.calibrationUrgency {
-                    Button("Calibrate cameras") { calibrating = true }
-                        .tint(urgency.color)
-                        .buttonStyle(.borderedProminent)
+                if let level = model.calibrationLevel {
+                    Button("Full calibration…") { calibrating = true }
+                        .tint(level.color)
+                        .buttonStyle(.bordered)
                         .help(model.calibrationDetails)
                         .disabled(!model.canStart)
                 }
@@ -403,13 +403,14 @@ private struct ReadyCheckItemRow: View {
     }
 }
 
-extension Calibration.Urgency {
-    /// The calibration button's colour: green when calibrated, yellow when the setup changed, red when never calibrated.
-    var color: Color {
+extension Calibration.Level {
+    /// The calibration button's tint: green when every source is on full calibration, yellow when a camera's setup
+    /// changed since, none (plain bordered) otherwise; never red, as basic calibration is no fault.
+    var color: Color? {
         switch self {
-        case .calibrated: .green
-        case .recommended: .yellow
-        case .needed: .red
+        case .full: .green
+        case .setupChanged: .yellow
+        case .basic, .partlyFull: nil
         }
     }
 }

@@ -416,6 +416,27 @@ extension GlobalRecordingLog {
             }
         }
 
+        /// A closed lid leaves the built-in camera out as a suspended one: its file ends with no event and no
+        /// problem, and with the lid open a new file starts.
+        @Test func aClosedLidEndsTheBuiltInCamerasFileWithoutAProblemAndTheOpenLidStartsANewOne() async throws {
+            var closed = Self.camera
+            closed.isLidClosed = true
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real)
+            let first = try #require(cameras.last)
+            try await sendFrames(first, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            cameras.connected.withLock { $0 = [closed] }
+            recorder.lidChanged()
+            try await wait("the camera file's end") { first.isStopped }
+            cameras.connected.withLock { $0 = [Self.camera] }
+            recorder.lidChanged()
+            try await wait("the camera again") { cameras.opened.withLock { $0.count } == 2 }
+            let summary = await stop()
+            #expect(summary.manifest.events.isEmpty)
+            #expect(summary.manifest.problems.isEmpty)
+            #expect(!summary.endedWithError && !summary.asksToReportIt)
+        }
+
         @Test func aCameraThatAppearsAndVanishesStartsAndEndsItsCameraFileWithEvents() async throws {
             try start(cameraMode: .real)
             #expect(cameras.opened.withLock { $0.isEmpty })
