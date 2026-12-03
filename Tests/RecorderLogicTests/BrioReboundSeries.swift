@@ -1,4 +1,4 @@
-/// A Logitech BRIO's whole-frame mean brightness (0 to 255) per 30 fps frame, recorded on the owner's Mac on
+/// A Logitech BRIO's whole-picture mean brightness (0 to 255) per 30 fps frame, recorded on the owner's Mac on
 /// 2026-12-03 19:41 facing the room while 10 flashes were aimed: each flash rises about 0.05 some 0.07 s after its
 /// aimed time, then the camera's auto-exposure dips below where it started and rebounds about 0.25 s after it, as
 /// far as the flash rose. The series starts at 3.0 s on the shared clock.

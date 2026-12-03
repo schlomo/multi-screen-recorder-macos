@@ -1,4 +1,4 @@
-/// A Logitech BRIO's whole-frame mean brightness (0 to 255) per 30 fps frame, recorded on the owner's Mac on
+/// A Logitech BRIO's whole-picture mean brightness (0 to 255) per 30 fps frame, recorded on the owner's Mac on
 /// 2026-12-03 14:39 with a page held in front of it while 10 flashes were aimed; the series starts at 3.0 s on the
 /// shared clock.
 enum BrioFlashSeries {

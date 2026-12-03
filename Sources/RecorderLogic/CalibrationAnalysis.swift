@@ -26,9 +26,11 @@ public enum CalibrationAnalysis {
     public static let toneMatchNeeded: Float = 0.3
     /// A flash makes a brightness (0 to 1) rise at least as far as its rise needed, and its top is at least as far above
     /// the brightness before the search window ... A screen file's rise needed, and the most a camera's ever is: the
-    /// BRIO's auto-exposure and a moving page make its frames between the flashes anything but quiet.
+    /// BRIO's auto-exposure and a moving page make its frames between the flashes anything but quiet. A restless
+    /// signal is no risk under this cap: a camera's brightness is only used when it follows the flashes (`follows`).
     public static let flashRiseNeeded = 0.04
-    /// The least a camera's rise needed is, however still its picture: a step of a few brightness levels.
+    /// The least a camera's rise needed is, however still its picture: a step of a few brightness levels. Also the
+    /// least rise `follows` counts.
     public static let flashRiseFloor = 0.01
     /// A camera's rise needed is this many times its quiet rise, so the rises between the flashes are no flash.
     public static let flashNoiseFactor = 4.0
@@ -186,20 +188,23 @@ public enum CalibrationAnalysis {
     /// top left: a screen seen in a corner rises far within its regions, though little in the whole picture.
     public static let regionColumns = 16
     public static let regionRows = 9
+    /// The regions kept are those at least this share as clear as the clearest (see `FlashSignal.clarity`): the
+    /// regions facing a screen rise alike, a region seeing only a reflection of it far less.
+    public static let regionClarityShare = 0.5
 
-    /// The brightness per frame (0 to 1) a camera's flashes are found in: the mean of `regions` of the picture's `of`,
-    /// with its quiet rise and the rise a flash needs in it (see `riseNeeded`).
+    /// The brightness per frame (0 to 1) a camera's flashes are found in: the mean of `regionsUsed` of the picture's
+    /// `regionsInPicture` regions, with its quiet rise and the rise a flash needs in it (see `riseNeeded`).
     public struct FlashSignal: Equatable, Sendable {
         public var lumas: [Double]
-        public var regions: Int
-        public var of: Int
+        public var regionsUsed: Int
+        public var regionsInPicture: Int
         public var quiet: Double
         public var needed: Double
 
-        init(lumas: [Double], regions: Int, of: Int, times: [Double], aimed: [Double]) {
+        init(lumas: [Double], regionsUsed: Int, regionsInPicture: Int, times: [Double], aimed: [Double]) {
             self.lumas = lumas
-            self.regions = regions
-            self.of = of
+            self.regionsUsed = regionsUsed
+            self.regionsInPicture = regionsInPicture
             quiet = CalibrationAnalysis.quietRise(times: times, lumas: lumas, aimed: aimed)
             needed = CalibrationAnalysis.riseNeeded(quiet: quiet)
         }
@@ -207,11 +212,12 @@ public enum CalibrationAnalysis {
         /// Its median rise at the aimed flashes over its rise needed: how clearly it shows them.
         func clarity(times: [Double], aimed: [Double]) -> Double {
             let rises = aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed).map { $0.top - $0.baseline } }.sorted()
-            return rises.isEmpty ? 0 : rises[rises.count / 2] / needed
+            guard !rises.isEmpty else { return 0 }
+            return (rises[(rises.count - 1) / 2] + rises[rises.count / 2]) / 2 / needed
         }
 
         /// `6 of 144 regions`, or `the whole picture` when it is the mean of all.
-        public var text: String { regions == of ? "the whole picture" : "\(regions) of \(of) regions" }
+        public var text: String { regionsUsed == regionsInPicture ? "the whole picture" : "\(regionsUsed) of \(regionsInPicture) regions" }
     }
 
     /// Each frame's mean brightness over all its regions.
@@ -219,21 +225,56 @@ public enum CalibrationAnalysis {
         frames.map { $0.reduce(0, +) / Double(max($0.count, 1)) }
     }
 
-    /// The signal a camera's flashes are found in, from each frame's regions (each frame the same regions): the mean
-    /// of the regions whose clarity (median rise over the aimed flashes, over its own rise needed) is at least half the
-    /// best region's, so motion at one or two flashes cannot choose a region and a still region rising cleanly beats a
-    /// noisy one rising a little more; the whole picture when it shows the flashes more clearly.
-    public static func flashSignal(times: [Double], regions frames: [[Double]], aimed: [Double]) -> FlashSignal {
-        let count = frames.first?.count ?? 0
-        func signal(_ lumas: [Double], of regions: Int) -> FlashSignal {
-            FlashSignal(lumas: lumas, regions: regions, of: count, times: times, aimed: aimed)
+    /// For each delay `follows` tries, one frame of the recording apart from `-flashEarliest` to `longestDelay`, and
+    /// each aimed flash: the frame just before its search window and the frame at or before the aimed time plus that delay.
+    static func flashFrames(times: [Double], aimed: [Double]) -> [[(before: Int, at: Int)]] {
+        stride(from: -flashEarliest, through: longestDelay, by: 1 / Double(RecorderValues.framesPerSecond)).map { delay in
+            aimed.compactMap { time in
+                guard let at = times.lastIndex(where: { $0 <= time + delay }), at + 1 < times.count else { return nil }
+                return (times.lastIndex { $0 <= time - flashEarliest } ?? 0, at)
+            }
         }
-        let whole = signal(wholePicture(frames), of: count)
-        let scores = (0..<count).map { region in signal(frames.map { $0[region] }, of: 1).clarity(times: times, aimed: aimed) }
-        guard let best = scores.max(), best > 0 else { return whole }
-        let chosen = scores.indices.filter { scores[$0] >= best / 2 }
-        guard chosen.count < count else { return whole }
-        let regions = signal(frames.map { frame in chosen.reduce(0) { $0 + frame[$1] } / Double(chosen.count) }, of: chosen.count)
+    }
+
+    /// Whether a brightness follows the flashes: at one delay (`frames`, see `flashFrames`), at least `signalsNeeded`
+    /// of them rise at least its quiet rise (`flashRiseFloor` at least) within `flashRiseFrames` frames from the frame at
+    /// that delay, to a top as far above the frame before the search window, with no frame between them as far below
+    /// it. Movement or flicker rises as far at any delay as at the flashes, so it follows none; an auto-exposure's
+    /// rebound climbs out of a dip after the flash.
+    static func follows(_ signal: FlashSignal, frames: [[(before: Int, at: Int)]]) -> Bool {
+        let lumas = signal.lumas
+        let rise = max(flashRiseFloor, signal.quiet)
+        return frames.contains { flashes in
+            flashes.count { flash in
+                let before = lumas[flash.before]
+                let top = lumas[(flash.at + 1)...min(flash.at + flashRiseFrames, lumas.count - 1)].max()!
+                let lowest = flash.before <= flash.at ? lumas[flash.before...flash.at].min()! : lumas[flash.at]
+                return top - lumas[flash.at] >= rise && top - before >= rise && before - lowest <= rise
+            } >= signalsNeeded
+        }
+    }
+
+    /// The signal a camera's flashes are found in, from each frame's regions (each frame the same regions): of the
+    /// regions that follow the flashes (see `follows`), the mean of those at least `regionClarityShare` as clear as
+    /// the clearest, or the whole picture when it follows them and shows them at least as clearly; nil when neither
+    /// follows them, so the camera saw no flash.
+    public static func flashSignal(times: [Double], regions frames: [[Double]], aimed: [Double]) -> FlashSignal? {
+        let regionCount = frames.first?.count ?? 0
+        let flashFrames = flashFrames(times: times, aimed: aimed)
+        func following(_ lumas: [Double], regionsUsed: Int) -> FlashSignal? {
+            let signal = FlashSignal(lumas: lumas, regionsUsed: regionsUsed, regionsInPicture: regionCount, times: times, aimed: aimed)
+            return follows(signal, frames: flashFrames) ? signal : nil
+        }
+        let whole = following(wholePicture(frames), regionsUsed: regionCount)
+        let scores = (0..<regionCount).compactMap { region in
+            following(frames.map { $0[region] }, regionsUsed: 1).map { (region, $0.clarity(times: times, aimed: aimed)) }
+        }
+        guard let clearest = scores.map(\.1).max() else { return whole }
+        let chosen = scores.filter { $0.1 >= regionClarityShare * clearest }.map(\.0)
+        guard chosen.count < regionCount,
+              let regions = following(frames.map { frame in chosen.reduce(0) { $0 + frame[$1] } / Double(chosen.count) }, regionsUsed: chosen.count)
+        else { return whole }
+        guard let whole else { return regions }
         return regions.clarity(times: times, aimed: aimed) >= whole.clarity(times: times, aimed: aimed) ? regions : whole
     }
 
