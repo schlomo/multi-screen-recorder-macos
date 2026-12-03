@@ -285,10 +285,13 @@ public struct IgnoredSetting: Equatable, Sendable {
 public struct SettingsRead: Equatable, Sendable {
     public var settings: Settings
     public var ignored: [IgnoredSetting]
+    /// The file on disk still holds what could not be read: it could not be set aside, so it must not be overwritten.
+    public var damagedOriginalRemains: Bool
 
-    public init(settings: Settings, ignored: [IgnoredSetting]) {
+    public init(settings: Settings, ignored: [IgnoredSetting], damagedOriginalRemains: Bool = false) {
         self.settings = settings
         self.ignored = ignored
+        self.damagedOriginalRemains = damagedOriginalRemains
     }
 
     /// The line for standard error, nil when nothing was ignored.
@@ -469,20 +472,36 @@ public struct SettingsFile: Sendable {
             guard let contents = try SetAsideFile.contents(of: url) else { return SettingsRead(settings: .defaults, ignored: []) }
             data = contents
         } catch {
+            let said = SetAsideFile.saying(url)
             return SettingsRead(
                 settings: .defaults,
-                ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile,
-                                         reason: "cannot be read: \(ErrorDetail(error).text), \(SetAsideFile.saying(url).sentence)")])
+                ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile, reason: "cannot be read: \(ErrorDetail(error).text), \(said.sentence)")],
+                damagedOriginalRemains: !said.succeeded)
         }
         var read = Settings.read(json: data)
         // The next save must not overwrite what cannot be read at all (D95).
         if let whole = read.ignored.firstIndex(where: { $0.key == IgnoredSetting.wholeFile }) {
-            read.ignored[whole].reason += ", \(SetAsideFile.saying(url).sentence)"
+            let said = SetAsideFile.saying(url)
+            read.ignored[whole].reason += ", \(said.sentence)"
+            read.damagedOriginalRemains = !said.succeeded
         }
         return read
     }
 
+    /// Whether the file on disk is one that cannot be read at all, which only a set-aside removes (D95).
+    private var holdsAFileThatCannotBeRead: Bool {
+        do {
+            guard let data = try SetAsideFile.contents(of: url) else { return false }
+            return Settings.read(json: data).ignored.contains { $0.key == IgnoredSetting.wholeFile }
+        } catch {
+            return true
+        }
+    }
+
     public func save(_ settings: Settings) throws(SettingsFileError) {
+        guard !holdsAFileThatCannotBeRead else {
+            throw SettingsFileError(fileURL: url, reason: "the file as it is could not be set aside, so it is not overwritten")
+        }
         do {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

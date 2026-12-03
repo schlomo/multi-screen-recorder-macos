@@ -538,6 +538,29 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
     }
 
+    /// A file that cannot be set aside stays: the read says so, and a save does not overwrite it (D95).
+    @Test func aSaveDoesNotOverwriteAnOriginalThatCouldNotBeSetAside() throws {
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.url.deletingLastPathComponent().path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try write("garbage")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: file.url.deletingLastPathComponent().path(percentEncoded: false))
+        let read = file.load()
+        #expect(read.damagedOriginalRemains)
+        #expect(read.ignored.first?.reason.contains("could not be set aside") == true)
+        let error = try #require(throws: SettingsFileError.self) { try file.save(.defaults) }
+        #expect(error.reason.contains("not overwritten"))
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == "garbage")
+    }
+
+    @Test func anOriginalThatWasSetAsideIsNotRemainingAndASaveWritesTheFile() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try write("garbage")
+        #expect(!file.load().damagedOriginalRemains)
+        try file.save(.defaults)
+    }
+
     @Test func aFailedWriteIsAReadableErrorNamingTheFile() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         // A plain file where the folder must be, so the folder cannot be created.

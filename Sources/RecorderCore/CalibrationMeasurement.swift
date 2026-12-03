@@ -128,6 +128,8 @@ public enum CalibrationMeasurement {
             if let delay = row.keptDelay {
                 outcome.calibration.microphones.append(Calibration.Microphone(
                     uid: uid, name: file.audioSource, audioInputDelay: delay, measured: day))
+            } else if row.result == .noSignal {
+                outcome.calibration.microphones.append(.notMeasurable(uid: uid, name: file.audioSource, measured: day))
             }
             inputRows.append(row)
         }

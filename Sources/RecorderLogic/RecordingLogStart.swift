@@ -15,8 +15,8 @@ public enum RecordingLogStart {
         let shown = WhatWillBeRecorded(settings: settings, facts: facts)
         let table = shown.text
             .split(separator: "\n").map { DetailLine.Entry(category: "what will be recorded", message: String($0)) }
-        let calibrationLines = shown.calibrationStates(calibration).map {
-            DetailLine.Entry(category: "calibration", message: "\($0.label): \($0.state.text)")
+        let calibrationLines = shown.calibrationLevels(calibration).map {
+            DetailLine.Entry(category: "calibration", message: "\($0.label): \($0.level.text)")
         }
         let readyCheck = ReadyCheck.evaluate(facts, settings: settings).text
             .split(separator: "\n").map { DetailLine.Entry(category: "ready check", message: String($0)) }

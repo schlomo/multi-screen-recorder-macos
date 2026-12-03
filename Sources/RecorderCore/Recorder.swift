@@ -202,7 +202,7 @@ public final class Recorder {
     ) throws(RecorderStartError) {
         self.devices = devices
         self.calibration = calibration
-        audioDelays = AudioDelays(calibrated: Dictionary(calibration.microphones.map { ($0.uid, $0.audioInputDelay) }) { first, _ in first })
+        audioDelays = AudioDelays(calibrated: Dictionary(calibration.microphones.compactMap { microphone in microphone.audioInputDelay.map { (microphone.uid, $0) } }) { first, _ in first })
         self.cameraFrameWatch = cameraFrameWatch
         self.audioDelayInterval = audioDelayInterval
         self.unrecoveredAfter = unrecoveredAfter
