@@ -163,8 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func offerReports(homeFolder: URL, fileNotes: [String]) {
         let stateFile = StateFile(homeFolder: homeFolder)
         let read = stateFile.load()
+        // The settings and calibration notes are in the unified log already, from their reads.
+        for note in read.notes { RecorderLog.notice(note, category: "state") }
         let notes = fileNotes + read.notes
-        for note in notes { RecorderLog.notice(note, category: "files") }
         if !notes.isEmpty { showAlert("Multi Screen Recorder's files", notes.joined(separator: "\n")) }
         offerProblemReport(state: offerCrashReport(state: read.state, stateFile: stateFile, homeFolder: homeFolder),
                            stateFile: stateFile)

@@ -30,6 +30,8 @@ struct LossyEntry<Value: Decodable>: Decodable {
             return type == [String: Any].self ? "it is not an object" : "it has the wrong type"
         case .valueNotFound(_, let context):
             return key(context).map { "its \($0) has no value" } ?? "it has no value"
+        case .dataCorrupted(let context):
+            return key(context).map { "its \($0) is not a value this version knows" } ?? "it is not a value this version knows"
         default: return "it cannot be read"
         }
     }

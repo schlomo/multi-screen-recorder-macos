@@ -71,6 +71,7 @@ final class StartModel {
         let read = CalibrationFile(homeFolder: homeFolder).load()
         calibration = read.calibration
         calibrationNotes = read.notes
+        for note in read.notes { RecorderLog.notice(note, category: "calibration") }
     }
 
     /// The calibration button's colour: the worst state of the cameras recorded; nil hides it.
@@ -99,6 +100,7 @@ final class StartModel {
                 .run(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts)
             let savedNotes = try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
             loadCalibration()
+            for note in savedNotes { RecorderLog.notice(note, category: "calibration") }
             return CalibrationWizardResult(rows: outcome.rows, lines: problems + outcome.errors + savedNotes)
         } catch {
             return .init(lines: [ErrorDetail(error).text])

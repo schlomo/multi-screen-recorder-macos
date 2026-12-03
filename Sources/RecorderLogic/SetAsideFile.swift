@@ -36,31 +36,57 @@ public enum SetAsideFile {
         return aside
     }
 
-    /// Sets `url` aside; the end of a sentence about it, in plain words: where it went, or why it stayed.
-    public static func saying(_ url: URL) -> String {
-        do { return "was set aside as \(try setAside(url).path(percentEncoded: false))" } catch {
-            return "could not be set aside either (\(ErrorDetail(error).text))"
+    /// What `saying` did.
+    public struct Said: Equatable, Sendable {
+        /// The end of a sentence about the file, in plain words: where it went, or why it stayed.
+        public var sentence: String
+        public var succeeded: Bool
+    }
+
+    /// Sets `url` aside.
+    public static func saying(_ url: URL) -> Said {
+        do { return Said(sentence: "was set aside as \(try setAside(url).path(percentEncoded: false))", succeeded: true) } catch {
+            return Said(sentence: "could not be set aside either (\(ErrorDetail(error).text))", succeeded: false)
         }
     }
 
-    /// Copies `url` to its set-aside name, then writes `cleaned` over the live file (atomically, so there is never a
-    /// moment without one): a sentence saying where the file as it was is kept.
+    /// What `replacing` did.
+    public struct Replacement: Equatable, Sendable {
+        public var sentence: String
+        /// The cleaned file is the live one now.
+        public var isCleaned: Bool
+    }
+
+    /// Writes the `original` bytes of a damaged file aside, never over another file (the next number when the name is
+    /// taken), then `cleaned` over the live file (atomically, so there is never a moment without one). Without the copy
+    /// aside, the live file is left alone.
     public static func replacing(
-        _ url: URL, with cleaned: Data, what: String,
+        _ url: URL, original: Data, with cleaned: Data, what: String, at date: Date = Date(),
         write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
-    ) -> String {
-        let aside = asideLocation(of: url, at: Date())
+    ) -> Replacement {
+        var aside = asideLocation(of: url, at: date)
+        let name = aside.lastPathComponent
+        var number = 2
+        while true {
+            do {
+                try original.write(to: aside, options: .withoutOverwriting)
+                break
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                aside = aside.deletingLastPathComponent().appending(path: "\(name)-\(number)")
+                number += 1
+            } catch {
+                return Replacement(
+                    sentence: "\(what) could not be written aside, so it was not cleaned (\(ErrorDetail(error).text)).", isCleaned: false)
+            }
+        }
         let path = aside.path(percentEncoded: false)
         do {
-            try FileManager.default.copyItem(at: url, to: aside)
-        } catch {
-            return "\(what) could not be copied aside, so it was not cleaned (\(ErrorDetail(error).text))."
-        }
-        do {
             try write(cleaned, url)
-            return "\(what) as it was is kept as \(path)."
+            return Replacement(sentence: "\(what) as it was is kept as \(path).", isCleaned: true)
         } catch {
-            return "\(what) could not be replaced by a cleaned one (\(ErrorDetail(error).text)); a copy of it is kept as \(path)."
+            return Replacement(
+                sentence: "\(what) could not be replaced by a cleaned one (\(ErrorDetail(error).text)); a copy of it is kept as \(path).",
+                isCleaned: false)
         }
     }
 }

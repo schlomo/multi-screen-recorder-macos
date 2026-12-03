@@ -21,21 +21,30 @@ public struct StateFile: Sendable {
     /// aside and the app starts fresh; one with a damaged entry is set aside, replaced by one without the entry, and
     /// the entry is named in the notes.
     public func load() -> AppState.Read {
+        let data: Data
         let read: AppState.Read
         do {
-            guard let data = try SetAsideFile.contents(of: url) else { return AppState.Read(state: .empty, notes: []) }
+            guard let contents = try SetAsideFile.contents(of: url) else { return AppState.Read(state: .empty, notes: []) }
+            data = contents
             read = try AppState.read(json: data)
         } catch {
+            let said = SetAsideFile.saying(url)
             return AppState.Read(
-                state: .empty,
-                notes: ["The app's memory of past recordings could not be read and \(SetAsideFile.saying(url))."])
+                state: .empty, notes: ["The app's memory of past recordings could not be read and \(said.sentence)."],
+                damagedOriginalRemains: !said.succeeded)
         }
         guard !read.notes.isEmpty else { return read }
         var told = read
         do {
-            told.notes.append(SetAsideFile.replacing(url, with: try read.state.jsonData(), what: "The state file"))
+            let replacement = SetAsideFile.replacing(url, original: data, with: try read.state.jsonData(), what: "The state file")
+            if replacement.isCleaned {
+                told.notes += read.unknownKeys.map { "Unknown entry \($0) dropped from the state file." }
+            }
+            told.notes.append(replacement.sentence)
+            told.damagedOriginalRemains = !replacement.isCleaned
         } catch {
             told.notes.append("The state file could not be cleaned (\(ErrorDetail(error).text)).")
+            told.damagedOriginalRemains = true
         }
         return told
     }
@@ -53,6 +62,9 @@ public struct StateFile: Sendable {
     @discardableResult
     public func update(_ change: (AppState) -> AppState) throws(StateFileError) -> [String] {
         let read = load()
+        guard !read.damagedOriginalRemains else {
+            throw StateFileError(fileURL: url, problem: "its damaged original could not be set aside, so it is not overwritten")
+        }
         try save(change(read.state))
         return read.notes
     }

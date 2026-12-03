@@ -472,12 +472,12 @@ public struct SettingsFile: Sendable {
             return SettingsRead(
                 settings: .defaults,
                 ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile,
-                                         reason: "cannot be read: \(ErrorDetail(error).text), \(SetAsideFile.saying(url))")])
+                                         reason: "cannot be read: \(ErrorDetail(error).text), \(SetAsideFile.saying(url).sentence)")])
         }
         var read = Settings.read(json: data)
         // The next save must not overwrite what cannot be read at all (D95).
         if let whole = read.ignored.firstIndex(where: { $0.key == IgnoredSetting.wholeFile }) {
-            read.ignored[whole].reason += ", \(SetAsideFile.saying(url))"
+            read.ignored[whole].reason += ", \(SetAsideFile.saying(url).sentence)"
         }
         return read
     }

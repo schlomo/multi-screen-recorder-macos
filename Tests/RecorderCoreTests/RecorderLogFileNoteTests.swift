@@ -23,5 +23,15 @@ extension GlobalRecordingLog {
             log.synchronize()
             #expect(file.appended.contains("Calibration of Osmo dropped"))
         }
+
+        /// It touches the recording log and nothing else: without a running recording it writes nowhere.
+        @Test func withoutARunningRecordingAFileNoteWritesNothing() {
+            let file = NoteFile()
+            let log = RecordingLog(file: file, started: Date(), timeZone: .gmt, now: { 0 }, writing: { _ in })
+            RecorderLog.recording(since: nil, log: nil)
+            RecorderLog.fileNote("Calibration of Osmo dropped", category: "recorder")
+            log.synchronize()
+            #expect(file.appended.isEmpty)
+        }
     }
 }
