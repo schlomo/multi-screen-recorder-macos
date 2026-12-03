@@ -325,7 +325,8 @@ the tolerance, those of screens and the system audio together, within
 both end not before the stop and at most a finalize allowance of 3 s
 after it, as `ended` follows the finalizing of every file; each
 scenario prints that margin, so the runs calibrate the
-allowance),
+allowance; the video files of such sources end together, within 1 ms, and
+at most one frame, 1/30 s, after the end of their audio files, the stop moment),
 and every file through `ffprobe` and `ffmpeg`: it decodes without an
 error, its timecode track, its tracks and their names, the video's
 codec, frame size and 30 frames for each second of its length, an audio

@@ -9,6 +9,11 @@ import Testing
         guard case .app = EntryRoute(arguments: []) else { Issue.record("not the app"); return }
     }
 
+    @Test func debugAloneIsTheAppWithDebug() {
+        #expect(EntryRoute.asksForDebug(arguments: ["--debug"]))
+        guard case .app = EntryRoute(arguments: ["--debug"]) else { Issue.record("not the app"); return }
+    }
+
     @Test func recordIsParsedBeforeTheEventLoop() {
         guard case .record(let record) = EntryRoute(arguments: ["record", "--duration", "5", "--auto"]) else {
             Issue.record("not msr record")

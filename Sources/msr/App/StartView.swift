@@ -405,7 +405,7 @@ private struct ReadyCheckItemRow: View {
 
 extension Calibration.Summary {
     /// The calibration button's tint: green when every source is on full calibration, yellow when a camera's setup
-    /// changed since, none (plain bordered) otherwise; never red, as basic calibration is no fault.
+    /// changed since, none (plain bordered) otherwise; never red, as basic sync is no fault.
     var color: Color? {
         switch self {
         case .full: .green

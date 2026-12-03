@@ -79,6 +79,29 @@ import Testing
         #expect(try String(contentsOf: folder.appending(path: first.lastPathComponent + "-3"), encoding: .utf8) == "original")
     }
 
+    /// A name taken between looking and writing is retried with the next number of the same name, never `-2-2`.
+    @Test func aNameTakenWhileWritingTakesTheNextNumberOfTheBaseName() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try written("original")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = try SetAsideFile.setAside(try written("first"), at: now)
+        var tried: [String] = []
+        var raced = false
+        _ = SetAsideFile.replacing(
+            url, original: Data("original".utf8), with: Data("cleaned".utf8), what: "The state file", at: now,
+            writeAside: { data, location in
+                tried.append(location.lastPathComponent)
+                if !raced {
+                    raced = true
+                    throw CocoaError(.fileWriteFileExists)
+                }
+                try data.write(to: location, options: .withoutOverwriting)
+            })
+        #expect(tried == [first.lastPathComponent, first.lastPathComponent + "-2"])
+        #expect(try String(contentsOf: folder.appending(path: first.lastPathComponent + "-2"), encoding: .utf8) == "original")
+        #expect(try String(contentsOf: url, encoding: .utf8) == "cleaned")
+    }
+
     /// A failed write of the live file leaves it, and the sentence names the copy.
     @Test func aFailedWriteLeavesTheLiveFileAndNamesTheCopy() throws {
         defer { try? FileManager.default.removeItem(at: folder) }

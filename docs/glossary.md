@@ -550,7 +550,7 @@ A window of an audio delay measurement whose match is clear enough to
 count, its peak of |correlation| at least 12 times its median (D77):
 only counted windows give a lag.
 
-## Basic calibration
+## Basic sync
 
 What every recording does on its own, with no calibration run: every
 file starts at the common start and ends at the stop moment, the audio
@@ -560,23 +560,48 @@ file of `recording.json` says `"calibration": "basic"` (D94).
 
 ## Full calibration
 
-Basic calibration plus the delays a calibration run measured (the
+Basic sync plus the delays a calibration run measured (the
 picture delay, the audio input delay and the system audio delay),
 applied in the files: an optional, recommended upgrade, with no
 regression for a person who never runs it. It is per source: a source is
 on full calibration when its value is in the calibration file and
-applied, else on basic calibration. "Calibrated" always means on full
+applied, else on basic sync. "Calibrated" always means on full
 calibration; the file entry says `"calibration": "full"`, and the start
 window's "Full calibration…" button runs it (D94).
+
+## Level
+
+A recorded source's state of calibration: full calibration, or basic
+sync (a camera calibrated in another format, and an audio input the last
+calibration run heard no calibration tone from, are on basic sync and say
+why). Per source; the button's and the summary line's state over all
+sources is the calibration summary.
+
+## Calibration summary
+
+What the start window's "Full calibration…" button's tint and the first
+line of the "Calibration" section of `msr list` and `msr check` say about
+all recorded sources: full when every source a run can measure is on full
+calibration, partly full or basic when one never was, setup changed when a
+camera was calibrated in another format and every other source is on full
+calibration. An audio input that heard no calibration tone at the last run
+is not measurable (`"measurable": false` in the calibration file, with no
+delay) and is not counted; a later run that measures it replaces that.
 
 ## Lid closed
 
 A laptop's lid closed, read from IOKit's `IOPMrootDomain` property
 `AppleClamshellState` (a Mac without a lid reads open): the built-in
-camera and the built-in microphone (transport type built in) are then
+camera (transport type built in) and the internal microphone (Core Audio
+UID `BuiltInMicrophoneDevice`, `RecorderValues.internalMicrophoneUID`; the
+headset jack's input is built in too and stays) are then
 left out of the recording like a suspended camera, shown `(lid closed)`,
 with no problem; they join when the lid opens, as a plugged-in device
-would.
+would. The lid closing or opening during a recording is the event
+`lid closed` or `lid opened`, informational: not a problem and not a
+failure. The lid closing or opening during a recording is the event
+`lid closed` or `lid opened`, informational: not a problem and not a
+failure.
 
 ## Picture delay
 

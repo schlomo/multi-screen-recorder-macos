@@ -736,7 +736,7 @@ import Testing
 }
 
 /// The table's data without the mouse-over texts, which `SourceDetailsTests` checks, and the audio inputs' UIDs, which
-/// the calibration states test.
+/// the calibration levels test.
 extension WhatWillBeRecorded {
     var withoutDetails: Self {
         var shown = self

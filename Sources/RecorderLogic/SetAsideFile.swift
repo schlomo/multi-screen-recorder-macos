@@ -12,20 +12,28 @@ public enum SetAsideFile {
         }
     }
 
-    /// `<name>.set-aside-<date>-<time>` in the file's folder, with `-2`, `-3`… when that name is taken.
-    private static func asideLocation(of url: URL, at date: Date) -> URL {
+    /// `<name>.set-aside-<date>-<time>`, the first of the names `<that>`, `<that>-2`, `<that>-3`… a set-aside takes.
+    private static func asideName(of url: URL, at date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = timestampFormat
-        let name = "\(url.lastPathComponent).set-aside-\(formatter.string(from: date))"
+        return "\(url.lastPathComponent).set-aside-\(formatter.string(from: date))"
+    }
+
+    /// The name's number-th candidate in the file's folder: the name itself, then `-2`, `-3`…
+    private static func asideCandidate(named name: String, number: Int, in folder: URL) -> URL {
+        folder.appending(path: number == 1 ? name : "\(name)-\(number)")
+    }
+
+    /// The first set-aside name in the file's folder that is not taken.
+    private static func asideLocation(of url: URL, at date: Date) -> URL {
+        let name = asideName(of: url, at: date)
         let folder = url.deletingLastPathComponent()
-        var aside = folder.appending(path: name)
-        var number = 2
-        while FileManager.default.fileExists(atPath: aside.path(percentEncoded: false)) {
-            aside = folder.appending(path: "\(name)-\(number)")
+        var number = 1
+        while FileManager.default.fileExists(atPath: asideCandidate(named: name, number: number, in: folder).path(percentEncoded: false)) {
             number += 1
         }
-        return aside
+        return asideCandidate(named: name, number: number, in: folder)
     }
 
     /// Renames `url` to its set-aside name; the new location.
@@ -62,17 +70,18 @@ public enum SetAsideFile {
     /// aside, the live file is left alone.
     public static func replacing(
         _ url: URL, original: Data, with cleaned: Data, what: String, at date: Date = Date(),
-        write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
+        write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) },
+        writeAside: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .withoutOverwriting) }
     ) -> Replacement {
-        var aside = asideLocation(of: url, at: date)
-        let name = aside.lastPathComponent
-        var number = 2
+        let name = asideName(of: url, at: date)
+        var number = 1
+        var aside: URL
         while true {
+            aside = asideCandidate(named: name, number: number, in: url.deletingLastPathComponent())
             do {
-                try original.write(to: aside, options: .withoutOverwriting)
+                try writeAside(original, aside)
                 break
             } catch let error as CocoaError where error.code == .fileWriteFileExists {
-                aside = aside.deletingLastPathComponent().appending(path: "\(name)-\(number)")
                 number += 1
             } catch {
                 return Replacement(
