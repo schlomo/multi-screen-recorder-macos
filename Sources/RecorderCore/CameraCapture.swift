@@ -213,7 +213,7 @@ final class CameraCapture: @unchecked Sendable {
 
     /// Stops the capture at the recorder's request and finalizes its file;
     /// if the capture is already ending by itself, waits for that. With `endAt`, the recording's stop moment, a
-    /// calibrated camera records on until its picture of that moment came (D94); its file ends at the stop moment.
+    /// calibrated camera runs on until its picture of that moment came (D94); its file ends at the stop moment.
     func stop(endAt: Int64? = nil) async -> VideoFileEnd<RecordingManifest.CameraFile>? {
         if let endAt {
             let waiting = Self.runOnWait(endAt: endAt, pictureDelay: pictureDelay, now: context.now())

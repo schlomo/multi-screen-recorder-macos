@@ -53,8 +53,8 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
         public var uniqueID = ""
         /// The format it is recorded in; nil when it is not recorded.
         public var format: CameraFormat?
-        /// The recording opens it as it is, without setting its format (`CameraInfo.isRunningElsewhere`).
-        public var keepsFormat = false
+        /// Another app uses it: the recording opens it as it is, without setting its format.
+        public var isRunningElsewhere = false
         public var isRecorded: Bool { source.number != nil }
     }
 
@@ -252,7 +252,7 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
             gigabytesPerHour: DiskEstimate.gigabytesPerHour(DiskEstimate.videoFileBytesPerHour(frameSize: frameSize, settings: settings)),
             details: SourceDetails.camera(label: source.text, camera, settings: settings), uniqueID: camera.uniqueID,
             format: camera.chosenFormat(resolution: settings.effectiveResolution, limited: settings.limitCameras),
-            keepsFormat: camera.isRunningElsewhere)
+            isRunningElsewhere: camera.isRunningElsewhere)
     }
 
     /// Each recorded camera's, the system audio's and each recorded audio input's calibration (D94), with its label.

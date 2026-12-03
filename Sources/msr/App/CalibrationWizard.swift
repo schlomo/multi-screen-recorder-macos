@@ -37,7 +37,7 @@ struct CalibrationWizard: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                     ForEach(cameras, id: \.camera.uniqueID) { camera, format in
                         VStack {
-                            CameraPreview(session: previews.session(for: camera.uniqueID, format: camera.keepsFormat ? nil : format))
+                            CameraPreview(session: previews.session(for: camera.uniqueID, format: camera.isRunningElsewhere ? nil : format))
                                 .aspectRatio(CGFloat(format.size.width) / CGFloat(format.size.height), contentMode: .fit)
                                 .background(.black)
                             Text(camera.source.text).font(.caption)

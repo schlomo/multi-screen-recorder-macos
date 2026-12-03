@@ -33,7 +33,7 @@ import Testing
 
     /// The recording opens a camera another app uses without setting its format (`CameraTracker`'s `setsFormat`), and so
     /// does the calibration wizard's preview.
-    @Test func aCameraAnotherAppUsesKeepsItsFormatInTheRow() {
+    @Test func aCameraAnotherAppUsesIsMarkedRunningElsewhereInTheRow() {
         var inUse = DesignExample.cameras[0]
         inUse.activeFormat = inUse.formats[0]
         inUse.isRunningElsewhere = true
@@ -43,7 +43,7 @@ import Testing
         let shown = WhatWillBeRecorded(
             settings: .defaults, screens: .success(DesignExample.screens), audioInputs: .success(DesignExample.audioInputs),
             cameras: [inUse, idle], outputFolder: Self.designFolder)
-        #expect(shown.cameras.prefix(2).map(\.keepsFormat) == [true, false])
+        #expect(shown.cameras.prefix(2).map(\.isRunningElsewhere) == [true, false])
         #expect(shown.cameras[0].format == inUse.activeFormat)
     }
 
@@ -558,7 +558,7 @@ import Testing
         formats: [CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30)], transport: .builtIn, isLidClosed: true)
 
     /// With the lid closed the built-in camera and the internal microphone are left out, shown "lid closed", with no calibration row.
-    @Test func withTheLidClosedTheBuiltInCameraAndMicrophoneAreLeftOutAndNoProblem() {
+    @Test func withTheLidClosedTheBuiltInCameraAndTheInternalMicrophoneAreLeftOutAndNoProblem() {
         var settings = Settings.defaults
         settings.systemAudio = false
         let shown = WhatWillBeRecorded(

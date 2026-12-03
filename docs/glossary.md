@@ -668,6 +668,15 @@ key press or an echo is not taken for it; its onset is what the audio
 input delay is measured by. One definition is both played and matched;
 played only on a built-in or wired output (D94).
 
+## Run-on
+
+After the stop moment, a calibrated source's capture runs on until its
+signal of that moment has come in, plus a margin of 200 ms: an audio
+input by its audio input delay, a camera on full calibration by its
+picture delay. Its file still ends at the stop moment; the run-on only
+lets the last stretch be real sound and pictures, not silence or a
+repeated frame.
+
 ## Calibration file
 
 `calibration.json`, beside the settings file: the picture delay of each

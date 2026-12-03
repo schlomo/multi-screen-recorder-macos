@@ -6,7 +6,7 @@ import Accelerate
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing: most of the 10 a run shows, so a chance group cannot pass.
     public static let signalsNeeded = 6
-    /// Signals agree within one frame of the recording, in seconds: a camera file's frames are on its 30 fps ticks
+    /// Signals agree within one frame of the recording, in seconds: a camera file's frames are on the recording's ticks
     /// whatever the camera's own rate, and an Osmo's microphone wanders by tens of milliseconds within a run.
     public static let agreement = 1.0 / Double(RecorderValues.framesPerSecond)
     /// How far after its aimed time a signal is looked for: the Osmo's microphone comes about 0.56 s late.

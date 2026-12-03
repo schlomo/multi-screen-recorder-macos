@@ -330,7 +330,7 @@ final class AudioCapture: @unchecked Sendable {
 
     /// Stops the capture at the recorder's request and finalizes its file;
     /// returns once every file's end was reported. With `endAt`, the recording's stop moment, its file ends there: a
-    /// calibrated input records on until its sound of that moment came (D94).
+    /// calibrated input runs on until its sound of that moment came (D94).
     func stop(endAt: Int64? = nil) async {
         if let endAt {
             stopping(at: endAt)

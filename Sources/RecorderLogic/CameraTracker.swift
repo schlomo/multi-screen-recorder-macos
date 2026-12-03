@@ -68,7 +68,7 @@ public struct CameraTracker: Sendable {
         var isTakenOver = false
         /// Another app used it, as read while the recording had no capture of it: a reading
         /// during its capture counts that capture too (CMIO), so it never sets this.
-        var isUsedElsewhere = false
+        var isRunningElsewhere = false
         /// The recording's captures of it from their start until their capture-ended report, which
         /// comes once the stream stopped: while any is, a reading is of our own session.
         var ownCaptures = 0
@@ -172,7 +172,7 @@ public struct CameraTracker: Sendable {
                     cameras[uniqueID]?.phase = .idle
                 }
             }
-            if let reading, tracked.ownCaptures == 0 { cameras[uniqueID]?.isUsedElsewhere = reading.isRunningElsewhere }
+            if let reading, tracked.ownCaptures == 0 { cameras[uniqueID]?.isRunningElsewhere = reading.isRunningElsewhere }
             if tracked.isTakenOver, let reading, let before = tracked.reading, reading.activeFormat != before.activeFormat {
                 // Another app changing the format again settles as a screen's change does (`due`).
                 cameras[uniqueID]?.changedAt = now
@@ -183,7 +183,7 @@ public struct CameraTracker: Sendable {
         for camera in connected where cameras[camera.uniqueID] == nil && Self.records(camera, settings: settings) {
             cameras[camera.uniqueID] = Tracked(
                 name: camera.name, reading: camera, isWanted: true, changedAt: isBeginning ? Int64.min / 2 : now,
-                restartDelay: firstRestartDelay, isUsedElsewhere: camera.isRunningElsewhere)
+                restartDelay: firstRestartDelay, isRunningElsewhere: camera.isRunningElsewhere)
             order.append(camera.uniqueID)
             // Newly listed, not only newly recorded, as when it becomes the default.
             if !isBeginning, !listedBefore.contains(camera.uniqueID) {
@@ -413,7 +413,7 @@ public struct CameraTracker: Sendable {
             nextNumber += 1
         }
         // `records` holds for a wanted camera, so it has a format, and the resolution records video.
-        let keepsFormat = tracked.isUsedElsewhere || tracked.isTakenOver
+        let keepsFormat = tracked.isRunningElsewhere || tracked.isTakenOver
         var format = (keepsFormat ? reading.activeFormat : nil)
             ?? reading.chosenFormat(resolution: settings.effectiveResolution, limited: settings.limitCameras)!
         if !keepsFormat, let orientation = tracked.pictureOrientation, CameraInfo.orientation(of: format.size) != orientation,

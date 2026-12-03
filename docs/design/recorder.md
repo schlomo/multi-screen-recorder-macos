@@ -1414,7 +1414,7 @@ the stop moment and the moment its capture is told of it (37.896 s stop, timer a
 37.905 s: the file ends at 37.900 s, not 37.933 s), and a feed whose finish already
 runs is not told again; a file whose first tick is at or after the stop moment
 (its first frame came during a camera's run-on, below) ends at its own first
-tick, one frame, never before its start; the end-to-end check holds every video file of a
+tick, at most one frame, never before its start; the end-to-end check holds every video file of a
 source no event names to the same end, at most one frame after the audio's end
 (before, a file asked later wrote one more frame whose tick lay after the stop
 moment: on the owner's Mac, 2026-12-03, the Wacom screen file ended at 37.900 s
@@ -1519,7 +1519,7 @@ began; see the missing sound below), told to every audio capture at once: no aud
 placed, no file starts for sound at or after it nor at a first tick at or
 after it, the events `no audio started` and `no audio stopped` are not told
 for silence found at or after it, and a file that ends by itself before
-its capture stops ends there too; a calibrated input records on until its sound of that moment came,
+its capture stops ends there too; a calibrated input runs on (its run-on) until its sound of that moment came,
 plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*), and the capture of a camera on full
 calibration runs on at Stop until its frames stamped up to the stop moment have arrived,
 its picture delay plus a margin of 200 ms (`RecorderValues.cameraEndMargin`, *data*), so the last stretch of

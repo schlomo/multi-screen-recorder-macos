@@ -129,11 +129,7 @@ extension GlobalRecordingLog {
                 state.withLock { $0.formatTakenOver }?()
             }
 
-            /// When `stop` was called, on the clock a test measures a stop against.
-            let stopCalledAt = Mutex<ContinuousClock.Instant?>(nil)
-
             func stop() async {
-                stopCalledAt.withLock { $0 = .now }
                 try? await Task.sleep(for: stopTakes.withLock { $0 })
                 state.withLock { $0.stopped = true }
             }

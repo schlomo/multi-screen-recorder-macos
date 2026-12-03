@@ -4,7 +4,7 @@ import Testing
 /// Lines copied from the owner's recording logs (`R1` 2026-11-25 13.23.54, `R2` 2026-11-24 06.30.02); the
 /// ones marked synthetic are written from the format of the recorder's lines, where no real log has them.
 @Suite struct AudioRowsFinalTests {
-    // R1: the built-in microphone, the anchor, and the system audio; a Logitech BRIO comes later.
+    // R1: the internal microphone, the anchor, and the system audio; a Logitech BRIO comes later.
     static let micStartInput = #"13:23:54 +0.0s detail recorder: audio: startInput(uid: "BuiltInMicrophoneDevice", number: 1, name: "MacBook Pro Microphone")"#
     static let systemStart = "13:23:54 +0.0s detail recorder: audio: startSystemAudio"
     static let micStarted = "13:23:54 +0.2s detail recorder: file started: 2026-11-25 13.23.54 Audio 1 - MacBook Pro Microphone.mov"

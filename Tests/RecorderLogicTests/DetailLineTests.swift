@@ -52,7 +52,7 @@ import Testing
         #expect(DetailLine.cameras(cameras, resolution: .none, limitCameras: true) == "FaceTime HD Camera (default) suspended, iPhone Camera Continuity Camera")
     }
 
-    @Test func aBuiltInCameraAndMicrophoneBehindAClosedLidSayIt() {
+    @Test func theBuiltInCameraAndTheInternalMicrophoneBehindAClosedLidSayIt() {
         let formats = [CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30)]
         let camera = CameraInfo(uniqueID: "A", name: "FaceTime HD Camera", isDefault: true, isVirtual: false, formats: formats, isLidClosed: true)
         #expect(DetailLine.cameras([camera], resolution: .native, limitCameras: true)

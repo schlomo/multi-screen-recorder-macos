@@ -49,7 +49,7 @@ import Testing
 
     /// The internal microphone of a laptop whose lid is closed is left out: its file ends with no event and no
     /// problem; with the lid open it joins again after the settle time, as a plugged-in input does.
-    @Test func aLidClosedLeavesTheBuiltInMicrophoneOutAndTheOpenLidBringsItBack() {
+    @Test func aLidClosedLeavesTheInternalMicrophoneOutAndTheOpenLidBringsItBack() {
         var closed = builtIn
         closed.isLidClosed = true
         #expect(!AudioTracker.records(closed, settings: settings(.wired)))
