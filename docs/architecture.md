@@ -121,8 +121,9 @@ D28).
   "full"` in the manifest; a camera on basic sync is recorded as
   it comes. A flash is the first brightness rise of at least 0.04
   within 3 frames, searched from a frame before its aimed time, whose
-  top is 0.04 above the brightness before; flashes agree within a frame
-  either way, calibration tones within half a frame. With
+  top is 0.04 above the brightness before; flashes and the system audio
+  agree within a frame either way, a microphone's calibration tones
+  within half a frame. With
   the laptop's lid closed its built-in camera and the internal
   microphone (by UID) are left out, as a suspended camera is; they join
   when it opens (the lid watch, beside the camera and audio input

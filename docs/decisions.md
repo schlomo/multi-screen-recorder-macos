@@ -3935,3 +3935,5 @@ architect's reading.
     stops; at `msr calibrate`'s prompt it says "Stopped after 10 minutes
     at the prompt." A quit sent to `msr calibrate` (at logout) ends its
     run as Ctrl-C does.
+  - Correction: with all 10 flashes the 19:41 fixture agrees on 74 ms;
+    73 ms is the median of the 9 the guard keeps.
