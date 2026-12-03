@@ -8,7 +8,9 @@ import RecorderCore
 enum EntryPoint {
     static func main() {
         reexecuteAtRealPathIfLinked()
-        switch EntryRoute(arguments: Array(CommandLine.arguments.dropFirst())) {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if EntryRoute.asksForDebug(arguments: arguments) { RecorderLog.enableDebug() }
+        switch EntryRoute(arguments: arguments) {
         case .app:
             let delegate = AppDelegate()
             EventLoop.run(delegate, activationPolicy: .regular)
@@ -56,13 +58,26 @@ enum EntryRoute {
     /// Wrong arguments, or `--help`: the parser's own exit.
     case failed(any Error)
 
+    /// Whether `--debug` is given, before or after the command.
+    static func asksForDebug(arguments: [String]) -> Bool {
+        arguments.prefix { $0 != "--" }.contains(debugFlag)
+    }
+
+    private static let debugFlag = "--debug"
+
+    /// `msr --debug <command>` is `msr <command> --debug`: the command parses its own flag.
+    private static func debugAfterTheCommand(_ arguments: [String]) -> [String] {
+        guard arguments.count > 1, arguments[0] == debugFlag else { return arguments }
+        return [arguments[1], debugFlag] + arguments.dropFirst(2)
+    }
+
     init(arguments: [String]) {
         guard !arguments.isEmpty else {
             self = .app
             return
         }
         do {
-            let command = try CommandLineInterface.parseAsRoot(arguments)
+            let command = try CommandLineInterface.parseAsRoot(Self.debugAfterTheCommand(arguments))
             self = switch command {
             case let record as CommandLineInterface.Record: .record(record)
             case let calibrate as CommandLineInterface.Calibrate: .calibrate(calibrate)

@@ -17,6 +17,8 @@ extension CommandLineInterface {
 
         @OptionGroup var flags: SettingsFlags
 
+        @OptionGroup var debugFlag: DebugFlag
+
         @Flag(help: "Start at once, without asking: for a fixed setup whose cameras see a screen.")
         var unattended = false
 

@@ -37,4 +37,29 @@ import Testing
         guard case .failed(let error) = EntryRoute(arguments: ["record", "--quiet", "--debug"]) else { Issue.record("not refused"); return }
         #expect(CommandLineInterface.message(for: error).contains("--quiet cannot be combined with --debug"))
     }
+
+    @Test(arguments: ["version", "list", "check", "settings", "record", "calibrate"])
+    func debugIsGivenBeforeOrAfterAnyCommand(command: String) {
+        for arguments in [["--debug", command], [command, "--debug"]] {
+            #expect(EntryRoute.asksForDebug(arguments: arguments), "\(arguments)")
+            if case .failed(let error) = EntryRoute(arguments: arguments) {
+                Issue.record("\(arguments) refused: \(CommandLineInterface.message(for: error))")
+            }
+        }
+    }
+
+    @Test func debugIsNotGivenWithoutIt() {
+        #expect(!EntryRoute.asksForDebug(arguments: ["record", "--duration", "5"]))
+        #expect(!EntryRoute.asksForDebug(arguments: ["settings", "--output-folder", "~/x"]))
+    }
+
+    @Test func debugBeforeRecordIsRecordsDebug() {
+        guard case .record(let record) = EntryRoute(arguments: ["--debug", "record"]) else { Issue.record("not msr record"); return }
+        #expect(record.debug)
+    }
+
+    @Test func debugBeforeRecordStillCannotBeQuiet() {
+        guard case .failed(let error) = EntryRoute(arguments: ["--debug", "record", "--quiet"]) else { Issue.record("not refused"); return }
+        #expect(CommandLineInterface.message(for: error).contains("--quiet cannot be combined with --debug"))
+    }
 }
