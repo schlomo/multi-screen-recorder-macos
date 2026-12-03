@@ -55,9 +55,9 @@ public enum RecorderValues {
     public static let commonStartMaximum = Duration.seconds(10)
     /// How often a recording asks the start gate whether the common start has passed, for the start cues.
     public static let commonStartPollInterval = Duration.milliseconds(100)
-    /// How long a calibration run's recording may run before its signals, in the wizard's preview or at `msr calibrate`'s
-    /// prompt: about 6 GB an hour go to the boot volume's temporary folder, so a forgotten preview stops (D94).
-    public static let calibrationPreviewLimit = Duration.seconds(10 * 60)
+    /// The wait limit: how long a calibration run's recording may run before its signals, at `msr calibrate`'s prompt or
+    /// in the wizard's camera preview: about 6 GB an hour go to the boot volume's temporary folder, so a forgotten wait stops (D94).
+    public static let calibrationWaitLimit = Duration.seconds(10 * 60)
     /// How long after its picture of the stop moment a camera on full calibration still records, for that picture to arrive.
     public static let cameraEndMargin = Duration.milliseconds(200)
     /// The Core Audio UID of a laptop's internal microphone: the only audio input a closed lid leaves out (the

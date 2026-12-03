@@ -47,8 +47,8 @@ import RecorderLogic
     }
 }
 
-/// The preview's limit, reached when the test says instead of after 10 minutes.
-@MainActor final class StandInPreviewLimit {
+/// The wait limit, reached when the test says instead of after 10 minutes.
+@MainActor final class StandInWaitLimit {
     var isReached = false
 
     func wait() async throws {

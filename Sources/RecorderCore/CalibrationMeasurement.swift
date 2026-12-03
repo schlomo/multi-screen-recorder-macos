@@ -57,7 +57,7 @@ public enum CalibrationMeasurement {
                 format: "%@: brightness from %.2f to %.2f", file.name, lumas.min() ?? 0, lumas.max() ?? 0))
             outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: lumas, aimed: flashes).map { "\(file.name): \($0.text)" }
             let row = CalibrationResultRow(
-                source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes), signals: flashes.count,
+                source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes, within: CalibrationAnalysis.agreementOfFrameTimes), signals: flashes.count,
                 range: Calibration.pictureDelays)
             if let delay = row.keptDelay {
                 outcome.calibration.cameras.append(Calibration.Camera(
@@ -107,7 +107,7 @@ public enum CalibrationMeasurement {
                         source: source,
                         agreement: CalibrationAnalysis.delay(
                             of: heard?.compactMap(\.found) ?? [],
-                            aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes)),
+                            aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes), within: CalibrationAnalysis.agreementOfFrameTimes),
                         signals: tones.count, range: Calibration.systemAudioDelays)
                     if let delay = row.keptDelay { outcome.calibration.systemAudio = Calibration.SystemAudio(delay: delay, measured: day) }
                     outcome.rows.append(row)
@@ -128,7 +128,7 @@ public enum CalibrationMeasurement {
                 continue
             }
             let row = CalibrationResultRow(
-                source: source, agreement: CalibrationAnalysis.delay(of: heard, aimed: tones),
+                source: source, agreement: CalibrationAnalysis.delay(of: heard, aimed: tones, within: CalibrationAnalysis.agreementOfSampleTimes),
                 signals: tones.count, range: Calibration.audioInputDelays)
             if let delay = row.keptDelay {
                 outcome.calibration.microphones.append(Calibration.Microphone(

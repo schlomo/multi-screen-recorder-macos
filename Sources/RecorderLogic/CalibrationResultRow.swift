@@ -42,7 +42,7 @@ public struct CalibrationResultRow: Equatable, Sendable {
         self.agreement = agreement
         self.signals = signals
         result = if let agreement, CalibrationAnalysis.accepts(agreement, within: range) {
-            source.kind == .systemAudio && abs(agreement.delay) <= CalibrationAnalysis.agreement ? .inSyncWithTheScreens : .calibrated
+            source.kind == .systemAudio && abs(agreement.delay) <= CalibrationAnalysis.agreementOfFrameTimes ? .inSyncWithTheScreens : .calibrated
         } else if let agreement {
             agreement.agreeing < CalibrationAnalysis.signalsNeeded ? .disagree : .notPlausible(agreement.delay)
         } else {

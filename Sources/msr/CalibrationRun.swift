@@ -22,8 +22,9 @@ extension Recorder: CalibrationRecording {}
 /// its cameras' frames going to the wizard's camera preview and its orientation check turning a camera there;
 /// `measure` then flashes every screen, with a calibration tone from the speaker each time, on the running recording,
 /// stops it and measures its files from the countdown on. The delays found are for the caller to merge into the
-/// calibration file. The run ends with `measure` or `cancel`, or by itself (`Stopped`): its preview ran
-/// `RecorderValues.calibrationPreviewLimit`, or the disk is low on space. Its end stops the recording and deletes the
+/// calibration file. The run ends with `measure` or `cancel`, or by itself (`Stopped`): the wait for its signals, at
+/// `msr calibrate`'s prompt or in the wizard's camera preview, ran `RecorderValues.calibrationWaitLimit`, or the disk is
+/// low on space. Its end stops the recording and deletes the
 /// folder, unless `keepsFolder`.
 @MainActor
 final class CalibrationRun: RecorderObserver {
@@ -38,41 +39,44 @@ final class CalibrationRun: RecorderObserver {
     typealias StartRecording = @MainActor (_ folder: URL, _ observer: any RecorderObserver) throws -> any CalibrationRecording
     /// Shows the signals, the first flash `lead` seconds after the screens went black.
     typealias Signals = @MainActor (_ lead: Double) async throws -> CalibrationSignals.Times
-    /// Returns once the preview has run as long as it may; thrown out of when the signals start or the run ends.
-    typealias PreviewLimit = @MainActor () async throws -> Void
+    /// Returns once the wait for the signals has run as long as it may; thrown out of when the signals start or the run ends.
+    typealias WaitLimit = @MainActor () async throws -> Void
 
-    /// What the wizard's runs are made of: the real recorder, signals and preview limit (`system`), or stand-ins in tests.
+    /// What the wizard's runs are made of: the real recorder, signals and wait limit (`system`), or stand-ins in tests.
     struct Parts {
         var recorder: @MainActor (Settings, URL, ReadyCheckFacts, Recorder.CameraFrameTap?) -> StartRecording
         var signals: Signals
-        var previewLimit: PreviewLimit
+        var waitLimit: WaitLimit
 
         static var system: Parts {
-            Parts(recorder: CalibrationRun.recorder, signals: CalibrationRun.flash, previewLimit: CalibrationRun.waitOutThePreviewLimit)
+            Parts(recorder: CalibrationRun.recorder, signals: CalibrationRun.flash, waitLimit: CalibrationRun.waitLimitReached)
         }
     }
 
     /// Why a run ended by itself, before its result.
     enum Stopped: Error, Equatable {
-        /// Its preview ran `RecorderValues.calibrationPreviewLimit` without the signals.
-        case previewLimit
+        /// The wait for its signals ran `RecorderValues.calibrationWaitLimit`.
+        case waitLimit
         /// The disk is low on space (the low disk warning threshold).
         case lowDiskSpace
 
-        /// What the run says; `again` is the sentence telling how to start another run.
-        func text(again: String) -> String {
+        /// What the run says; `waitLimit` is the sentence telling that the wait ran its limit, where the person waited,
+        /// `again` the one telling how to start another run.
+        func text(waitLimit: String, again: String) -> String {
             switch self {
-            case .previewLimit:
-                "The preview stopped after \(Int(RecorderValues.calibrationPreviewLimit.components.seconds / 60)) minutes. \(again) to continue."
+            case .waitLimit: "\(waitLimit) \(again) to continue."
             case .lowDiskSpace: "Low disk space: the calibration run stopped. Free up disk space. \(again) to continue."
             }
         }
+
+        /// The wait limit in whole minutes, for those sentences.
+        static var waitLimitMinutes: Int { Int(RecorderValues.calibrationWaitLimit.components.seconds / 60) }
     }
 
     private let tell: @MainActor (String) -> Void
     private let keepsFolder: Bool
     private let signals: Signals
-    private let previewLimit: PreviewLimit
+    private let waitLimit: WaitLimit
     private let measuring: @MainActor () -> Void
     private let stoppedByItself: @MainActor (Stopped) -> Void
     /// The throwaway folder, from `start` on.
@@ -82,11 +86,13 @@ final class CalibrationRun: RecorderObserver {
     /// Why the run ended by itself; nil while it runs, and for a run that measured, failed or was cancelled.
     private(set) var stopped: Stopped?
     private var recording: (any CalibrationRecording)?
-    private var previewLimitTask: Task<Void, Never>?
+    private var waitLimitTask: Task<Void, Never>?
     /// `msr calibrate`'s wait for Return, given whether Return came before the run ended.
-    private var previewWait: CheckedContinuation<Bool, Never>?
+    private var promptWait: CheckedContinuation<Bool, Never>?
     private var measurement: Task<CalibrationOutcome, any Error>?
     private var ending: Task<Void, Never>?
+    /// Set by `cancel`: a run cancelled as it ends after its measurement still gives no outcome.
+    private var isCancelled = false
 
     /// `tell` gets the run's problems and failures as lines, for standard error or the wizard; the recorder's other event lines are not told.
     /// `keepsFolder`: the throwaway folder is not deleted, with `msr --debug`.
@@ -94,13 +100,13 @@ final class CalibrationRun: RecorderObserver {
     /// `stoppedByItself` is called once a run that ended by itself has ended, its folder deleted or kept.
     init(
         keepsFolder: Bool = false, signals: @escaping Signals = CalibrationRun.flash,
-        previewLimit: @escaping PreviewLimit = CalibrationRun.waitOutThePreviewLimit,
+        waitLimit: @escaping WaitLimit = CalibrationRun.waitLimitReached,
         measuring: @escaping @MainActor () -> Void = {}, stoppedByItself: @escaping @MainActor (Stopped) -> Void = { _ in },
         tell: @escaping @MainActor (String) -> Void
     ) {
         self.keepsFolder = keepsFolder
         self.signals = signals
-        self.previewLimit = previewLimit
+        self.waitLimit = waitLimit
         self.measuring = measuring
         self.stoppedByItself = stoppedByItself
         self.tell = tell
@@ -125,11 +131,11 @@ final class CalibrationRun: RecorderObserver {
         return try await CalibrationSignals(message: message).run(lead: lead)
     }
 
-    static func waitOutThePreviewLimit() async throws {
-        try await Task.sleep(for: RecorderValues.calibrationPreviewLimit)
+    static func waitLimitReached() async throws {
+        try await Task.sleep(for: RecorderValues.calibrationWaitLimit)
     }
 
-    /// Starts the run's recording, and the preview's limit; one that cannot start leaves no folder.
+    /// Starts the run's recording, and the wait limit; one that cannot start leaves no folder.
     func start(_ startRecording: StartRecording) throws {
         precondition(recording == nil, "a calibration run starts once")
         let scratch = FileManager.default.temporaryDirectory.appending(path: "msr-calibration-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -141,41 +147,43 @@ final class CalibrationRun: RecorderObserver {
             throw error
         }
         folder = scratch
-        previewLimitTask = Task { [previewLimit] in
-            do { try await previewLimit() } catch { return }
-            self.stop(.previewLimit)
+        waitLimitTask = Task { [waitLimit] in
+            do { try await waitLimit() } catch { return }
+            self.stop(.waitLimit)
         }
     }
 
     /// `msr calibrate`'s prompt: `proceed` (Return) is awaited while the recording runs; false when the run ended first.
-    func preview(until proceed: @escaping @Sendable () async -> Void) async -> Bool {
+    func waitAtThePrompt(until proceed: @escaping @Sendable () async -> Void) async -> Bool {
         guard recording != nil, ending == nil else { return false }
         return await withCheckedContinuation { continuation in
-            previewWait = continuation
+            promptWait = continuation
             Task {
                 await proceed()
-                self.endPreviewWait(proceeded: true)
+                self.endPromptWait(proceeded: true)
             }
         }
     }
 
-    private func endPreviewWait(proceeded: Bool) {
-        previewWait?.resume(returning: proceeded)
-        previewWait = nil
+    private func endPromptWait(proceeded: Bool) {
+        promptWait?.resume(returning: proceeded)
+        promptWait = nil
     }
 
     /// Once the common start has passed (so the files have started), the screens go black, counting down, and flash;
     /// then the recording stops and its files are measured from the countdown on. Ends the run, also when it fails or
-    /// is cancelled; a run that ended already throws why (`Stopped`, or `CancellationError`).
+    /// is cancelled; a run that ended already, or was cancelled before its end, throws why (`Stopped`, or
+    /// `CancellationError`).
     func measure() async throws -> CalibrationOutcome {
         guard let recording, measurement == nil else { preconditionFailure("a calibration run measures once, after its start") }
         guard ending == nil else { throw stopped ?? CancellationError() }
-        previewLimitTask?.cancel()
+        waitLimitTask?.cancel()
         let measurement = Task { try await signalAndMeasure(recording) }
         self.measurement = measurement
         do {
             let outcome = try await measurement.value
             await end()
+            if isCancelled { throw stopped ?? CancellationError() }
             return outcome
         } catch {
             await end()
@@ -205,14 +213,15 @@ final class CalibrationRun: RecorderObserver {
     /// folder is deleted. A measurement of files already under way is read to its end, and its outcome dropped.
     /// Returns once the run has ended.
     func cancel() async {
+        isCancelled = true
         measurement?.cancel()
         _ = try? await measurement?.value
         await end()
     }
 
-    /// The run ends by itself: the preview's limit only before the signals; low disk space at any time.
+    /// The run ends by itself: the wait limit only before the signals; low disk space at any time.
     private func stop(_ reason: Stopped) {
-        guard stopped == nil, ending == nil, reason != .previewLimit || measurement == nil else { return }
+        guard stopped == nil, ending == nil, reason != .waitLimit || measurement == nil else { return }
         stopped = reason
         Task {
             await cancel()
@@ -220,7 +229,8 @@ final class CalibrationRun: RecorderObserver {
         }
     }
 
-    /// Low disk space during the run ends it, as it ends a recording's files: it records to the boot volume.
+    /// Low disk space during the run ends it: a recording only tells it (`Recorder.checkFreeSpace`), but the run's
+    /// throwaway recording, of no use to the person, goes to the boot volume's temporary folder, which it must not fill.
     func lowDiskSpace(_ isLow: Bool) {
         if isLow { stop(.lowDiskSpace) }
     }
@@ -228,8 +238,8 @@ final class CalibrationRun: RecorderObserver {
     /// Stops the recording, if it still runs, and deletes the folder or keeps it; once, whoever asks first.
     private func end() async {
         if ending == nil, let folder {
-            previewLimitTask?.cancel()
-            endPreviewWait(proceeded: false)
+            waitLimitTask?.cancel()
+            endPromptWait(proceeded: false)
             let recording = recording
             ending = Task {
                 _ = await recording?.stop()
@@ -247,7 +257,7 @@ final class CalibrationRun: RecorderObserver {
         do { try FileManager.default.removeItem(at: folder) } catch { tell("The calibration run's folder is left at \(folder.path): \(ErrorDetail(error).text)") }
     }
 
-    /// Where the kept folder is, for standard error or below the wizard's result; nil when none was kept.
+    /// Where the kept folder is, for standard error; nil when none was kept.
     var keptFolderLine: String? {
         keptFolder.map { "\(Self.keptFolderText) \($0.path(percentEncoded: false))" }
     }

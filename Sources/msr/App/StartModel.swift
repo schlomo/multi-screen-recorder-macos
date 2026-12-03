@@ -100,6 +100,8 @@ final class StartModel {
     static let notReadyLine = "Not ready: see the ready check."
     /// How a run that stopped by itself says to start another.
     static let calibrationAgain = "Close and open Full calibration again"
+    /// How a run says the wait in the wizard's camera preview ran its limit.
+    static let calibrationWaitLimitText = "The preview stopped after \(CalibrationRun.Stopped.waitLimitMinutes) minutes."
 
     /// Opening the wizard starts a calibration run's recording with the settings and the newest ready check's facts, its
     /// cameras' frames going to `cameraFrameTap`; one that cannot start gives the result to show.
@@ -115,7 +117,7 @@ final class StartModel {
             return
         }
         let run = CalibrationRun(
-            keepsFolder: RecorderLog.isDebug, signals: calibrationParts.signals, previewLimit: calibrationParts.previewLimit,
+            keepsFolder: RecorderLog.isDebug, signals: calibrationParts.signals, waitLimit: calibrationParts.waitLimit,
             measuring: { [weak self] in self?.isMeasuring = true },
             stoppedByItself: { [weak self] in self?.calibrationStoppedByItself($0) },
             tell: { [weak self] in self?.calibrationProblems.append($0) })
@@ -147,12 +149,14 @@ final class StartModel {
                 rows: outcome.rows, lines: calibrationProblems + outcome.errors + savedNotes, keptFolder: run.keptFolder)
         } catch let stopped as CalibrationRun.Stopped {
             calibrationResult = stoppedResult(stopped, run: run)
+        } catch is CancellationError {
+            // Closed or quit: there is no wizard to show a result.
         } catch {
             calibrationResult = .init(lines: calibrationProblems + [ErrorDetail(error).text], keptFolder: run.keptFolder)
         }
     }
 
-    /// The run's preview ran its limit or the disk ran low: the wizard says so, with the run's problems.
+    /// The wait in the run's camera preview ran its limit or the disk ran low: the wizard says so, with the run's problems.
     private func calibrationStoppedByItself(_ reason: CalibrationRun.Stopped) {
         guard let run = calibrationRun, run.stopped == reason else { return }
         calibrationResult = stoppedResult(reason, run: run)
@@ -160,7 +164,7 @@ final class StartModel {
     }
 
     private func stoppedResult(_ reason: CalibrationRun.Stopped, run: CalibrationRun) -> CalibrationWizardResult {
-        .init(lines: calibrationProblems + [reason.text(again: Self.calibrationAgain)], keptFolder: run.keptFolder)
+        .init(lines: calibrationProblems + [reason.text(waitLimit: Self.calibrationWaitLimitText, again: Self.calibrationAgain)], keptFolder: run.keptFolder)
     }
 
     /// Closing the wizard, or quitting the app with it open: a run still running is cancelled, its recording stopped

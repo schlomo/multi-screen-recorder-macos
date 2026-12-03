@@ -19,6 +19,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var audioWatch: AudioInputWatch?
     private var cameraWatch: CameraWatch?
     private var lidWatch: LidWatch?
+    /// Answers a quit that `applicationShouldTerminate` let wait.
+    private let replyToTerminate: @MainActor (Bool) -> Void
+
+    /// `model` stands in for the one the app's launch makes; `replyToTerminate` for `NSApp`'s reply.
+    init(model: StartModel? = nil, replyToTerminate: @escaping @MainActor (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }) {
+        self.model = model
+        self.replyToTerminate = replyToTerminate
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
@@ -113,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let ending = model?.quitting() else { return .terminateNow }
             Task {
                 await ending.value
-                NSApp.reply(toApplicationShouldTerminate: true)
+                self.replyToTerminate(true)
             }
             return .terminateLater
         }
@@ -124,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let stopping = stopping
             Task {
                 await stopping?.value
-                NSApp.reply(toApplicationShouldTerminate: true)
+                self.replyToTerminate(true)
             }
             return .terminateLater
         case .showStatus:
@@ -134,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = stopRequests.start()
             stopping = Task {
                 await stopRecording(openFolder: false)
-                NSApp.reply(toApplicationShouldTerminate: true)
+                self.replyToTerminate(true)
             }
             return .terminateLater
         }

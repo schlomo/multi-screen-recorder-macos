@@ -7,7 +7,7 @@ import Testing
 
 /// Writes audio files from synthetic PCM and reads them back with
 /// AVFoundation: no microphone, no permission.
-@Suite(.serialized) struct AudioFileWriterTests {
+@Suite(.serialized) final class AudioFileWriterTests {
     private let scratch: URL
     private let berlin = TimeZone(identifier: "Europe/Berlin")!
     private let start = Date(timeIntervalSince1970: 1_794_488_585.12) // 2026-11-12 14:03:05.120 in Berlin
@@ -22,7 +22,7 @@ import Testing
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
     }
 
-    private func removeScratch() {
+    deinit {
         try? FileManager.default.removeItem(at: scratch)
     }
 
@@ -62,7 +62,6 @@ import Testing
     }
 
     @Test func anAudioInputsFileHasAMonoTrackPerChannelTheTimecodeReelNameAndMetadata() async throws {
-        defer { removeScratch() }
         let url = scratch.appending(path: "microphone.mov")
         let timecode = Timecode(start: start, timeZone: berlin)
         let writer = try AudioFileWriter(url: url, description: microphone(channels: 2), firstTick: 45, timecode: timecode)
@@ -99,7 +98,6 @@ import Testing
     }
 
     @Test func theSystemAudiosFileHasOneStereoTrack() async throws {
-        defer { removeScratch() }
         let url = scratch.appending(path: "system audio.mov")
         let description = AudioFileDescription(source: .systemAudio, recordingStarted: started, app: app)
         let writer = try AudioFileWriter(url: url, description: description, firstTick: 0, timecode: Timecode(start: start, timeZone: berlin))
@@ -120,7 +118,6 @@ import Testing
 
     /// Samples with another channel count than the file's are an error, never a trap.
     @Test func aBufferWithAnotherChannelCountIsAnError() async throws {
-        defer { removeScratch() }
         let url = scratch.appending(path: "channels.mov")
         let writer = try AudioFileWriter(url: url, description: microphone(channels: 1), firstTick: 0, timecode: Timecode(start: start, timeZone: berlin))
         let error = #expect(throws: AudioFileWriterError.self) {
@@ -134,7 +131,6 @@ import Testing
     /// buffer of 512 samples: the file's audio is the same, sample for sample.
     @Test(arguments: [1, 2])
     func appendsOf100MillisecondsGiveTheSameAudioAsAppendsOf512Samples(channels: Int) async throws {
-        defer { removeScratch() }
         var decoded: [[[Float]]] = []
         for bufferSize in [512, RecorderValues.audioFileAppendSamples] {
             let url = scratch.appending(path: "appends of \(bufferSize).mov")
@@ -170,7 +166,6 @@ import Testing
 
     /// A filled gap is silence of exactly its length at its place.
     @Test func silenceFillsAGapAtItsPosition() async throws {
-        defer { removeScratch() }
         let url = scratch.appending(path: "gap.mov")
         let writer = try AudioFileWriter(url: url, description: microphone(channels: 1), firstTick: 0, timecode: Timecode(start: start, timeZone: berlin))
         try await writeTone(writer, channels: 1, from: 0, samples: rate)
@@ -191,7 +186,6 @@ import Testing
 
     /// A file finished at an earlier end than what was appended ends there, as at Stop (D94).
     @Test func aFileFinishedEarlierEndsThere() async throws {
-        defer { removeScratch() }
         let url = scratch.appending(path: "earlier.mov")
         let writer = try AudioFileWriter(url: url, description: microphone(channels: 1), firstTick: 0, timecode: Timecode(start: start, timeZone: berlin))
         try await writeTone(writer, channels: 1, from: 0, samples: rate * 3)
@@ -206,7 +200,6 @@ import Testing
     /// A file the process never finalized, as after a crash, is readable up
     /// to its last fragment of 2 s, with its timecode and metadata.
     @Test func anUnfinalizedAudioFileIsReadableUpToItsLastFragment() async throws {
-        defer { removeScratch() }
         let url = scratch.appending(path: "crash.mov")
         let timecode = Timecode(start: start, timeZone: berlin)
         let writer = try AudioFileWriter(url: url, description: microphone(channels: 2), firstTick: 30, timecode: timecode)

@@ -10,7 +10,7 @@ import Testing
 @MainActor
 @Suite final class CalibrateCommandStepsTests {
     private let signals = StandInSignals()
-    private let previewLimit = StandInPreviewLimit()
+    private let waitLimit = StandInWaitLimit()
     private let recordings = StandInRecordings()
     private var recording: StandInRecording? { recordings.newest }
     private var told: [String] = []
@@ -19,7 +19,7 @@ import Testing
 
     private func makeSteps(unattended: Bool = false, screenIsLocked: Bool = false) -> CalibrateCommandSteps {
         let presses = presses
-        let run = CalibrationRun(signals: signals.run, previewLimit: previewLimit.wait) { _ in }
+        let run = CalibrationRun(signals: signals.run, waitLimit: waitLimit.wait) { _ in }
         let steps = CalibrateCommandSteps(
             run: run, unattended: unattended, tell: { self.told.append($0) }, screenIsLocked: { screenIsLocked },
             pressReturn: { for await _ in presses { return } })
@@ -74,8 +74,75 @@ import Testing
         #expect(saved == 0)
         #expect(recording?.stops == 1)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
-        // Return while it stops changes nothing.
+    }
+
+    /// SIGHUP (a closed terminal) takes Ctrl-C's path: exit 130, the folder deleted.
+    @Test func sighupEndsTheRunAsCtrlCDoes() async throws {
+        let steps = makeSteps()
+        let calibrating = calibrating(steps)
+        try await wait("the prompt") { !told.isEmpty }
+        let folder = try #require(recording?.folder)
+        let sources = onStopSignals { steps.interrupt() }
+        defer {
+            sources.forEach { $0.cancel() }
+            for signalNumber in [SIGINT, SIGTERM, SIGHUP] { signal(signalNumber, SIG_DFL) }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        kill(getpid(), SIGHUP)
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(told.contains(StopRequests.stopping + "\n"))
+        #expect(!hasErrorLine, "\(told)")
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// A quit (logout, restart, shutdown) ends the run as Ctrl-C does, then lets the process end.
+    @Test func aQuitEndsTheRunThenLetsTheProcessEnd() async throws {
+        let steps = makeSteps()
+        let calibrating = calibrating(steps)
+        try await wait("the prompt") { !told.isEmpty }
+        let folder = try #require(recording?.folder)
+        var ended = false
+        steps.quit { ended = true }
+        try await wait("the process's end") { ended }
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(!hasErrorLine, "\(told)")
+    }
+
+    /// Return pressed while the recording stops after Ctrl-C changes nothing.
+    @Test func returnWhileItStopsAfterCtrlCChangesNothing() async throws {
+        let steps = makeSteps()
+        let calibrating = calibrating(steps)
+        try await wait("the prompt") { !told.isEmpty }
+        recording?.holdsStop = true
+        steps.interrupt()
+        try await wait("the stop") { recording?.stops == 1 }
         press.yield()
+        try await Task.sleep(for: .milliseconds(50))
+        recording?.holdsStop = false
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(saved == 0)
+        #expect(!signals.began)
+        #expect(!told.contains("Calibrating…\n"), "\(told)")
+        #expect(!hasErrorLine, "\(told)")
+    }
+
+    /// Ctrl-C in the last moment, as the run ends after its measurement: nothing is saved.
+    @Test func ctrlCAsTheRunEndsAfterItsMeasurementSavesNothing() async throws {
+        let steps = makeSteps(unattended: true)
+        let calibrating = calibrating(steps)
+        try await wait("the recording") { recording != nil }
+        let recording = try #require(recording)
+        recording.onStop = { if recording.stops == 2 { recording.holdsStop = true } }
+        recording.commonStartPassed = true
+        signals.ends = true
+        try await wait("the run's end") { recording.stops == 2 }
+        steps.interrupt()
+        recording.holdsStop = false
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(saved == 0)
+        #expect(told.allSatisfy { !$0.contains("Source") }, "\(told)")
+        #expect(!hasErrorLine, "\(told)")
     }
 
     @Test func ctrlCDuringTheSignalsExits130WithoutAnError() async throws {
@@ -109,12 +176,12 @@ import Testing
         #expect(!hasErrorLine, "\(told)")
     }
 
-    @Test func aPreviewThatRanItsLimitExits1() async throws {
+    @Test func aWaitAtThePromptThatRanItsLimitExits1() async throws {
         let calibrating = calibrating(makeSteps())
         try await wait("the prompt") { !told.isEmpty }
-        previewLimit.isReached = true
+        waitLimit.isReached = true
         #expect(await calibrating.value == 1)
-        #expect(told.last == "The preview stopped after 10 minutes. Run msr calibrate again to continue.\n")
+        #expect(told.last == "Stopped after 10 minutes at the prompt. Run msr calibrate again to continue.\n")
         #expect(saved == 0)
     }
 
