@@ -132,7 +132,7 @@ final class StartModel {
     }
 
     /// Calibrate in the wizard: the signals on the running recording, then its result for the wizard. With
-    /// `msr --debug` the folder's path is a line below the result and what was found per source goes to standard error.
+    /// `msr --debug` the folder's path is a line below the result, and it and what was found per source go to standard error.
     func calibrate() async {
         guard let run = calibrationRun else {
             calibrationResult = .init(lines: ["The calibration run has ended. \(Self.calibrationAgain)."])
@@ -168,11 +168,10 @@ final class StartModel {
     }
 
     /// Closing the wizard, or quitting the app with it open: a run still running is cancelled, its recording stopped
-    /// and its folder deleted (kept with `msr --debug`, its path to standard error).
+    /// and its folder deleted (kept with `msr --debug`).
     func closeCalibration() async {
         guard let run = calibrationRun else { return }
         await run.cancel()
-        if let line = run.keptFolderLine { StandardErrorWriter.shared.write(line + "\n") }
         calibrationEnded(run)
     }
 
@@ -182,9 +181,11 @@ final class StartModel {
         return Task { await closeCalibration() }
     }
 
+    /// Every end of a run: with `msr --debug` its kept folder's path goes to standard error.
     private func calibrationEnded(_ run: CalibrationRun) {
         guard calibrationRun === run else { return }
         calibrationRun = nil
+        if let line = run.keptFolderLine { StandardErrorWriter.shared.write(line + "\n") }
         isCalibrating = false
         isMeasuring = false
         // Device changes during the run were not checked.
