@@ -89,6 +89,7 @@ import Testing
         }
         try await Task.sleep(for: .milliseconds(100))
         kill(getpid(), SIGHUP)
+        try await wait("the stop by SIGHUP") { told.contains(StopRequests.stopping + "\n") }
         #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
         #expect(told.contains(StopRequests.stopping + "\n"))
         #expect(!hasErrorLine, "\(told)")
@@ -142,6 +143,21 @@ import Testing
         #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
         #expect(saved == 0)
         #expect(told.allSatisfy { !$0.contains("Source") }, "\(told)")
+        #expect(!hasErrorLine, "\(told)")
+    }
+
+    /// Ctrl-C arriving through the main queue as the run's recording stops at its end: the run's own cancel is still
+    /// queued when the measurement returns, yet nothing is saved.
+    @Test func ctrlCQueuedOnTheMainQueueAsTheRunEndsSavesNothing() async throws {
+        let steps = makeSteps(unattended: true)
+        let calibrating = calibrating(steps)
+        try await wait("the recording") { recording != nil }
+        let recording = try #require(recording)
+        recording.onStop = { if recording.stops == 2 { DispatchQueue.main.async { steps.interrupt() } } }
+        recording.commonStartPassed = true
+        signals.ends = true
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(saved == 0)
         #expect(!hasErrorLine, "\(told)")
     }
 

@@ -34,9 +34,10 @@ extension GlobalRecordingLog {
         }
 
         /// A camera file up to 9 s into the recording: dark, white for 3 frames from 0.1 s after each flash.
-        private func writeCameraFile() async throws {
+        private func writeCameraFile(flashes: [Double] = flashes) async throws {
             try await writeVideoFile(
-                Self.cameraFile, source: .camera(uniqueID: "C1", number: 1, name: "Osmo"), firstTick: Self.cameraFirstTick, litAfter: 0.09)
+                Self.cameraFile, source: .camera(uniqueID: "C1", number: 1, name: "Osmo"), firstTick: Self.cameraFirstTick, litAfter: 0.09,
+                flashes: flashes)
         }
 
         /// A screen file from the recording's start up to 9 s: white for 3 frames from each flash on.
@@ -44,7 +45,7 @@ extension GlobalRecordingLog {
             try await writeVideoFile(Self.screenFile, source: .screen(uuid: "S1", number: 1, name: "LG"), firstTick: 0, litAfter: 0)
         }
 
-        private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, litAfter: Double) async throws {
+        private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, litAfter: Double, flashes: [Double] = flashes) async throws {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let writer = try VideoFileWriter(
                 url: folder.appending(path: name), frameSize: Self.frameSize, firstTick: firstTick,
@@ -55,7 +56,7 @@ extension GlobalRecordingLog {
             let lastTick: Int64 = 270
             for tick in firstTick...lastTick {
                 let time = TickGrid.recording.seconds(ofTick: tick)
-                let lit = Self.flashes.contains { time >= $0 + litAfter && time < $0 + litAfter + 0.1 }
+                let lit = flashes.contains { time >= $0 + litAfter && time < $0 + litAfter + 0.1 }
                 while try !writer.append(lit ? white : dark, tick: tick) { try await Task.sleep(for: .milliseconds(1)) }
             }
             try await writer.finish(lastTick: lastTick)
@@ -123,6 +124,22 @@ extension GlobalRecordingLog {
             #expect(fromTheCountdown.rows == whole.rows)
             #expect(fromTheCountdown.errors == whole.errors)
             #expect(fromTheCountdown.details == whole.details)
+        }
+
+        /// A camera's frames are on the 30 fps ticks: flashes whose frames fall a frame apart, 28 ms in their delays,
+        /// agree within a frame, 1/30 s, but not within the half frame, 1/60 s, that a microphone's tones need.
+        @Test func aCamerasFlashesAFrameApartAgree() async throws {
+            let frame = 1.0 / 30
+            let aimed = Self.flashes.enumerated().map { $1 + ($0 < 5 ? 0 : 0.005) }
+            let lit = Self.flashes.enumerated().map { $1 + ($0 < 5 ? 0 : frame + 0.005) }
+            try await writeCameraFile(flashes: lit)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var manifest = manifest
+            manifest.files = []
+            manifest.audioFiles = []
+            let outcome = await measure(manifest, from: 0, flashes: aimed)
+            #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
+            #expect(outcome.rows.first?.agreement?.agreeing == 10, "\(outcome.rows)")
         }
 
         /// A screen file and an audio file that ended before the countdown are not measured; files that started after it

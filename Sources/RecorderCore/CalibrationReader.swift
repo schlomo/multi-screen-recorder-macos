@@ -3,7 +3,7 @@ import RecorderLogic
 
 /// Reads a calibration run's files back (D94): a camera file's brightness per
 /// frame and an audio file's sound, with their times in the file, each from
-/// `from` seconds into the file on, so the preview before the countdown is not read.
+/// `from` seconds into the file on, so the wait before the countdown is not read.
 enum CalibrationReader {
     /// Nanoseconds: the time `from` is read on, finer than any frame or sample.
     private static let startTimescale: CMTimeScale = 1_000_000_000

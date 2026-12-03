@@ -24,7 +24,7 @@ public enum CalibrationMeasurement {
     /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file still
     /// recording at `from`, against the flashes and calibration tones (seconds on the recording's shared clock), and the
     /// system audio delay against the screen files' flashes; the files are read from `from`, the countdown's start, on,
-    /// so the preview before it costs no time. `formats` are the camera files' formats, by file name; `cameras` the
+    /// so the wait before it costs no time. `formats` are the camera files' formats, by file name; `cameras` the
     /// cameras the run was recording and `audioSources` the audio sources it was recording, each of which gets a row,
     /// also when it has no file.
     @concurrent public static func measure(

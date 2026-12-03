@@ -24,7 +24,8 @@ public enum CalibrationAnalysis {
     /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
     /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
     public static let toneMatchNeeded: Float = 0.3
-    /// A flash makes a camera's brightness (0 to 1) rise at least this far ...
+    /// A flash makes a camera's brightness (0 to 1) rise at least this far, and its top is at least this far above
+    /// the brightness before the search window ...
     public static let flashRiseNeeded = 0.04
     /// ... within this many frames: a camera's auto-exposure spreads a flash over 2 to 3 frames, a drift is slower.
     public static let flashRiseFrames = 3
@@ -62,7 +63,7 @@ public enum CalibrationAnalysis {
 
     /// The first rise in `aimed`'s search window that is a flash, else the largest. A flash rises at least
     /// `flashRiseNeeded` within `flashRiseFrames` frames, to a top at least `flashRiseNeeded` above the brightness just
-    /// before the search window (the frame at or before `aimed - flashEarliest`): a camera's auto-exposure can dip after
+    /// before the search window (the frame at or before `aimed - flashEarliest`, the first frame when none is): a camera's auto-exposure can dip after
     /// a flash and rebound as far, but only climbs back to where it was. Its time is the first frame at least halfway up
     /// (a one-frame jump is its own frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less
     /// in that time; a chance rise (a page moving) is outvoted, as `signalsNeeded` flashes must agree on one delay.

@@ -54,7 +54,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Logout, restart and shutdown: the run ends first, so its throwaway folder is deleted, and exits 130.
+    /// Any quit (logout, restart, shutdown, Cmd-Q): the run ends first, so its throwaway folder is deleted, and exits 130.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let steps else { return .terminateNow }
         steps.quit { exit(CalibrateCommandSteps.interruptedExitCode) }
@@ -160,6 +160,8 @@ final class CalibrateCommandSteps {
             }
             tell("Calibrating…\n")
             let outcome = try await run.measure()
+            // The interrupt's own cancel of the run is queued in a task and may not have reached it yet.
+            if stopRequests.isStopping { throw CancellationError() }
             try save(outcome.calibration)
             tell(CalibrationResultRow.text(outcome.rows) + outcome.errors.map { $0 + "\n" }.joined())
             if RecorderLog.isDebug { tell(outcome.details.map { $0 + "\n" }.joined()) }

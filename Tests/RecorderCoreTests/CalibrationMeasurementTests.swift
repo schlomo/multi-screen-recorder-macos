@@ -152,6 +152,17 @@ import Testing
         #expect(silent.calibration.microphones.isEmpty)
     }
 
+    /// A microphone's tones are timed to the sample: tones spread over 60 ms agree within a frame, 1/30 s, but not
+    /// within the half frame, 1/60 s, that `agreementOfSampleTimes` allows.
+    @Test func aMicrophonesTonesSpreadOver60MillisecondsDisagree() async throws {
+        let delays = [0.1, 0.1, 0.1, 0.1, 0.13, 0.13, 0.13, 0.13, 0.16, 0.16]
+        try await writeReadableFile(named: "t Audio 1 - Razer.mov", tonesAt: zip(Self.tones, delays).map { $0 + $1 })
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outcome = await measure(manifest(microphoneFile: true), cameras: [], tones: Self.tones)
+        #expect(outcome.rows.map(\.result) == [.disagree], "\(outcome.rows)")
+        #expect(outcome.calibration.microphones.isEmpty)
+    }
+
     @Test func aRecordedMicrophoneWithoutAFileIsARowAndAnErrorLine() async throws {
         let outcome = await measure(manifest(), cameras: [], audioSources: [razer()])
         #expect(outcome.rows.map(\.result) == [.noSoundCame])
