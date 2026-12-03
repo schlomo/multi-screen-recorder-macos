@@ -50,10 +50,9 @@ public enum CalibrationMeasurement {
                 continue
             }
             let shifted = times.map { $0 + file.start }
-            let found = CalibrationAnalysis.flashes(times: shifted, lumas: lumas)
+            let found = CalibrationAnalysis.flashes(times: shifted, lumas: lumas, aimed: flashes)
             outcome.details.append(String(
-                format: "%@: brightness from %.2f to %.2f, flashes need a range of at least %.2f", file.name, lumas.min() ?? 0, lumas.max() ?? 0,
-                CalibrationAnalysis.minimumFlashRange))
+                format: "%@: brightness from %.2f to %.2f", file.name, lumas.min() ?? 0, lumas.max() ?? 0))
             outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: lumas, aimed: flashes).map { "\(file.name): \($0.text)" }
             let row = CalibrationResultRow(
                 source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes), signals: flashes.count,
@@ -88,7 +87,7 @@ public enum CalibrationMeasurement {
                 for screen in manifest.files {
                     do {
                         let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: screen.name))
-                        screens.append(CalibrationAnalysis.flashes(times: times.map { $0 + screen.start }, lumas: lumas))
+                        screens.append(CalibrationAnalysis.flashes(times: times.map { $0 + screen.start }, lumas: lumas, aimed: flashes))
                     } catch {
                         outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
                         isUnreadable = true

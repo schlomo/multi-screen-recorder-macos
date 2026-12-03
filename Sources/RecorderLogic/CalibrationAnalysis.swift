@@ -16,8 +16,10 @@ public enum CalibrationAnalysis {
     /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
     /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
     public static let toneMatchNeeded: Float = 0.3
-    /// A camera's brightness must range at least this far (0 to 1) to show flashes at all.
-    public static let minimumFlashRange = 0.04
+    /// A flash makes a camera's brightness (0 to 1) rise at least this far ...
+    public static let flashRiseNeeded = 0.04
+    /// ... within this many frames: a camera's auto-exposure spreads a flash over 2 to 3 frames, a drift is slower.
+    public static let flashRiseFrames = 3
 
     /// The calibration tone (D94): a sweep rising from `toneLowest` to `toneHighest` Hz in `toneLength` seconds, at
     /// `toneLevel` of full scale, with soft edges of `toneEdge` seconds so the speaker does not crackle.
@@ -39,11 +41,38 @@ public enum CalibrationAnalysis {
         }
     }
 
-    /// The time of each frame whose brightness rose by at least half the series' range, a range of at least
-    /// `minimumRange` (0 to 1); a camera that does not see a screen has none.
-    public static func flashes(times: [Double], lumas: [Double], minimumRange: Double = minimumFlashRange) -> [Double] {
-        guard let low = lumas.min(), let high = lumas.max(), high - low >= minimumRange else { return [] }
-        return lumas.indices.dropFirst().filter { lumas[$0] - lumas[$0 - 1] >= (high - low) / 2 }.map { times[$0] }
+    /// One flash as a camera's frames show it: brightness (0 to 1) rising from `baseline`, the frame before the rise,
+    /// to `top` over `frames` frames; `found` is the time of the first frame at least halfway up, nil when the rise is
+    /// below `flashRiseNeeded`.
+    public struct FlashRise: Equatable, Sendable {
+        public var baseline: Double
+        public var top: Double
+        public var frames: Int
+        public var found: Double?
+    }
+
+    /// The largest rise among the frames in `aimed`'s search window, within `flashRiseFrames` frames; a flash when it
+    /// is at least `flashRiseNeeded`, its time the first frame at least halfway up (a one-frame jump is its own
+    /// frame); nil when the window holds no frame. A slow drift (auto-exposure, a page moving) never rises that far
+    /// that fast.
+    public static func flashRise(times: [Double], lumas: [Double], aimed: Double) -> FlashRise? {
+        var best: (baseline: Int, frames: Int, rise: Double)?
+        for frame in lumas.indices.dropFirst() where times[frame] >= aimed - earliest && times[frame] <= aimed + longestDelay {
+            for frames in 1...flashRiseFrames where frame - 1 + frames < lumas.count {
+                let rise = lumas[frame - 1 + frames] - lumas[frame - 1]
+                if best == nil || rise > best!.rise || (rise == best!.rise && frames < best!.frames) { best = (frame - 1, frames, rise) }
+            }
+        }
+        guard let best else { return nil }
+        let baseline = lumas[best.baseline]
+        let halfway = baseline + best.rise / 2
+        let found = best.rise >= flashRiseNeeded ? (best.baseline + 1...best.baseline + best.frames).first { lumas[$0] >= halfway } : nil
+        return FlashRise(baseline: baseline, top: baseline + best.rise, frames: best.frames, found: found.map { times[$0] })
+    }
+
+    /// The time of each aimed flash's frame (see `flashRise`); a camera that does not see a screen has none.
+    public static func flashes(times: [Double], lumas: [Double], aimed: [Double]) -> [Double] {
+        aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0)?.found }
     }
 
     /// What was looked for at one aimed time and what was found, for `--debug`.
@@ -55,34 +84,37 @@ public enum CalibrationAnalysis {
         public var found: Double?
         /// A flash: the largest brightness rise (0 to 1) in the search window; a tone: the best match (0 to 1).
         public var measure: Double
+        /// A flash: that rise's baseline, top and frames; nil without a frame in the search window.
+        public var rise: FlashRise?
 
-        public init(kind: Kind, aimed: Double, found: Double?, measure: Double) {
+        public init(kind: Kind, aimed: Double, found: Double?, measure: Double, rise: FlashRise? = nil) {
             self.kind = kind
             self.aimed = aimed
             self.found = found
             self.measure = measure
+            self.rise = rise
         }
 
-        /// One line: `flash at 2.000 s: found at 2.185 s (+0.185 s), brightness rise 0.60`, or `not found`.
+        /// One line: `flash at 2.000 s: found at 2.185 s (+0.185 s), brightness rise 0.60 from 0.20 to 0.80 in 1 frame`;
+        /// a flash not found says why: `not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.04 needed`,
+        /// or `not found, no frame in the search window`.
         public var text: String {
-            let what = kind == .flash ? "flash" : "tone"
-            let measured = kind == .flash ? "brightness rise" : "match"
-            let seen = found.map { String(format: "found at %.3f s (%+.3f s)", $0, $0 - aimed) }
-            return String(format: "%@ at %.3f s: %@, %@ %.2f", what, aimed, seen ?? "not found", measured, measure)
+            let seen = found.map { String(format: "found at %.3f s (%+.3f s)", $0, $0 - aimed) } ?? "not found"
+            guard kind == .flash else { return String(format: "tone at %.3f s: %@, match %.2f", aimed, seen, measure) }
+            guard let rise else { return String(format: "flash at %.3f s: %@, no frame in the search window", aimed, seen) }
+            let shape = String(
+                format: "brightness rise %.2f from %.2f to %.2f in %d frame%@", measure, rise.baseline, rise.top, rise.frames, rise.frames == 1 ? "" : "s")
+            let needed = found == nil ? String(format: ", %.2f needed", flashRiseNeeded) : ""
+            return String(format: "flash at %.3f s: %@, %@%@", aimed, seen, shape, needed)
         }
     }
 
     /// For each aimed flash, where the camera's frames show it and the largest brightness rise in its search window.
-    public static func flashDetails(
-        times: [Double], lumas: [Double], aimed: [Double], minimumRange: Double = minimumFlashRange
-    ) -> [SignalDetail] {
-        let found = flashes(times: times, lumas: lumas, minimumRange: minimumRange)
-        return aimed.map { time in
-            let window = lumas.indices.dropFirst().filter { times[$0] >= time - earliest && times[$0] <= time + longestDelay }
+    public static func flashDetails(times: [Double], lumas: [Double], aimed: [Double]) -> [SignalDetail] {
+        aimed.map { time in
+            let rise = flashRise(times: times, lumas: lumas, aimed: time)
             return SignalDetail(
-                kind: .flash, aimed: time,
-                found: found.filter { $0 >= time - earliest && $0 <= time + longestDelay }.min(),
-                measure: window.map { lumas[$0] - lumas[$0 - 1] }.max() ?? 0)
+                kind: .flash, aimed: time, found: rise?.found, measure: rise.map { $0.top - $0.baseline } ?? 0, rise: rise)
         }
     }
 

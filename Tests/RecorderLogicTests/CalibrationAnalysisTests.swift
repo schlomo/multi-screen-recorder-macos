@@ -30,16 +30,52 @@ import Testing
 
     @Test func aCameraSeeingTheFlashesHasItsPictureDelayWithinAFrameAndAllAgree() throws {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
-        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas)
+        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed)
         #expect(flashes.count == 10)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed))
         #expect(abs(found.delay - 0.185) < 1.0 / 30)
         #expect(found.agreeing == 10)
     }
 
+    /// A camera's frames at 30 fps, `base` brightness, rising by `rise` over `frames` frames from each aimed time + 0.2 s.
+    private func cameraRising(rise: Double, over frames: Int, base: Double = 0.4) -> (times: [Double], lumas: [Double]) {
+        let times = (0..<480).map { Double($0) / 30 }
+        let lumas = times.indices.map { index -> Double in
+            let steps = Self.aimed.map { index - Int(($0 * 30).rounded()) - 6 }.filter { $0 >= 0 }.min() ?? 0
+            return base + rise * Double(min(steps, frames)) / Double(frames)
+        }
+        return (times, lumas)
+    }
+
+    /// A Logitech BRIO's picture, recorded live: its flashes rise by about 0.1 over 2 to 3 frames, in a series
+    /// ranging 0.25 to 0.63 (the page, the auto-exposure), so no single frame rises by half the range.
+    @Test func aBrioWhoseFlashesRiseOverSeveralFramesIsCalibrated() throws {
+        let flashes = CalibrationAnalysis.flashes(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed)
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioFlashSeries.aimed))
+        #expect(found.agreeing >= CalibrationAnalysis.signalsNeeded)
+    }
+
+    @Test func aSlowDriftIsNotAFlash() {
+        let (times, lumas) = cameraRising(rise: 0.2, over: 20)
+        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed).isEmpty)
+    }
+
+    @Test func aRiseOverThreeFramesIsTimedAtTheFrameHalfwayUp() throws {
+        let (times, lumas) = cameraRising(rise: 0.09, over: 3)
+        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed)
+        #expect(flashes.count == 10)
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed))
+        #expect(abs(found.delay - 0.2 - 2.0 / 30) < 1e-9)
+    }
+
+    @Test func aRiseBelowWhatIsNeededIsNotAFlash() {
+        let (times, lumas) = cameraRising(rise: 0.03, over: 2)
+        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed).isEmpty)
+    }
+
     @Test func aCameraNotSeeingTheFlashesHasNone() {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.01)
-        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas).isEmpty)
+        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed).isEmpty)
     }
 
     @Test func theLargestGroupCountsItsSignals() throws {
@@ -145,7 +181,7 @@ import Testing
         #expect(first.kind == .flash && first.aimed == 2.0)
         #expect(abs((first.found ?? 0) - 2.185) < 1.0 / 30)
         #expect(abs(first.measure - 0.6) < 1e-9)
-        #expect(first.text == "flash at 2.000 s: found at 2.200 s (+0.200 s), brightness rise 0.60")
+        #expect(first.text == "flash at 2.000 s: found at 2.200 s (+0.200 s), brightness rise 0.60 from 0.20 to 0.80 in 1 frame")
     }
 
     @Test func aFlashNotSeenHasNoTimeButTheLargestRiseInItsWindow() throws {
@@ -153,7 +189,7 @@ import Testing
         let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed).first)
         #expect(first.found == nil)
         #expect(abs(first.measure - 0.01) < 1e-9)
-        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.01", "\(first.text)")
+        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.04 needed", "\(first.text)")
     }
 
     @Test func aToneHeardHasItsTimeAndMatchAndOneNotHeardHasItsBestMatch() throws {
