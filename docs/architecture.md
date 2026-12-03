@@ -109,12 +109,18 @@ D28).
   that pauses for 2 s is stalled, its file going on, and one that sends
   no frames for 10 s is a failing stream; a suspended one is not
   recorded; the Camera permission is asked only when a camera would be
-  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred). A calibrated
-  camera's frames are stamped earlier by its picture delay, measured per
-  camera and format against the host clock by a calibration run
-  (`msr calibrate`, the start window's "Calibrate cameras"), kept in the
-  calibration file and written as `pictureDelay` in the manifest; an
-  uncalibrated camera is recorded as it comes (D94).
+  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred). Two
+  levels of calibration (D94): basic calibration, what every recording
+  does on its own, and full calibration, an optional upgrade: a camera's
+  frames are stamped earlier by its picture delay, measured per camera
+  and format against the host clock by a calibration run (`msr
+  calibrate`, the start window's "Full calibration…"), kept in the
+  calibration file and written as `pictureDelay` and `"calibration":
+  "full"` in the manifest; a camera on basic calibration is recorded as
+  it comes. With the laptop's lid closed its built-in camera and
+  microphone are left out, as a suspended camera is; they join when it
+  opens (the lid watch, beside the camera and audio input watches).
+  Every video file's last frame is the last tick before the stop moment.
 - Screens (built in PR #11, D45, D46, D47): a screen is known by its
   UUID; a stream starts only after a settle time; every frame is
   checked against its screen and a screen showing another screen's

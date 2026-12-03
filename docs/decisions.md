@@ -3795,3 +3795,36 @@ architect's reading.
   places the files on that clock. The starting sign is on a solid dark
   panel: the translucent one was nearly invisible on the owner's
   screens.
+- **Basic and full calibration (2026-12-03), the owner's design**
+  ("IMHO we have 2 levels: basic and full ... treat full calibration as
+  an upgrade ... without a regression ... when people don't use full
+  calibration"; signed off: "yes, build the basic/full mode"):
+  - Basic calibration is what every recording does on its own (the
+    common start, the stop moment, the audio inputs lined up live in
+    the guide track); full calibration adds a calibration run's
+    measured delays, applied in the files, per source. "Calibrated"
+    means on full calibration.
+  - The start window's button is "Full calibration…", shown whenever a
+    camera, an audio input or the system audio is recorded: green when
+    every measurable source is on full calibration, yellow when a
+    camera's setup changed, otherwise untinted, never red; its
+    mouse-over opens with the owner's "Basic sync is on. Full
+    calibration lines up audio and video for optimum lip sync."
+  - `msr check` and `msr list` give the level per source and a summary;
+    `recording.json` gives each camera and audio file `"calibration":
+    "basic"` or `"full"`; the recording log names each source's level
+    at the start.
+  - With the laptop's lid closed (`AppleClamshellState`) the built-in
+    camera and microphone are left out without a problem shown, and
+    join when it opens (the owner: "This is normal usage and shouldn't
+    look like a problem").
+  - `msr calibrate` exits 0 once the run completed and saved, whatever
+    was measured, 1 when not ready, 3 when the run failed (the owner:
+    "strongly against encoding stuff in exit codes"); the calibration
+    file is the machine-readable result. `--debug` works with every
+    command; `msr calibrate --debug` keeps the run's recording and
+    prints what it found per source.
+  - Found by the owner in Resolve: video files ended a frame apart, as
+    each took its own stop time. The stop moment is now told to every
+    capture at Stop, and every video file's last frame is the last tick
+    before it.
