@@ -438,6 +438,37 @@ attach the log of the last 2 hours; run in Terminal:
 log show --last 2h --predicate 'subsystem == "org.schapiro.multiscreenrecorder" and process == "msr"'
 ```
 
+## Trade-offs we chose
+
+Decisions where we gave up one good thing for another, so you know what
+to expect. The decisions log ([docs/decisions.md](docs/decisions.md))
+has the details.
+
+- **Everything on screen is recorded as is**, our own windows and our
+  own sound included: the first moments of each screen file, up to
+  about 0.2 s, show the "Starting the recording…" sign, and a
+  calibration run's tones are in the system audio file. Maximum
+  coverage wins.
+- **The guide track leaves a microphone out rather than guess its
+  place.** When a calibrated microphone becomes the reference, an
+  uncalibrated one leaves the guide track for about 20 s until its
+  delay is measured again; a microphone whose calibration no longer
+  fits is left out until it is calibrated again. Garbled or echoed
+  guide audio is worse than a gap. Every microphone's own file is
+  always complete.
+- **Missing sound just before Stop is filled with silence up to 10 s.**
+  A longer gap is not filled, so a source that stopped delivering an
+  hour ago doesn't cost gigabytes at Stop; the file then ends at its
+  last sound. Either way the gap is logged and marked in the timeline
+  file, so an editor sees where sound is missing.
+- **Damaged files of our own never stop you.** A bad entry in the
+  settings, state or calibration file is dropped and named once; the
+  original is kept beside it. A crash report you already handled may be
+  offered once more after the state file was set aside.
+- **A settings key or value this version doesn't understand stays in
+  the file** until you next save your settings: it may belong to another
+  version.
+
 ## Origins
 
 This project was inspired by
