@@ -3834,8 +3834,12 @@ architect's reading.
   0.1 over 2 to 3 frames, and the rule needed a one-frame jump of half
   the brightness range. A flash is now the largest rise of at least
   0.04 within 3 frames in its search window, timed at the first frame
-  at least halfway up. Replayed on the owner's run: BRIO 10 of 10 at
-  47 to 74 ms, Osmo 10 of 10 at 165 to 214 ms (the old rule: 0 and 4).
+  at least halfway up. Replayed on the owner's `msr --debug calibrate`
+  run of 2026-12-03 14:52 (Europe/Berlin), whose files the run kept:
+  BRIO 10 of 10 at 47 to 74 ms, Osmo 10 of 10 at 165 to 214 ms, with
+  the window below too (the old rule, live: 0 and 2). The committed
+  BRIO fixture, a run at 14:39 with flashes rising as little as 0.02,
+  gives 8 of 10 found, 7 agreeing, 70 ms.
   The flash search window opens at most a frame before the aimed time,
   as no camera sees a flash before a screen shows it (a page moving
   just before a flash outbid it once); a rise is no proof of a flash,

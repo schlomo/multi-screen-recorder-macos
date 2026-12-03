@@ -109,8 +109,8 @@ D28).
   that pauses for 2 s is stalled, its file going on, and one that sends
   no frames for 10 s is a failing stream; a suspended one is not
   recorded; the Camera permission is asked only when a camera would be
-  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred). Two
-  levels of calibration (D94): basic sync, what every recording
+  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred). Basic
+  sync and full calibration (D94): basic sync, what every recording
   does on its own, and full calibration, an optional upgrade: a camera's
   frames are stamped earlier by its picture delay, measured per camera
   and format against the host clock by a calibration run (`msr
@@ -124,8 +124,8 @@ D28).
   microphone (by UID) are left out, as a suspended camera is; they join
   when it opens (the lid watch, beside the camera and audio input
   watches), the lid's closing and opening are events. An audio input
-  that hears no calibration tone while another input of the run does
-  is kept as not measurable, never over a measured delay.
+  that hears no calibration tone while another input of the run is
+  calibrated is kept as not measurable, never over a measured delay.
   Every video file's last frame is the last tick before the stop moment,
   never before its start; a calibrated camera's capture runs on at Stop
   by its picture delay and a margin.
