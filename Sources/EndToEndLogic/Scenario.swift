@@ -91,6 +91,14 @@ public struct Scenario: Sendable {
         self.stopAt = stopAt
     }
 
+    /// When a recording ended by its duration stopped, in seconds after its start: `msr record --duration` counts from
+    /// the common start (D94), which the earliest file in `recording.json` starts at, its first tick at or after it; nil
+    /// without a file.
+    public func stoppedByItsDuration(manifest: JSONValue) -> Double? {
+        let starts = ["files", "audioFiles"].flatMap { manifest[$0]?.array ?? [] }.compactMap { $0["start"]?.number }
+        return starts.min().map { $0 + stopAt }
+    }
+
     /// How long after its stop a recording stopped by a signal ends by its
     /// own `--duration`, should the driver have been killed before sending it.
     public static let ceilingMargin = 120.0

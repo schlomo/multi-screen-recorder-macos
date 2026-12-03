@@ -339,7 +339,15 @@ final class Driver {
                           event: $0.event, screenUUID: $0.uuid)
         }
         let virtual = Scenario.virtualScreenExpectation(changes)
-        let stopped = scenario.stop == .duration ? scenario.stopAt : seconds(stoppedAt)
+        let stopped: Double
+        if scenario.stop == .duration {
+            guard let byItsDuration = scenario.stoppedByItsDuration(manifest: manifest) else {
+                return failures + ["recording.json lists no file, so the stop by the duration is not known"]
+            }
+            stopped = byItsDuration
+        } else {
+            stopped = seconds(stoppedAt)
+        }
         let expectation = ManifestExpectation(
             app: "Multi Screen Recorder \(version)", settings: scenario.settings,
             ending: scenario.stop == .kill ? .killed(at: stopped) : .finalized, stoppedAt: stopped,

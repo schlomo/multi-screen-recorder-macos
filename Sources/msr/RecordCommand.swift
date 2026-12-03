@@ -118,7 +118,7 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
         if let duration = record.duration {
             Task { [weak self] in
                 while let self, !self.isStopping {
-                    if let recorder = self.session?.recorder, recorder.elapsedSeconds >= Double(duration.seconds) {
+                    if let seconds = self.session?.recorder?.secondsSinceTheCommonStart, seconds >= Double(duration.seconds) {
                         self.stopRequested()
                         return
                     }

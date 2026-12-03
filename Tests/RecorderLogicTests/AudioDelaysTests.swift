@@ -31,7 +31,7 @@ import Testing
     /// A calibrated input's sound is already on the host clock (D94); one alone is placed by its lag like any input,
     /// the earliest input being the mix's zero.
     @Test func aCalibratedInputAloneIsPlacedByItsLag() {
-        var delays = AudioDelays(calibrated: ["R"])
+        var delays = AudioDelays(calibrated: ["R": 0.02])
         let first = delays.update(files: recorded(["a.mov"]), reference: "r.mov")
         #expect(rounded(first.earlierBy) == ["r.mov": 0, "a.mov": nil])
         let measured = delays.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": -0.04], at: 20)
@@ -41,10 +41,60 @@ import Testing
     /// Two calibrated inputs are both on the host clock: a lag measured between them is taken as 0, as a repeating sound
     /// can fool the measurement by a hundred milliseconds (D94); an input not calibrated is placed by its lag.
     @Test func aLagBetweenTwoCalibratedInputsIsTakenAsZero() {
-        var delays = AudioDelays(calibrated: ["R", "A"])
+        var delays = AudioDelays(calibrated: ["R": 0.02, "A": 0.5])
         let outcome = delays.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov", lags: ["a.mov": 0.12, "b.mov": 0.3], at: 20)
         #expect(rounded(outcome.earlierBy) == ["r.mov": 0, "a.mov": 0, "b.mov": 0.3])
         #expect(outcome.lines.contains("a.mov: lag 120 ms late taken as 0, as a.mov and r.mov are both calibrated"), "\(outcome.lines)")
+    }
+
+    /// Two calibrated inputs are both on the host clock, so an input joins the guide track at the reference's audio
+    /// delay from the first update, without waiting for a counted window (D94); one beside a reference not calibrated
+    /// waits for its window.
+    @Test func aCalibratedInputJoinsTheGuideTrackFromTheStartBesideACalibratedReference() {
+        var delays = AudioDelays(calibrated: ["R": 0.02, "A": 0.5])
+        let first = delays.update(files: recorded(["a.mov", "b.mov"]), reference: "r.mov")
+        #expect(rounded(first.earlierBy) == ["r.mov": 0, "a.mov": 0, "b.mov": nil])
+        #expect(rounded(first.delays) == ["r.mov": 0, "a.mov": 0])
+        #expect(delays.shown("a.mov") == .synced(0, carriedOver: false))
+        #expect(first.lines.contains("a.mov: audio delay 0 ms, as a.mov and r.mov are both calibrated"), "\(first.lines)")
+        var beside = AudioDelays(calibrated: ["A": 0.5])
+        #expect(beside.update(files: recorded(["a.mov"]), reference: "r.mov").earlierBy == ["r.mov": 0, "a.mov": nil])
+    }
+
+    /// The mix waits `guideTrackDelay` for every input placed up to `guideTrackSyncLimit` earlier: a calibrated input's
+    /// sound comes its audio input delay late on top of that, so one whose audio input delay and placement add up to
+    /// more would reach the mix after its place was mixed. It is not mixed and shown apart, as its calibration no longer
+    /// fits (D94); at the limit it is mixed.
+    @Test func aCalibratedInputWhoseSoundComesTooLateForTheMixIsNotInTheGuideTrack() {
+        var late = AudioDelays(calibrated: ["A": 0.6])
+        let outcome = late.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.3], at: 20)
+        #expect(rounded(outcome.earlierBy) == ["r.mov": 0, "a.mov": nil])
+        #expect(late.shown("a.mov") == .notInTheGuideTrack(apart: 0.3))
+        #expect(outcome.lines.contains { $0.hasPrefix("a.mov: not in the guide track, its sound comes 600 ms late") }, "\(outcome.lines)")
+        var fits = AudioDelays(calibrated: ["A": 0.5])
+        let fitting = fits.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.3], at: 20)
+        #expect(rounded(fitting.earlierBy) == ["r.mov": 0, "a.mov": 0.3])
+    }
+
+    /// The lowest-numbered calibrated input is the reference (D94): its sound is on the host clock. One that delivers
+    /// after another became the reference takes it over while no window has counted yet, as nothing synced is lost;
+    /// after that the reference in use stays (D85, D90). An input with an audio delay still goes before one without when
+    /// the reference is lost, a calibrated one first.
+    @Test func aCalibratedInputIsPreferredAsTheReference() {
+        let a = AudioDelays.Candidate(file: "a.mov", uid: "A", number: 1)
+        let b = AudioDelays.Candidate(file: "b.mov", uid: "B", number: 2)
+        let c = AudioDelays.Candidate(file: "c.mov", uid: "C", number: 3)
+        var delays = AudioDelays(calibrated: ["B": 0.1, "C": 0.1])
+        #expect(delays.reference(among: [a, b, c]) == b)
+        _ = delays.update(files: ["a.mov": "A"], reference: "a.mov")
+        #expect(delays.reference(among: [a]) == a)
+        #expect(delays.reference(among: [a, c]) == c)
+        _ = delays.update(files: ["a.mov": "A", "b.mov": "B"], reference: "a.mov", lags: ["b.mov": 0.1], at: 20)
+        #expect(delays.reference(among: [a, b, c]) == a)
+        let d = AudioDelays.Candidate(file: "d.mov", uid: "D", number: 4)
+        _ = delays.update(files: ["a.mov": "A", "b.mov": "B", "d.mov": "D"], reference: "a.mov", lags: ["d.mov": 0.2], at: 30)
+        #expect(delays.reference(among: [c, d]) == d)
+        #expect(delays.reference(among: [b, c, d]) == b)
     }
 
     /// An input whose file had sound in 3 measurements without a counted window has no clear sound to sync; it

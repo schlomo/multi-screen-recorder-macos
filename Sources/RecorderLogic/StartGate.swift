@@ -59,4 +59,7 @@ public final class StartGate: Sendable {
             return state.start
         }
     }
+
+    /// The nanoseconds from the common start to `now`, nil while it is not decided.
+    public func sinceTheCommonStart(at now: Int64) -> Int64? { start(delivered: nil, at: now).map { now - $0 } }
 }

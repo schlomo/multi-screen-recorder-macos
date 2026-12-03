@@ -194,6 +194,12 @@ final class AudioCapture: @unchecked Sendable {
         /// Everything not taken by the writer yet, gathered samples included.
         var waitingSamples: Int64 { waiting.reduce(gatheredSamples) { $0 + $1.chunk.count } }
 
+        /// The end of everything given to the file, written or waiting, in samples from its first tick.
+        var end: Int64 {
+            if !gathered.isEmpty { return gatheredPosition + gatheredSamples }
+            return waiting.last.map { $0.position + $0.chunk.count } ?? written
+        }
+
         /// Samples join the gathered ones, which they follow without a gap.
         mutating func gather(_ channels: [[Float]], at position: Int64) {
             if gathered.isEmpty {
@@ -323,7 +329,7 @@ final class AudioCapture: @unchecked Sendable {
                 isEnding = true
                 flushCorrection()
             }
-            finishFile()
+            finishFile(isPaddedToTheStopMoment: true)
             leaveGuide()
             context.startGate.withdraw(gateSource, at: now())
             return finishing
@@ -441,9 +447,12 @@ final class AudioCapture: @unchecked Sendable {
                     }
                 case .noAudioStarted(let frame):
                     finishFile()
+                    // The recording ended before it (D94).
+                    guard endAt.map({ time(offset + frame) < $0 }) ?? true else { continue }
                     reports.event(RecordingEvent(at: time(offset + frame), event: .noAudioStarted, audioSource: name))
                     reports.noAudio(true)
                 case .noAudioStopped(let frame):
+                    guard endAt.map({ time(offset + frame) < $0 }) ?? true else { continue }
                     reports.event(RecordingEvent(at: time(offset + frame), event: .noAudioStopped, audioSource: name))
                     reports.noAudio(false)
                 }
@@ -581,8 +590,9 @@ final class AudioCapture: @unchecked Sendable {
 
     /// Ends the current file, if any: the samples still waiting are written
     /// for at most the drain timeout, then it is finalized. Its end counts
-    /// only what the writer took; the rest is lost (`lostSamples`).
-    private func finishFile(endedByFailedCapture: Bool = false) {
+    /// only what the writer took; the rest is lost (`lostSamples`). Ended by Stop, a file whose audio ends before the
+    /// stop moment is padded with silence up to it (D94).
+    private func finishFile(endedByFailedCapture: Bool = false, isPaddedToTheStopMoment: Bool = false) {
         let fileCorrection = fileApplied.end - fileApplied.start
         let clockDriftPpm = correction.status.clockDriftPpm
         timeline = nil
@@ -597,6 +607,7 @@ final class AudioCapture: @unchecked Sendable {
         finishing.append(Task {
             // No longer open: only this task uses the writer from here on.
             var file = file
+            if isPaddedToTheStopMoment, let endsAt, endsAt > file.end { file.addSilence(endsAt - file.end, at: file.end) }
             file.closeGathered()
             var (failure, lost) = await Self.drain(&file, timeout: drainTimeout, name: name)
             var entry = file.entry

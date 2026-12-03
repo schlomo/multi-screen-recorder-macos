@@ -116,11 +116,11 @@ public struct AudioDelays: Sendable {
         1 + newest.keys.filter { $0 != anchor && countedWindows[$0, default: 0] >= RecorderValues.audioDelayGroupWindows }.count
     }
 
-    /// The calibrated inputs, by their devices' UIDs: their sound is placed earlier by their audio input delay as it
+    /// The calibrated inputs' audio input delays, by their devices' UIDs: their sound is placed earlier by it as it
     /// comes, so it is on the host clock (D94).
-    private let calibrated: Set<String>
+    private let calibrated: [String: Double]
 
-    public init(calibrated: Set<String> = []) {
+    public init(calibrated: [String: Double] = [:]) {
         self.calibrated = calibrated
     }
 
@@ -188,6 +188,13 @@ public struct AudioDelays: Sendable {
             lines.append("reference \(referenceFile!) → \(reference): lags re-based onto the anchor by \(AudioDelay.text(base))")
         }
         referenceFile = reference
+        // Two calibrated inputs are both on the host clock: the input joins at once, its lag 0 (D94).
+        if calibrated[referenceUID] != nil {
+            for (name, uid) in newest.sorted(by: { $0.key < $1.key }) where calibrated[uid] != nil && delay(of: name) == nil {
+                files[name]!.applied.add(base, at: at, against: referenceUID)
+                lines.append("\(name): audio delay \(AudioDelay.text(base)), as \(name) and \(reference) are both calibrated")
+            }
+        }
         for name in unclear.sorted() where files[name] != nil {
             files[name]!.unclear += 1
             if files[name]!.unclear == RecorderValues.audioDelayUnclearMeasurements, delay(of: name) == nil {
@@ -201,7 +208,7 @@ public struct AudioDelays: Sendable {
                 continue
             }
             // Two calibrated inputs are both on the host clock: the calibration decides (D94).
-            let bothCalibrated = calibrated.contains(newest[name]!) && calibrated.contains(referenceUID)
+            let bothCalibrated = calibrated[newest[name]!] != nil && calibrated[referenceUID] != nil
             if bothCalibrated, lag != 0 {
                 lines.append("\(name): lag \(AudioDelay.text(lag)) taken as 0, as \(name) and \(reference) are both calibrated")
             }
@@ -211,10 +218,17 @@ public struct AudioDelays: Sendable {
         }
 
         let delays = Dictionary(uniqueKeysWithValues: self.newest.compactMap { uid, name in delay(of: name).map { (uid, $0) } })
-        let mixed = GuideTrackMembership.mixed(delays, reference: referenceUID)
-        let mixedDelays = delays.filter { mixed.contains($0.key) }
+        var mixed = GuideTrackMembership.mixed(delays, reference: referenceUID)
         // The earliest input is the zero (D80); a calibrated input's sound is already shifted onto the host clock (D94).
-        let zero = mixedDelays.values.min() ?? 0
+        let zero = delays.filter { mixed.contains($0.key) }.values.min() ?? 0
+        // The mix waits for sound placed up to `guideTrackSyncLimit` earlier; a calibrated input's comes its audio input
+        // delay later still, so one beyond that would reach the mix after its place was mixed: its calibration no
+        // longer fits (D94). The earliest is placed by nothing and stays, so the zero holds.
+        let tooLate = mixed.filter { uid in
+            calibrated[uid].map { $0 + delays[uid]! - zero > RecorderValues.guideTrackSyncLimit + GuideTrackMembership.tolerance } ?? false
+        }
+        mixed.subtract(tooLate)
+        let mixedDelays = delays.filter { mixed.contains($0.key) }
         var outcome = Outcome()
         apart = [:]
         for (uid, name) in self.newest {
@@ -226,6 +240,11 @@ public struct AudioDelays: Sendable {
         // By delay, then by file name, so inputs with the same delay name the same zero every time.
         let byDelay = mixedDelays.map { (delay: $0.value, name: self.newest[$0.key]!) }.sorted { ($0.delay, $0.name) < ($1.delay, $1.name) }
         let zeroName = byDelay.first?.name
+        for uid in tooLate.sorted() {
+            lines.append("\(self.newest[uid]!): not in the guide track, its sound comes \(Self.milliseconds(calibrated[uid]!)) late by its "
+                + "calibration and would be placed \(Self.milliseconds(delays[uid]! - zero)) earlier, beyond the "
+                + "\(Self.milliseconds(RecorderValues.guideTrackSyncLimit)) the mix waits for: calibrate it again")
+        }
         for name in carriedOver {
             lines.append("\(name): \(apart[name] == nil ? "in the guide track" : "not in the guide track") with the carried-over audio delay")
         }
@@ -275,13 +294,18 @@ public struct AudioDelays: Sendable {
         return measurement
     }
 
-    /// The reference among `candidates` (D80, D85): the reference in use while it is one of them, else the
+    /// The reference among `candidates` (D80, D85, D94): the reference in use while it is one of them, else the
     /// lowest-numbered one that has an audio delay, its own audio delay turning the lags into ones against the
-    /// anchor; with none such, the lowest-numbered one, which becomes the new anchor.
+    /// anchor; with none such, the lowest-numbered one, which becomes the new anchor. A calibrated one goes first, its
+    /// sound on the host clock, and takes over from a reference in use not calibrated while no window has counted since
+    /// the anchor became the anchor, as nothing synced is lost then.
     public func reference(among candidates: [Candidate]) -> Candidate? {
-        let byNumber = candidates.sorted { $0.number < $1.number }
-        return referenceDevice.flatMap { uid in candidates.first { $0.uid == uid } }
-            ?? byNumber.first { hasAudioDelay($0.file, device: $0.uid) } ?? byNumber.first
+        let ordered = candidates.sorted { (calibrated[$0.uid] == nil ? 1 : 0, $0.number) < (calibrated[$1.uid] == nil ? 1 : 0, $1.number) }
+        if let inUse = referenceDevice.flatMap({ uid in candidates.first { $0.uid == uid } }) {
+            guard calibrated[inUse.uid] == nil, countedWindows.isEmpty else { return inUse }
+            return ordered.first { calibrated[$0.uid] != nil } ?? inUse
+        }
+        return ordered.first { hasAudioDelay($0.file, device: $0.uid) } ?? ordered.first
     }
 
     /// The audio delays after `measurement`: its counted windows' lags and unclear files, each window's line,
