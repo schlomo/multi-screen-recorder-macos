@@ -4,6 +4,8 @@ import Testing
 
 @Suite struct CalibrationAnalysisTests {
     static let aimed = [2.0, 3.4, 4.9, 6.2, 7.7, 9.0, 10.5, 11.8, 13.3, 14.6]
+    /// The rise needed these series are read with: a screen's, which a camera with a restless picture needed too.
+    static let needed = CalibrationAnalysis.screenFlashRiseNeeded
     static let rate = 48_000.0
 
     /// A camera's frames at 30 fps, bright from `delay` after each aimed time for 0.1 s.
@@ -30,7 +32,7 @@ import Testing
 
     @Test func aCameraSeeingTheFlashesHasItsPictureDelayWithinAFrameAndAllAgree() throws {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
-        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed)
+        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed)
         #expect(flashes.count == 10)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(abs(found.delay - 0.185) < 1.0 / 30)
@@ -53,9 +55,9 @@ import Testing
     /// just before the flash aimed at 8.228 s is the page moving, not that flash: a camera sees no flash before
     /// the screens show it.
     @Test func aBrioWhoseFlashesRiseOverSeveralFramesIsCalibrated() throws {
-        let flashes = CalibrationAnalysis.flashes(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed)
+        let flashes = CalibrationAnalysis.flashes(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed, needed: Self.needed)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioFlashSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
-        let details = CalibrationAnalysis.flashDetails(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed)
+        let details = CalibrationAnalysis.flashDetails(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed, needed: Self.needed)
         #expect(details.allSatisfy { ($0.found ?? $0.aimed) >= $0.aimed - CalibrationAnalysis.flashEarliest }, "\(details.map(\.text))")
         #expect(found.agreeing == 7, "\(found)")
         #expect(abs(found.delay - 0.070) < 0.001, "\(found)")
@@ -66,7 +68,7 @@ import Testing
     /// search window, so it is not taken; the other 9 agree.
     @Test func aBrioWhoseAutoExposureReboundsAfterEachFlashIsTimedAtTheFlash() throws {
         let flashes = CalibrationAnalysis.flashes(
-            times: BrioReboundSeries.times, lumas: BrioReboundSeries.lumas, aimed: BrioReboundSeries.aimed)
+            times: BrioReboundSeries.times, lumas: BrioReboundSeries.lumas, aimed: BrioReboundSeries.aimed, needed: Self.needed)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioReboundSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(found.agreeing == 9, "\(found)")
         #expect(abs(found.delay - 0.073) < 0.001, "\(found)")
@@ -86,19 +88,19 @@ import Testing
                 frame += 1
             }
         }
-        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: BrioReboundSeries.aimed)
+        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: BrioReboundSeries.aimed, needed: Self.needed)
         let found = CalibrationAnalysis.delay(of: flashes, aimed: BrioReboundSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes)
         #expect(found.map { !CalibrationAnalysis.accepts($0, within: Calibration.pictureDelays) } ?? true, "\(String(describing: found))")
     }
 
     @Test func aSlowDriftIsNotAFlash() {
         let (times, lumas) = cameraRising(rise: 0.2, over: 20)
-        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed).isEmpty)
+        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed).isEmpty)
     }
 
     @Test func aRiseOverThreeFramesIsTimedAtTheFrameHalfwayUp() throws {
         let (times, lumas) = cameraRising(rise: 0.09, over: 3)
-        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed)
+        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed)
         #expect(flashes.count == 10)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(abs(found.delay - 0.2 - 2.0 / 30) < 1e-9)
@@ -106,12 +108,12 @@ import Testing
 
     @Test func aRiseBelowWhatIsNeededIsNotAFlash() {
         let (times, lumas) = cameraRising(rise: 0.03, over: 2)
-        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed).isEmpty)
+        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed).isEmpty)
     }
 
     @Test func aCameraNotSeeingTheFlashesHasNone() {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.01)
-        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed).isEmpty)
+        #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed).isEmpty)
     }
 
     @Test func theLargestGroupCountsItsSignals() throws {
@@ -246,7 +248,7 @@ import Testing
 
     @Test func aSeenFlashHasItsTimeAndItsBrightnessRise() throws {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
-        let details = CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed)
+        let details = CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed)
         #expect(details.count == 10)
         let first = try #require(details.first)
         #expect(first.kind == .flash && first.aimed == 2.0)
@@ -257,7 +259,7 @@ import Testing
 
     @Test func aFlashNotSeenHasNoTimeButTheLargestRiseInItsWindow() throws {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.01)
-        let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed).first)
+        let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed).first)
         #expect(first.found == nil)
         #expect(abs(first.measure - 0.01) < 1e-9)
         #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.040 needed", "\(first.text)")
@@ -266,7 +268,7 @@ import Testing
     @Test func aRiseThatOnlyClimbsBackSaysItsTopIsTooLow() throws {
         let times = (0..<90).map { Double($0) / 30 }
         let lumas = times.map { $0 >= 2.1 && $0 < 2.2 ? 0.2 : 0.3 }
-        let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: [2.0]).first)
+        let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: [2.0], needed: Self.needed).first)
         #expect(first.found == nil)
         #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.10 from 0.20 to 0.30 in 1 frame, a top 0.040 above 0.30 needed", "\(first.text)")
     }

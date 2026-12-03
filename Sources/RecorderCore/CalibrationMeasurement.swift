@@ -52,19 +52,20 @@ public enum CalibrationMeasurement {
                 continue
             }
             let shifted = times.map { $0 + file.start }
-            var found: [Double] = []
-            if let signal = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes) {
-                found = CalibrationAnalysis.flashes(times: shifted, lumas: signal.lumas, aimed: flashes, needed: signal.needed)
+            var agreement: CalibrationAnalysis.Agreement?
+            let (signal, why) = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes)
+            if let signal {
+                agreement = signal.agreement(times: shifted, aimed: flashes)
                 outcome.details.append(String(
-                    format: "%@: brightness of %@ from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, signal.text,
+                    format: "%@: brightness of %@, from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, why,
                     signal.lumas.min() ?? 0, signal.lumas.max() ?? 0, signal.needed, signal.quiet))
                 outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: signal.lumas, aimed: flashes, needed: signal.needed)
                     .map { "\(file.name): \($0.text)" }
             } else {
-                outcome.details.append("\(file.name): no part of its picture follows the flashes")
+                outcome.details.append("\(file.name): \(why)")
             }
             let row = CalibrationResultRow(
-                source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes, within: CalibrationAnalysis.agreementOfFrameTimes), signals: flashes.count,
+                source: source, agreement: agreement, signals: flashes.count,
                 range: Calibration.pictureDelays)
             if let delay = row.keptDelay {
                 outcome.calibration.cameras.append(Calibration.Camera(
@@ -100,7 +101,8 @@ public enum CalibrationMeasurement {
                         let (times, regions) = try await CalibrationReader.brightness(
                             of: folder.appending(path: screen.name), from: max(0, from - screen.start))
                         screens.append(CalibrationAnalysis.flashes(
-                            times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes))
+                            times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
+                            needed: CalibrationAnalysis.screenFlashRiseNeeded))
                     } catch {
                         outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
                         isUnreadable = true

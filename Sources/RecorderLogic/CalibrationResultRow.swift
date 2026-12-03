@@ -79,7 +79,7 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noSignal where isCamera: "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it"
         case .noSignal where source.kind == .systemAudio: "heard no calibration tone"
         case .noSignal: "heard no calibration tone: is it on and can it hear the speaker?"
-        case .disagree: isCamera ? "saw too few clear flashes: hold a sheet of white paper in front of it and calibrate again" : "the calibration tones disagree: calibrate again"
+        case .disagree: isCamera ? "saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again" : "the calibration tones disagree: calibrate again"
         case .notPlausible(let delay): "not plausible (\(Self.ms(delay)) ms): calibrate again"
         case .noTonePlayed: "no calibration tone played: the sound output is not built in or wired"
         case .noPictureRecorded: "no picture recorded: calibrate again"

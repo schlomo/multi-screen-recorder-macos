@@ -1,11 +1,12 @@
 /// A Logitech BRIO and a DJI Osmo Pocket 4P facing the owner in a lit room, recorded on the owner's Mac on 2026-12-03
-/// 20:54 (Europe/Berlin) while 10 flashes were aimed, no paper held up: each region's mean brightness (0 to 255) per
-/// 30 fps frame, read as `CalibrationReader` reads it, on the 16 by 9 grid of regions, numbered row by row from the
-/// top left. Read so, the whole picture rose only 0.034 to 0.039 (BRIO) and 0.018 to 0.029 (Osmo) at each flash, the
-/// regions the choice keeps from all 144 0.045 to 0.182 (8 regions, BRIO) and 0.066 to 0.096 (14 regions, Osmo). Kept
-/// here are a few of the regions facing the screens and enough of the rest, the most restless first, that their mean,
-/// as the whole picture does, shows too few flashes. The series starts at 5.0 s on the shared clock (its file started
-/// at 3.0 s).
+/// 20:54 (Europe/Berlin) while 10 flashes were aimed, no paper held up: each region's mean brightness (0 to 255) per 30
+/// fps frame, read as `CalibrationReader` reads it, on the 16 by 9 grid of regions, numbered row by row from the top
+/// left. Read so, the whole picture rose only 0.034 to 0.039 (BRIO) and 0.018 to 0.029 (Osmo) at each flash; of all 144
+/// regions, the choice keeps 2 for the BRIO, rising 0.21 to 0.23 (86 ms), and 4 for the Osmo, rising 0.08 to 0.13 (186
+/// ms). Kept here are the regions facing the screens and some of the rest, the most restless first: for the BRIO enough
+/// that their mean, as the whole picture does, shows too few flashes at a screen's rise needed. The series starts at
+/// 5.0 s on the shared clock (its file started at 3.0 s), just before the first flash, to keep it short: read from the
+/// countdown, 2 s before it, all 144 regions give the same delays.
 enum RoomFlashSeries {
     static let start = 5.0
     static let aimed = [5.214, 6.639, 8.023, 9.323, 10.857, 12.407, 13.616, 15.216, 16.542, 18.142]
@@ -14,8 +15,8 @@ enum RoomFlashSeries {
     static let brioRegions = [138, 139, 74, 88, 89, 103, 73, 119, 12, 43, 5, 75, 24, 42, 134, 44, 120, 133, 4, 143]
     /// Per frame, each region's brightness from 0 to 1, in the order of `brioRegions`.
     static let brio = frames(brioValues)
-    /// The Osmo's regions kept: the first 4 face the screens, the rest are where the owner moves.
-    static let osmoRegions = [77, 108, 78, 92, 59, 44, 74, 90, 75, 137, 88, 121, 45, 43]
+    /// The Osmo's regions kept: the first 7 face the screens, the rest are where the owner moves.
+    static let osmoRegions = [77, 108, 78, 92, 124, 125, 142, 59, 44, 74, 90, 75, 137, 88, 121, 45, 43]
     /// Per frame, each region's brightness from 0 to 1, in the order of `osmoRegions`.
     static let osmo = frames(osmoValues)
 
@@ -319,6 +320,42 @@ enum RoomFlashSeries {
         6a6a6a6a6a6a6a6a6a6a6a6a6b6b6b6e8484806d6b6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6b6a6a6a6b6b6b6a6b6a6b6a6a6a6a6a
         6a6a6a6a6a6a6a6f83837e6c6a69696969696a6a6b6b6b6b6b6b6b6b6b6b6b6b6b6b6c6c6c6b6c7f8383838382828281818180807f7d7e7e
         7d7d6f685d5247
+        """,
+        // 124
+        """
+        2221212121212121202b35303c3f3b2b293c5660625c56545354575b60646767666362605d5954504d4a4847464545454545454545454656
+        5656464544434241403f3f3e3e3d3d3c3c3b3b3a3a3a39393a3a3c3c3d3c3b3a39383736363534343f444437323131302f2f2f2f2f2f2f2e
+        2e2d2d2c2c2c2c2b2b2b2b2b2b2a2a2a2a2a29292929293438382c2727272727272727272727272727272726262727272727272727282828
+        28282828282828282828282829363a3a2e2a2929292929292929292929292929292928292828282828282828282828272727272727272627
+        262626273535332626262525252525252525252525252525252525262626262626262626262626263336362a272727272727272727272727
+        2727272727272727272727272727272727272626262626262626262626262626323434272626262525252525252525252525252526262626
+        2626262626262627272727272727272a37373428282828282727272727272727272727272727272727272727272727272727272727272727
+        272727272727272a36363227262626262626262727272727272828282828282828282929292929383939393a3a3a3a39393939383633302f
+        2e2e32383c3a32
+        """,
+        // 125
+        """
+        2221222120202020201f1e203948452d23242427303a404344444342403d3b37322e2a2726242322212120202020202020201f1f1f1f2031
+        31301f1f1f1f1f1f1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1d1d1d1e1e1e1d1d1d1d1d1d1d1d1d2b3131231e1e1d1d1d1d1d1d1d1d1d1d
+        1d1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1d1d1d1d2c3131221c1c1c1c1c1c1c1c1c1c1c1b1b1b1b1b1c1c1c1c1c1b1b1b1b1b1b1b1b
+        1b1c1c1c1c1c1c1c1c1c1c1c1c2d3333231d1d1d1d1d1d1d1d1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c
+        1c1b1b1d30302d1c1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b2c2f2f201b1b1b1b1b1b1b1b1b1b1b1b
+        1b1b1b1b1b1b1b1b1b1b1b1b1c1c1c1c1c1c1c1b1b1b1b1b1b1b1b1b1b1b1b1b2c2f2f1d1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b
+        1b1b1b1b1b1b1b1b1c1c1c1c1c1c1c2030302c1e1d1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c
+        1c1c1c1c1c1c1c2030302b1d1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1d1d1d1d1d1d1d1d1d2f313131313130303030302f2f3031363b
+        3d3d3930282628
+        """,
+        // 142
+        """
+        2522222527292826252525253a4041322d2f32312d2a2928282828292a2b2c2d2f2f2f2e2c2a282625242424242526262627272728282a43
+        43422b2a29292929282828282828272727272727272626252423201e1d1c1c1b1b1b1b1b1b1c1c1c2c3333241f1d1d1d1d1d1d1c1c1c1c1c
+        1c1c1c1c1c1c1c1d1d1d1d1d1d1d1d1e1e1e1e1e1e1e1e2c3232262020202020202020202020202121212121212121212121212121212121
+        2121212121212121212121212030353527222121202020202020202020202020202020202020201f1f1f1f1f1f2020202020202020202020
+        2020202232322f21202020202020202020202020201f1f2020201f1f1f1f1f1f1f1f1f1f1f1f1f1f2e3030231f1f1f1f1f1f1f1f1f1f1f1f
+        1f1f1f1f1f1f1f1f1f1f1f1f1f202020202020202020202020202020202020202e303021202020202020202020201f1f1f1f1f1f1f1f1f20
+        2020202020202020202020202020202332322e21202020202020202020202020202020202020202020202020202020202020202020202020
+        202020202020202431312d2220202020202020202020202020212121212121212222222222222233343434343434343434333332312f2c2c
+        2c2c2f31302d2a
         """,
         // 59
         """

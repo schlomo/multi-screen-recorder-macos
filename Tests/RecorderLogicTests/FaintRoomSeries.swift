@@ -1,9 +1,11 @@
 /// A Logitech BRIO and a DJI Osmo Pocket 4P facing the owner in a lamp-lit room, recorded on the owner's Mac on
 /// 2026-12-03 21:25 (Europe/Berlin) while 10 flashes were aimed, no paper held up: each region's mean brightness (0 to
 /// 255) per 30 fps frame, read as `CalibrationReader` reads it, on the 16 by 9 grid of regions, numbered row by row
-/// from the top left. The BRIO saw the flashes clearly (92 ms, 10 of 10); the Osmo's regions rose at each flash, but
-/// only 0.012 to 0.018, about 3 to 4 brightness levels, too little to time them: it was refused (2 of 10). The series
-/// starts at 5.0 s on the shared clock (its file started at 3.0 s).
+/// from the top left. The BRIO saw the flashes clearly (92 ms, 10 of 10); the Osmo's regions rose at each flash only
+/// 0.012 to 0.018, about 3 to 4 brightness levels, but between the flashes hardly at all: with the rise needed its
+/// stillness allows they time all 10 (198 ms). The series starts at 5.0 s on the shared clock (its file started at
+/// 3.0 s), just before the first flash, to keep it short: read from the countdown, 2 s before it, all 144 regions
+/// give the same delays.
 enum FaintRoomSeries {
     static let start = 5.0
     static let aimed = [5.149, 6.641, 7.950, 9.342, 10.917, 12.134, 13.551, 14.835, 16.102, 17.402]
