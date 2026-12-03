@@ -21,6 +21,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case noPictureRecorded
         /// The system audio has no screen file to compare with.
         case noScreenRecorded
+        /// A screen file could not be read, so the system audio has nothing to compare with.
+        case screenFileUnreadable
     }
 
     public var source: SourceCell
@@ -78,6 +80,7 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noTonePlayed: "no calibration tone played: the sound output is not built in or wired"
         case .noPictureRecorded: "no picture recorded: calibrate again"
         case .noScreenRecorded: "no screen recorded to compare with"
+        case .screenFileUnreadable: "a screen file could not be read: calibrate again"
         }
     }
 

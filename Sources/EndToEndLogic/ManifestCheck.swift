@@ -40,7 +40,8 @@ public struct ManifestCheck {
         "name", "audioSource", "audioSourceUID", "channels", "start", "end", "timecode", "state", "clockDriftPpm",
         "clockDriftCorrection", "inputVolume", "audioInputDelay", "delays",
     ]
-    static let systemAudioFileKeys = audioInputFileKeys.subtracting(["audioSourceUID", "inputVolume"])
+    static let systemAudioFileKeys = audioInputFileKeys.subtracting(["audioSourceUID", "inputVolume", "audioInputDelay"])
+        .union(["systemAudioDelay"])
     static let systemAudioSource = "System audio"
     static let systemAudioLabel = "Audio 0 - System"
     /// The events that end a file by a failure (recorder.md, "Output on disk").

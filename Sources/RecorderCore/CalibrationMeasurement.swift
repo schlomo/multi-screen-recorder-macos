@@ -6,10 +6,13 @@ public struct CalibrationOutcome: Sendable {
     public var calibration: Calibration
     /// The cameras', then the system audio's, then the audio inputs', as the start window lists them.
     public var rows: [CalibrationResultRow]
+    /// What went wrong reading the files, one line each, told beside the table.
+    public var errors: [String]
 
-    public init(calibration: Calibration, rows: [CalibrationResultRow]) {
+    public init(calibration: Calibration, rows: [CalibrationResultRow], errors: [String] = []) {
         self.calibration = calibration
         self.rows = rows
+        self.errors = errors
     }
 
     public var everyCameraMeasured: Bool { rows.filter { $0.source.kind == .camera }.allSatisfy { $0.keptDelay != nil } }
@@ -18,17 +21,27 @@ public struct CalibrationOutcome: Sendable {
 public enum CalibrationMeasurement {
     /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file, against
     /// the flashes and calibration tones (seconds on the recording's shared clock), and the system audio delay against
-    /// the screen files' flashes; `formats` are the camera files' formats, by file name.
+    /// the screen files' flashes; `formats` are the camera files' formats, by file name; `cameras` the cameras the run
+    /// was recording, each of which gets a row, also when it has no file.
     public static func measure(
-        folder: URL, manifest: RecordingManifest, flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
+        folder: URL, manifest: RecordingManifest, cameras: [CameraTracker.Source], flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
     ) async throws -> CalibrationOutcome {
         var outcome = CalibrationOutcome(calibration: Calibration(), rows: [])
         func number(_ file: String) -> Int { SourceLabel.listPosition(ofFileName: file).number }
         var seen = Set<String>()
         for file in manifest.cameraFiles where seen.insert(file.cameraUniqueID).inserted {
             let source = SourceCell.camera(number(file.name), name: file.camera)
-            guard let format = formats[file.name],
-                  let (times, lumas) = try? await CalibrationReader.brightness(of: folder.appending(path: file.name)) else {
+            guard let format = formats[file.name] else {
+                outcome.errors.append("\(file.name): its format is not known")
+                outcome.rows.append(CalibrationResultRow(source: source, result: .noPictureRecorded))
+                continue
+            }
+            let times: [Double]
+            let lumas: [Double]
+            do {
+                (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: file.name))
+            } catch {
+                outcome.errors.append("\(file.name) could not be read: \(ErrorDetail(error).text)")
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noPictureRecorded))
                 continue
             }
@@ -42,6 +55,11 @@ public enum CalibrationMeasurement {
             }
             outcome.rows.append(row)
         }
+        for camera in cameras where camera.state != .notRecorded && !seen.contains(camera.uniqueID) {
+            guard let number = camera.number else { continue }
+            outcome.errors.append("\(camera.name): no file was recorded")
+            outcome.rows.append(CalibrationResultRow(source: .camera(number, name: camera.name), result: .noPictureRecorded))
+        }
         if let file = manifest.audioFiles.first(where: { $0.audioSourceUID == nil }) {
             let source = SourceCell.systemAudio(isRecorded: true)
             if manifest.files.isEmpty {
@@ -50,18 +68,28 @@ public enum CalibrationMeasurement {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
             } else {
                 var screens: [[Double]] = []
+                var isUnreadable = false
                 for screen in manifest.files {
-                    let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: screen.name))
-                    screens.append(CalibrationAnalysis.flashes(times: times.map { $0 + screen.start }, lumas: lumas))
+                    do {
+                        let (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: screen.name))
+                        screens.append(CalibrationAnalysis.flashes(times: times.map { $0 + screen.start }, lumas: lumas))
+                    } catch {
+                        outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
+                        isUnreadable = true
+                    }
                 }
-                let row = CalibrationResultRow(
-                    source: source,
-                    agreement: CalibrationAnalysis.delay(
-                        of: try await heard(file, in: folder, aimed: tones),
-                        aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes)),
-                    signals: tones.count, range: Calibration.systemAudioDelays)
-                if let delay = row.keptDelay { outcome.calibration.systemAudio = Calibration.SystemAudio(delay: delay, measured: day) }
-                outcome.rows.append(row)
+                if isUnreadable {
+                    outcome.rows.append(CalibrationResultRow(source: source, result: .screenFileUnreadable))
+                } else {
+                    let row = CalibrationResultRow(
+                        source: source,
+                        agreement: CalibrationAnalysis.delay(
+                            of: try await heard(file, in: folder, aimed: tones),
+                            aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes)),
+                        signals: tones.count, range: Calibration.systemAudioDelays)
+                    if let delay = row.keptDelay { outcome.calibration.systemAudio = Calibration.SystemAudio(delay: delay, measured: day) }
+                    outcome.rows.append(row)
+                }
             }
         }
         for file in manifest.audioFiles {

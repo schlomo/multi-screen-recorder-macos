@@ -216,6 +216,16 @@ final class AudioCapture: @unchecked Sendable {
             waiting.append((.silence(count), position))
         }
 
+        /// Pads with silence up to `endsAt` in chunks of at most `stopPaddingChunk`; only when the file's audio ends
+        /// within `noAudioTime` of it, beyond that the no audio event told the gap and the file ends at its audio.
+        mutating func padSilence(to endsAt: Int64) {
+            let rate = Int64(RecorderValues.audioSampleRate)
+            let longest = RecorderValues.noAudioTime.nanoseconds * rate / 1_000_000_000
+            let chunk = RecorderValues.stopPaddingChunk.nanoseconds * rate / 1_000_000_000
+            guard endsAt > end, endsAt - end <= longest else { return }
+            while endsAt > end { addSilence(min(chunk, endsAt - end), at: end) }
+        }
+
         /// The gathered samples wait for the writer as one append.
         mutating func closeGathered() {
             guard !gathered.isEmpty else { return }
@@ -578,7 +588,7 @@ final class AudioCapture: @unchecked Sendable {
                 channels: description.channels, start: TickGrid.recording.seconds(ofTick: firstTick),
                 timecode: context.timecode.text(ofTick: firstTick))
             entry.inputVolume = inputVolume?().map(InputVolumeChanges.rounded)
-            entry.audioInputDelay = calibratedDelay
+            if id == .systemAudio { entry.systemAudioDelay = calibratedDelay } else { entry.audioInputDelay = calibratedDelay }
             open = OpenFile(writer: writer, entry: entry)
             reports.fileStarted(entry)
             return true
@@ -607,7 +617,7 @@ final class AudioCapture: @unchecked Sendable {
         finishing.append(Task {
             // No longer open: only this task uses the writer from here on.
             var file = file
-            if isPaddedToTheStopMoment, let endsAt, endsAt > file.end { file.addSilence(endsAt - file.end, at: file.end) }
+            if isPaddedToTheStopMoment, let endsAt { file.padSilence(to: endsAt) }
             file.closeGathered()
             var (failure, lost) = await Self.drain(&file, timeout: drainTimeout, name: name)
             var entry = file.entry

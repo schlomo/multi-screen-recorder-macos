@@ -315,7 +315,8 @@ green dot (`StartCues`).
 ## Starting sign
 
 "Starting the recording…" centred on every recorded screen from Start
-until the common start; no file holds it. Not the banner, which `msr
+until the common start; a screen file holds it in its first 0.1 to 0.2 s,
+as it starts with the frame held from before the common start. Not the banner, which `msr
 check` and `msr record` print.
 
 ## Green dot
@@ -562,7 +563,7 @@ measured by a calibration run as the median of each calibration tone's
 time in the system audio file less the time its flash appears in the
 screen files, kept at -100 to 200 ms. A calibrated system audio is
 placed earlier by it as an audio input is by its audio input delay; the
-shift applied is the system audio file's `audioInputDelay` in
+shift applied is the system audio file's `systemAudioDelay` in
 `recording.json` (D94). Not the audio delay.
 
 ## Calibration run

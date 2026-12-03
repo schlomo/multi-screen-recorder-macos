@@ -73,14 +73,14 @@ import Testing
 
     /// The mix waits `guideTrackDelay` for every input placed up to `guideTrackSyncLimit` earlier: a calibrated input's
     /// sound comes its audio input delay late on top of that, so one whose audio input delay and placement add up to
-    /// more would reach the mix after its place was mixed. It is not mixed and shown apart, as its calibration no longer
-    /// fits (D94); at the limit it is mixed.
+    /// more would reach the mix after its place was mixed. It is not mixed and shown as its calibration no longer fits (D94); at the limit it is mixed.
     @Test func aCalibratedInputWhoseSoundComesTooLateForTheMixIsNotInTheGuideTrack() {
         var late = AudioDelays(calibrated: ["A": 0.6])
         let outcome = late.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.3], at: 20)
         #expect(rounded(outcome.earlierBy) == ["r.mov": 0, "a.mov": nil])
-        #expect(late.shown("a.mov") == .notInTheGuideTrack(apart: 0.3))
+        #expect(late.shown("a.mov") == .calibrationNoLongerFits)
         #expect(outcome.lines.contains { $0.hasPrefix("a.mov: not in the guide track, its sound comes 600 ms late") }, "\(outcome.lines)")
+        #expect(!outcome.lines.contains { $0.contains("from the others") }, "\(outcome.lines)")
         var fits = AudioDelays(calibrated: ["A": 0.5])
         let fitting = fits.update(files: recorded(["a.mov"]), reference: "r.mov", lags: ["a.mov": 0.3], at: 20)
         #expect(rounded(fitting.earlierBy) == ["r.mov": 0, "a.mov": 0.3])
@@ -105,6 +105,19 @@ import Testing
         _ = delays.update(files: ["a.mov": "A", "b.mov": "B", "d.mov": "D"], reference: "a.mov", lags: ["d.mov": 0.2], at: 30)
         #expect(delays.reference(among: [c, d]) == d)
         #expect(delays.reference(among: [b, c, d]) == b)
+    }
+
+    /// A calibrated input takes over the reference while nothing is synced; the old, uncalibrated anchor then leaves
+    /// the guide track until it is measured against the new reference.
+    @Test func aCalibratedInputTakingOverTheReferenceLeavesTheOldAnchorOutOfTheGuideTrackUntilMeasured() {
+        var delays = AudioDelays(calibrated: ["C": 0.1])
+        _ = delays.update(files: ["a.mov": "A"], reference: "a.mov")
+        let takeover = delays.update(files: ["a.mov": "A", "c.mov": "C"], reference: "c.mov", at: 5)
+        #expect(delays.shown("a.mov") == .notInTheGuideTrackYet)
+        #expect(takeover.earlierBy["a.mov"] == .some(nil))
+        #expect(takeover.earlierBy["c.mov"] != nil)
+        let measured = delays.update(files: ["a.mov": "A", "c.mov": "C"], reference: "c.mov", lags: ["a.mov": 0.2], at: 20)
+        #expect(measured.earlierBy["a.mov"] != nil && measured.earlierBy["a.mov"]! != nil)
     }
 
     /// An input whose file had sound in 3 measurements without a counted window has no clear sound to sync; it

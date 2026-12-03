@@ -13,7 +13,7 @@ final class CalibrationRun: RecorderObserver {
 
     private let tell: @MainActor (String) -> Void
 
-    /// `tell` gets the run's problems as lines, for standard error or the wizard; the recorder's event lines are not told.
+    /// `tell` gets the run's problems and failures as lines, for standard error or the wizard; the recorder's other event lines are not told.
     init(tell: @escaping @MainActor (String) -> Void) {
         self.tell = tell
     }
@@ -45,7 +45,7 @@ final class CalibrationRun: RecorderObserver {
         }
         let summary = await recorder.stop()
         return try await CalibrationMeasurement.measure(
-            folder: recorder.folder, manifest: summary.manifest,
+            folder: recorder.folder, manifest: summary.manifest, cameras: recorder.cameras,
             flashes: times.flashes.map(recorder.seconds(sinceStartOfHost:)),
             tones: times.tones.map(recorder.seconds(sinceStartOfHost:)),
             formats: recorder.cameraFileFormats, day: Date.now.formatted(.iso8601.year().month().day()))
@@ -59,7 +59,10 @@ final class CalibrationRun: RecorderObserver {
     func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {
         if !ofAnEvent { tell(problem.problem) }
     }
-    func recorder(_ recorder: Recorder, eventLine: String, isFailure: Bool) {}
+    /// A failure's line is told, as the problems of the failures are not (`ofAnEvent`); the other event lines are not.
+    func recorder(_ recorder: Recorder, eventLine: String, isFailure: Bool) {
+        if isFailure { tell(eventLine) }
+    }
 }
 
 /// No window shows over the lock screen, so no camera would see a flash.

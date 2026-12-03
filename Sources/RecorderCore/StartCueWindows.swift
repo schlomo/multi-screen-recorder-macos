@@ -24,8 +24,10 @@ public final class StartCueWindows {
         show()
         greenDotEnd = Task { [weak self] in
             try? await Task.sleep(for: .seconds(StartCues.greenDotLength - StartCues.greenDotFadeOut))
-            // Its fade-out ends with its length.
-            self?.show(at: CACurrentMediaTime() + StartCues.greenDotFadeOut)
+            // The dot's end is the end of the cues, whatever the clock says: its fade-out starts now and ends with its length.
+            guard let self, !Task.isCancelled else { return }
+            cues.stopped()
+            show()
         }
     }
 

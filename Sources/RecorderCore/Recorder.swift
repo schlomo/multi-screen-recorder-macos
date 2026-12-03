@@ -320,6 +320,9 @@ public final class Recorder {
     /// Seconds on the recording's shared clock of a host clock time in nanoseconds.
     public func seconds(sinceStartOfHost host: UInt64) -> Double { Double(context.clock.sinceStart(host: host)) / 1_000_000_000 }
 
+    /// The cameras the recording has seen, for a calibration run to give each a row.
+    public var cameras: [CameraTracker.Source] { cameraTracker.sources }
+
     /// The format each camera file was recorded in, by its name: what a calibration run measures (D94).
     public private(set) var cameraFileFormats: [String: CameraFormat] = [:]
 

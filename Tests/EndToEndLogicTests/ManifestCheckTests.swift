@@ -26,7 +26,7 @@ struct SampleRecording {
             var entry = file(name, start: start, end: end, timecode: timecode).merging([
                 "audioSource": source, "channels": channels,
                 "clockDriftCorrection": killed ? NSNull() : 0.0, "clockDriftPpm": NSNull(), "delays": [Any](),
-                "audioInputDelay": NSNull(),
+                uid == nil ? "systemAudioDelay" : "audioInputDelay": NSNull(),
             ]) { first, _ in first }
             if let uid {
                 entry["audioSourceUID"] = uid
@@ -162,12 +162,20 @@ struct SampleRecording {
         #expect(failures.contains("app is \"Multi Screen Recorder 0.1 (abc)\", expected \"Multi Screen Recorder 0.20261119.65 (6ffc65f)\""))
     }
 
+    /// The system audio file's delay is `systemAudioDelay`, not `audioInputDelay`, which only an audio input's file has.
+    @Test func theSystemAudioFileHasNoAudioInputDelay() {
+        var sample = SampleRecording()
+        sample.files[1]["audioInputDelay"] = NSNull()
+        #expect(sample.check().failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 0 - System.mov: the keys are") })
+        #expect(SampleRecording().check().failures.isEmpty)
+    }
+
     @Test func aMissingOrExtraKeyFails() {
         var sample = SampleRecording()
         sample.manifest["extra"] = 1
         sample.files[0]["framesRepeatedForLateness"] = nil
         sample.files[2]["note"] = "x"
-        sample.files[1]["audioInputDelay"] = nil
+        sample.files[1]["systemAudioDelay"] = nil
         let failures = sample.check().failures
         #expect(failures.contains { $0.hasPrefix("recording.json has the keys") })
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the keys are") })

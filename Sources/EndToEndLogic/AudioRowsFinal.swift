@@ -1,7 +1,7 @@
 /// Whether the status window's audio rows are final, read from the recording's `recording.log`: each audio
 /// source whose newest file is being written shows its clock drift (its latest `Audio N - …: clock drift`
 /// line is not `not measured yet`) and, for an audio input (N ≥ 1), its sync (one of `AudioDelays`' lines
-/// that ends "not synced yet" for a file of that source; a source's newer file keeps it, and a start-over
+/// in `syncShown`, which leave the Sync column's "syncing…" for a file of that source; a source's newer file keeps it, and a start-over
 /// clears it for all but the new anchor). A source in no audio shows "measuring" for ever, so it is not
 /// waited for; its event names only the device, so two devices of the same name share it. Everything is keyed by the source's number N,
 /// as device names repeat and a file name changes the name's `/` and `:`.

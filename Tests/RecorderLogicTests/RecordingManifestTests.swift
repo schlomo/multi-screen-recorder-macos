@@ -264,11 +264,12 @@ import Testing
     }
 
     /// An audio file has the shift its calibration applied, null when not calibrated, the system audio's too (D94).
-    @Test func anAudioFileHasItsAudioInputDelay() throws {
+    @Test func anAudioFileHasItsAudioInputDelayAndTheSystemAudioFileItsSystemAudioDelay() throws {
         var input = RecordingManifest.AudioFile(
             name: "a.mov", audioSource: "Razer Seiren V3 Mini", audioSourceUID: "R", channels: .mono(1), start: 0, timecode: "t")
         let uncalibrated = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(input)) as? [String: Any])
         #expect(uncalibrated["audioInputDelay"] is NSNull)
+        #expect(uncalibrated.keys.contains("systemAudioDelay") == false)
         input.audioInputDelay = 0.033
         let calibrated = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(input)) as? [String: Any])
         #expect(calibrated["audioInputDelay"] as? Double == 0.033)
@@ -276,10 +277,14 @@ import Testing
         var system = RecordingManifest.AudioFile(
             name: "s.mov", audioSource: "System audio", audioSourceUID: nil, channels: .stereo, start: 0, timecode: "t")
         let systemObject = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(system)) as? [String: Any])
-        #expect(systemObject["audioInputDelay"] is NSNull)
-        system.audioInputDelay = -0.034
+        #expect(systemObject["systemAudioDelay"] is NSNull)
+        #expect(systemObject.keys.contains("audioInputDelay") == false)
+        system.systemAudioDelay = -0.034
         let calibratedSystem = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(system)) as? [String: Any])
-        #expect(calibratedSystem["audioInputDelay"] as? Double == -0.034)
+        #expect(calibratedSystem["systemAudioDelay"] as? Double == -0.034)
+        #expect(calibratedSystem.keys.contains("audioInputDelay") == false)
+        #expect(try JSONDecoder().decode(RecordingManifest.AudioFile.self, from: JSONEncoder().encode(system)) == system)
+
     }
 
     /// Each recorded audio input's newest file, whether the new file starts before or after its earlier one's

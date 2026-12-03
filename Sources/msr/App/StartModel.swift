@@ -101,7 +101,7 @@ final class StartModel {
                 .run(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts)
             try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
             loadCalibration()
-            return CalibrationWizardResult(rows: outcome.rows, lines: problems)
+            return CalibrationWizardResult(rows: outcome.rows, lines: problems + outcome.errors)
         } catch {
             return .init(lines: [ErrorDetail(error).text])
         }

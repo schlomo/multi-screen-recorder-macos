@@ -142,6 +142,7 @@ public enum RecordingStatusTable {
         case inSync = "in sync"
         case syncing = "syncing…"
         case noClearSound = "no clear sound"
+        case calibrateAgain = "calibrate again"
 
         /// "out of sync by 950 ms": not in the guide track, that far from the inputs it mixes.
         public static func outOfSync(milliseconds: Int) -> String { "out of sync by \(milliseconds) ms" }
@@ -156,6 +157,7 @@ public enum RecordingStatusTable {
         case .synced: SyncText.inSync.rawValue
         case .anchor: SyncText.reference.rawValue
         case .calibrated: SyncText.calibrated.rawValue
+        case .calibrationNoLongerFits: SyncText.calibrateAgain.rawValue
         }
     }
 
@@ -178,6 +180,8 @@ public enum RecordingStatusTable {
         case .synced(let seconds, carriedOver: false): "\(placed(seconds)); measured"
         case .synced(let seconds, carriedOver: true): "\(placed(seconds)); carried over from its previous file until measured"
         case .anchor(let seconds): placed(seconds)
+        case .calibrationNoLongerFits:
+            "Not in the guide track: its calibration no longer fits; calibrate it again; its own audio track is recorded"
         case .calibrated(let seconds): "\(placed(seconds)); its calibration's audio input delay applied"
         }
     }

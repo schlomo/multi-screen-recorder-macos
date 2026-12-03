@@ -79,7 +79,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             let outcome = try await CalibrationRun { printError($0 + "\n") }
                 .run(settings: settings, homeFolder: home, readyCheckFacts: facts)
             try CalibrationFile(homeFolder: home).save(merging: outcome.calibration)
-            printError(CalibrationResultRow.text(outcome.rows))
+            printError(CalibrationResultRow.text(outcome.rows) + outcome.errors.map { $0 + "\n" }.joined())
             return outcome.everyCameraMeasured ? 0 : recordingEndedWithErrorExitCode
         } catch {
             printError("Error: \(ErrorDetail(error).text)\n")

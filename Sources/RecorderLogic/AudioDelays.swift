@@ -23,6 +23,9 @@ public struct AudioDelays: Sendable {
         case anchor(Double)
         /// How much earlier the mix places a calibrated input's file: its audio input delay applied (D94).
         case calibrated(Double)
+        /// Not in the guide track: its calibration no longer fits, its sound would reach the mix after its place was
+        /// mixed; it has to be calibrated again.
+        case calibrationNoLongerFits
     }
 
     /// An audio file's audio delay as `recording.json` lists it: the value alone, how it came about is for
@@ -105,6 +108,8 @@ public struct AudioDelays: Sendable {
     private var earlierBy: [String: Double?] = [:]
     /// Each synced file not mixed: the seconds from the furthest input mixed.
     private var apart: [String: Double] = [:]
+    /// Each calibrated file left out of the mix because its calibration no longer fits.
+    private var calibrationNoLongerFits: Set<String> = []
     /// How much earlier each device's file was placed, by the device's UID, so a new file is no new join.
     private var placed: [String: Double] = [:]
     /// The reference's file, by name.
@@ -233,9 +238,10 @@ public struct AudioDelays: Sendable {
         let mixedDelays = delays.filter { mixed.contains($0.key) }
         var outcome = Outcome()
         apart = [:]
+        calibrationNoLongerFits = Set(tooLate.compactMap { self.newest[$0] })
         for (uid, name) in self.newest {
             outcome.earlierBy[name] = .some(mixed.contains(uid) ? delays[uid].map { $0 - zero } : nil)
-            guard let delay = delays[uid], !mixed.contains(uid) else { continue }
+            guard let delay = delays[uid], !mixed.contains(uid), !tooLate.contains(uid) else { continue }
             apart[name] = mixedDelays.values.map { abs(delay - $0) }.max()
         }
         earlierBy = outcome.earlierBy
@@ -248,7 +254,7 @@ public struct AudioDelays: Sendable {
                 + "\(Self.milliseconds(RecorderValues.guideTrackSyncLimit)) the mix waits for: calibrate it again")
         }
         for name in carriedOver {
-            lines.append("\(name): \(apart[name] == nil ? "in the guide track" : "not in the guide track") with the carried-over audio delay")
+            lines.append("\(name): \(apart[name] == nil && !calibrationNoLongerFits.contains(name) ? "in the guide track" : "not in the guide track") with the carried-over audio delay")
         }
         for (name, seconds) in apart.sorted(by: { $0.key < $1.key }) {
             lines.append("\(name): not in the guide track, \(Self.milliseconds(seconds)) from the others")
@@ -300,7 +306,7 @@ public struct AudioDelays: Sendable {
     /// lowest-numbered one that has an audio delay, its own audio delay turning the lags into ones against the
     /// anchor; with none such, the lowest-numbered one, which becomes the new anchor. A calibrated one goes first, its
     /// sound on the host clock, and takes over from a reference in use not calibrated while no window has counted since
-    /// the anchor became the anchor, as nothing synced is lost then.
+    /// the anchor became the anchor; the old anchor then leaves the guide track until measured against the new reference.
     public func reference(among candidates: [Candidate]) -> Candidate? {
         let ordered = candidates.sorted { (calibrated[$0.uid] == nil ? 1 : 0, $0.number) < (calibrated[$1.uid] == nil ? 1 : 0, $1.number) }
         if let inUse = referenceDevice.flatMap({ uid in candidates.first { $0.uid == uid } }) {
@@ -389,6 +395,7 @@ public struct AudioDelays: Sendable {
     /// one synced but not mixed how far it lies from the inputs mixed (D90).
     public func shown(_ name: String) -> Shown? {
         guard let file = files[name], newest[file.uid] == name, let placed = earlierBy[name] else { return nil }
+        if calibrationNoLongerFits.contains(name) { return .calibrationNoLongerFits }
         if let apart = apart[name] { return .notInTheGuideTrack(apart: apart) }
         guard let placed else {
             return file.unclear >= RecorderValues.audioDelayUnclearMeasurements ? .noClearSoundToSync : .notInTheGuideTrackYet

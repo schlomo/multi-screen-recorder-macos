@@ -37,9 +37,9 @@ import Testing
 
     final class StandInWriter: AudioFileWriting, @unchecked Sendable {
         private let state = Mutex<(
-            isReady: Bool, refusalsLeft: Int?, samples: Int64, silence: Int64, endPosition: Int64??, appends: Int, failsAtAppend: Int?,
+            isReady: Bool, refusalsLeft: Int?, samples: Int64, silence: Int64, silences: [Int64], endPosition: Int64??, appends: Int, failsAtAppend: Int?,
             taken: [Int]
-        )>((true, nil, 0, 0, nil, 0, nil, []))
+        )>((true, nil, 0, 0, [], nil, 0, nil, []))
         private let sound = Mutex<Int64?>(nil)
         /// The first tick of the first file made.
         let firstTick = Mutex<Int64?>(nil)
@@ -67,6 +67,8 @@ import Testing
         var appends: Int { state.withLock { $0.appends } }
         var samples: Int64 { state.withLock { $0.samples } }
         var silence: Int64 { state.withLock { $0.silence } }
+        /// The samples of each silence append the writer took, in order.
+        var silences: [Int64] { state.withLock { $0.silences } }
         /// The samples of each append the writer took, in order.
         var taken: [Int] { state.withLock { $0.taken } }
         var endPosition: Int64?? { state.withLock { $0.endPosition } }
@@ -97,6 +99,7 @@ import Testing
             state.withLock { state in
                 guard state.isReady else { return false }
                 state.silence += count
+                state.silences.append(count)
                 return true
             }
         }
@@ -708,7 +711,8 @@ import Testing
         await capture.stop()
         let file = try #require(reported.ended.first?.file)
         #expect(abs(file.start - 1) < 0.04)
-        #expect(file.audioInputDelay == 0.5)
+        #expect(file.systemAudioDelay == 0.5)
+        #expect(file.audioInputDelay == nil)
         let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
         #expect(firstSound < 0.01)
     }
@@ -761,6 +765,28 @@ import Testing
         #expect(abs(try #require(file.end) - 2) < 0.001, "\(String(describing: file.end))")
         #expect(writer.endPosition == .some(Int64(2 * RecorderValues.audioSampleRate)))
         #expect(writer.samples + writer.silence == Int64(2 * RecorderValues.audioSampleRate))
+    }
+
+    /// The padding is silence in chunks of at most `stopPaddingChunk`, so no allocation holds the whole gap.
+    @Test func thePaddingToTheStopMomentComesInBoundedChunks() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        await capture.stop(endAt: 5_000_000_000)
+        let chunk = Int64(RecorderValues.audioSampleRate) * RecorderValues.stopPaddingChunk.nanoseconds / 1_000_000_000
+        #expect(writer.silences.count > 1)
+        #expect(writer.silences.allSatisfy { $0 <= chunk }, "\(writer.silences)")
+        #expect(writer.samples + writer.silence == Int64(5 * RecorderValues.audioSampleRate))
+    }
+
+    /// A file whose audio ended longer before the stop moment than the no audio time is not padded: the no audio event
+    /// told the gap, and the file ends at its audio.
+    @Test func aGapLongerThanTheNoAudioTimeIsNotPaddedToTheStopMoment() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        let gap = RecorderValues.noAudioTime.nanoseconds + 1_000_000_000
+        await capture.stop(endAt: time(ofBuffer: 30) + gap)
+        #expect(writer.silence == 0)
+        #expect(writer.samples == Int64(30 * samplesPerBuffer))
     }
 
     /// No audio found at or after the stop moment, nor its end, is told: the recording ended before it (D94).

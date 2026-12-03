@@ -57,6 +57,9 @@ import Testing
         #expect(CalibrationResultRow(source: system, result: .noScreenRecorded).cells == [
             "Audio 0 - System", "–", "–", "no screen recorded to compare with",
         ])
+        #expect(CalibrationResultRow(source: system, result: .screenFileUnreadable).cells == [
+            "Audio 0 - System", "–", "–", "a screen file could not be read: calibrate again",
+        ])
     }
 
     @Test func theTerminalShowsTheRowsInAlignedColumns() {

@@ -191,6 +191,9 @@ import Testing
         #expect(text(.noClearSoundToSync) == "no clear sound")
         #expect(text(.notInTheGuideTrack(apart: 0.9504)) == "out of sync by 950 ms")
         #expect(text(.calibrated(0.04)) == "calibrated")
+        #expect(text(.calibrationNoLongerFits) == "calibrate again")
+        #expect(RecordingStatusTable.audioDelayDetail(.calibrationNoLongerFits)
+            == "Not in the guide track: its calibration no longer fits; calibrate it again; its own audio track is recorded")
         // The mix's zero shows its sync too (D86).
         #expect(text(.synced(-0.0001, carriedOver: false)) == "in sync")
         #expect(RecordingStatusTable.audioDelayDetail(.calibrated(0.04))
