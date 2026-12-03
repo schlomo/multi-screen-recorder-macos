@@ -21,78 +21,89 @@ import Testing
         }
     }
 
+    private func signal(_ frames: [[Double]]) throws -> CalibrationAnalysis.FlashSignal {
+        try #require(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed).signal)
+    }
+
     private func agreement(_ signal: CalibrationAnalysis.FlashSignal) -> CalibrationAnalysis.Agreement? {
-        CalibrationAnalysis.delay(
-            of: CalibrationAnalysis.flashes(times: Self.times, lumas: signal.lumas, aimed: Self.aimed, needed: signal.needed), aimed: Self.aimed,
-            within: CalibrationAnalysis.agreementOfFrameTimes)
+        signal.agreement(times: Self.times, aimed: Self.aimed)
     }
 
     /// Whether `frames` give an accepted delay, and which.
     private func accepted(_ frames: [[Double]], times: [Double] = Self.times, aimed: [Double] = Self.aimed) -> Double? {
-        guard let signal = CalibrationAnalysis.flashSignal(times: times, regions: frames, aimed: aimed) else { return nil }
-        let flashes = CalibrationAnalysis.flashes(times: times, lumas: signal.lumas, aimed: aimed, needed: signal.needed)
-        guard let found = CalibrationAnalysis.delay(of: flashes, aimed: aimed, within: CalibrationAnalysis.agreementOfFrameTimes),
+        guard let signal = CalibrationAnalysis.flashSignal(times: times, regions: frames, aimed: aimed).signal,
+              let found = signal.agreement(times: times, aimed: aimed),
               CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays) else { return nil }
         return found.delay
+    }
+
+    /// The seeds of 1 to 20 whose `frames` give an accepted delay more than a frame of the recording from `delay`.
+    private func seedsWithAWrongDelay(delay: Double, _ frames: (inout SeededRandom) -> [[Double]]) -> [Int] {
+        (1...20).filter { seed in
+            var random = SeededRandom(seed: UInt64(seed))
+            return accepted(frames(&random)).map { abs($0 - delay) > CalibrationAnalysis.agreementOfFrameTimes } ?? false
+        }
+    }
+
+    /// Per frame, a wobble with a spread of about `spread`, each frame keeping `1 - 1 / frames` of the last.
+    private func wobble(spread: Double, frames: Double, using random: inout SeededRandom) -> [Double] {
+        let keep = 1 - 1 / frames
+        var value = 0.0
+        return Self.times.map { _ in
+            value = keep * value + (1 - keep * keep).squareRoot() * spread * Double.random(in: -1.7...1.7, using: &random)
+            return value
+        }
     }
 
     /// A series of one region, as the whole-picture fixtures are, is its own whole picture and keeps their results.
     @Test func oneRegionIsTheWholePictureAsBefore() throws {
         for (times, lumas, aimed, agreeing, delay) in [
-            (BrioFlashSeries.times, BrioFlashSeries.lumas, BrioFlashSeries.aimed, 7, 0.070),
-            (BrioReboundSeries.times, BrioReboundSeries.lumas, BrioReboundSeries.aimed, 9, 0.073),
+            (BrioFlashSeries.times, BrioFlashSeries.lumas, BrioFlashSeries.aimed, 9, 0.0703),
+            (BrioReboundSeries.times, BrioReboundSeries.lumas, BrioReboundSeries.aimed, 10, 0.0743),
         ] {
-            let signal = try #require(CalibrationAnalysis.flashSignal(times: times, regions: lumas.map { [$0] }, aimed: aimed))
+            let signal = try #require(CalibrationAnalysis.flashSignal(times: times, regions: lumas.map { [$0] }, aimed: aimed).signal)
             #expect(signal.lumas == lumas)
             #expect(signal.text == "the whole picture")
-            #expect(signal.needed == CalibrationAnalysis.flashRiseNeeded)
-            let flashes = CalibrationAnalysis.flashes(times: times, lumas: signal.lumas, aimed: aimed, needed: signal.needed)
-            let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
+            #expect(signal.needed == CalibrationAnalysis.riseNeeded(times: times, lumas: lumas, aimed: aimed))
+            let found = try #require(signal.agreement(times: times, aimed: aimed))
             #expect(found.agreeing == agreeing && abs(found.delay - delay) < 0.001, "\(found)")
         }
     }
 
     /// The owner's cameras facing the room, no paper (see `RoomFlashSeries`, `QuietRoomOsmoSeries`, `FaintRoomSeries`):
-    /// the regions facing the screens show all 10 flashes. In `RoomFlashSeries` the mean of all the regions kept shows
-    /// too few, as the whole picture did.
+    /// the regions facing the screens show all 10 flashes, in the lamp-lit Osmo of `FaintRoomSeries` only 3 to 4
+    /// brightness levels high, but its picture is still between them. For the BRIO of `RoomFlashSeries` the mean of all
+    /// the regions kept shows too few at a screen's rise needed, as the whole picture did before regions were chosen.
     @Test(arguments: [
-        ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.brio, "2 of 20 regions", 0.084, true),
-        ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.osmo, "4 of 14 regions", 0.186, true),
-        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.osmo, "8 of 11 regions", 0.176, false),
-        ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.brio, "4 of 6 regions", 0.092, false),
+        ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.brio, "2 of 20 regions", 0.086, true),
+        ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.osmo, "3 of 17 regions", 0.186, false),
+        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.176, false),
+        ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.brio, "the whole picture", 0.0923, false),
+        ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.osmo, "12 of 14 regions", 0.198, false),
     ])
     func aCameraFacingTheRoomIsCalibratedByTheRegionsFacingTheScreens(
         camera: String, times: [Double], aimed: [Double], regions: [[Double]], used: String, delay: Double, wholeFails: Bool
     ) throws {
-        let signal = try #require(CalibrationAnalysis.flashSignal(times: times, regions: regions, aimed: aimed))
+        let signal = try #require(CalibrationAnalysis.flashSignal(times: times, regions: regions, aimed: aimed).signal)
         #expect(signal.text == used, "\(camera)")
-        let flashes = CalibrationAnalysis.flashes(times: times, lumas: signal.lumas, aimed: aimed, needed: signal.needed)
-        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
+        let found = try #require(signal.agreement(times: times, aimed: aimed))
         #expect(CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "\(camera): \(found)")
         #expect(found.agreeing == 10, "\(camera): \(found)")
         #expect(abs(found.delay - delay) < 0.001, "\(camera): \(found)")
         guard wholeFails else { return }
         let whole = CalibrationAnalysis.wholePicture(regions)
-        for needed in [CalibrationAnalysis.flashRiseNeeded, CalibrationAnalysis.riseNeeded(times: times, lumas: whole, aimed: aimed)] {
-            let wholeFlashes = CalibrationAnalysis.flashes(times: times, lumas: whole, aimed: aimed, needed: needed)
-            let wholeFound = CalibrationAnalysis.delay(of: wholeFlashes, aimed: aimed, within: CalibrationAnalysis.agreementOfFrameTimes)
-            #expect(wholeFound.map { !CalibrationAnalysis.accepts($0, within: Calibration.pictureDelays) } ?? true, "\(camera): \(String(describing: wholeFound))")
-        }
+        let wholeFlashes = CalibrationAnalysis.flashes(times: times, lumas: whole, aimed: aimed, needed: CalibrationAnalysis.screenFlashRiseNeeded)
+        let wholeFound = CalibrationAnalysis.delay(of: wholeFlashes, aimed: aimed, within: CalibrationAnalysis.agreementOfFrameTimes)
+        #expect(wholeFound.map { !CalibrationAnalysis.accepts($0, within: Calibration.pictureDelays) } ?? true, "\(camera): \(String(describing: wholeFound))")
     }
 
-    /// The Osmo of the owner's 21:25 run (see `FaintRoomSeries`) rose only 3 to 4 brightness levels at each flash:
-    /// refused, never a wrong delay.
-    @Test func aCameraSeeingTheFlashesFaintlyIsRefused() {
-        #expect(accepted(FaintRoomSeries.osmo, times: FaintRoomSeries.times, aimed: FaintRoomSeries.aimed) == nil)
-    }
-
-    /// A region where someone moves at 2 of the 10 flashes rises more there than the flash does, but not at most
-    /// flashes, so it is not used.
-    @Test func motionInOneRegionAtTwoFlashesIsNotUsed() throws {
+    /// A region where someone moves at 4 of the 10 flashes, at the same time after each, rises more there than the
+    /// flash does, but not at most flashes, so it does not follow them.
+    @Test func motionInOneRegionAtFourFlashesIsNotUsed() throws {
         var frames = regions(noise: 0.005)
         lighting(&frames, regions: [60, 61, 76, 77], by: 0.1, after: 0.2)
-        lighting(&frames, regions: [100], by: 0.4, after: 0.05, flashes: Array(Self.aimed.prefix(2)))
-        let signal = try #require(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed))
+        lighting(&frames, regions: [100], by: 0.4, after: 0.05, flashes: Array(Self.aimed.prefix(4)))
+        let signal = try signal(frames)
         #expect(signal.text == "4 of 144 regions")
         let found = try #require(agreement(signal))
         #expect(found.agreeing == 10, "\(found)")
@@ -103,8 +114,10 @@ import Testing
     @Test func aFlashSeenInASmallRegionIsFoundWhereTheWholePictureMissesIt() throws {
         var frames = regions(noise: 0.005)
         lighting(&frames, regions: [70, 71], by: 0.2, after: 0.15)
-        #expect(CalibrationAnalysis.flashes(times: Self.times, lumas: CalibrationAnalysis.wholePicture(frames), aimed: Self.aimed).isEmpty)
-        let signal = try #require(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed))
+        let whole = CalibrationAnalysis.wholePicture(frames)
+        let wholeNeeded = CalibrationAnalysis.riseNeeded(times: Self.times, lumas: whole, aimed: Self.aimed)
+        #expect(CalibrationAnalysis.flashes(times: Self.times, lumas: whole, aimed: Self.aimed, needed: wholeNeeded).isEmpty)
+        let signal = try signal(frames)
         #expect(signal.text == "2 of 144 regions")
         let found = try #require(agreement(signal))
         #expect(found.agreeing == 10 && abs(found.delay - 0.15) < CalibrationAnalysis.agreementOfFrameTimes, "\(found)")
@@ -114,14 +127,14 @@ import Testing
     @Test func aFlashOnlyTheWholePictureShowsIsFoundThere() throws {
         var frames = regions(noise: 0.03)
         lighting(&frames, regions: Array(0..<144), by: 0.03, after: 0.15)
-        let signal = try #require(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed))
+        let signal = try signal(frames)
         #expect(signal.text == "the whole picture")
         let found = try #require(agreement(signal))
         #expect(found.agreeing >= CalibrationAnalysis.signalsNeeded && abs(found.delay - 0.15) < CalibrationAnalysis.agreementOfFrameTimes, "\(found)")
     }
 
     @Test func noiseWithoutAFlashGivesNone() {
-        #expect(CalibrationAnalysis.flashSignal(times: Self.times, regions: regions(noise: 0.02), aimed: Self.aimed) == nil)
+        #expect(CalibrationAnalysis.flashSignal(times: Self.times, regions: regions(noise: 0.02), aimed: Self.aimed).signal == nil)
     }
 
     /// Regions that keep moving rise somewhere in most search windows, but not at one delay after most flashes: a
@@ -174,13 +187,26 @@ import Testing
         }
     }
 
-    /// The BRIO's auto-exposure and a moving page make its frames between the flashes anything but quiet: its rise
-    /// needed stays at the most ever needed.
-    @Test(arguments: [(BrioFlashSeries.times, BrioFlashSeries.lumas, BrioFlashSeries.aimed), (BrioReboundSeries.times, BrioReboundSeries.lumas, BrioReboundSeries.aimed)])
-    func aNoisySignalNeedsTheMost(times: [Double], lumas: [Double], aimed: [Double]) {
-        let quiet = CalibrationAnalysis.quietRise(times: times, lumas: lumas, aimed: aimed)
-        #expect(quiet * CalibrationAnalysis.flashNoiseFactor > CalibrationAnalysis.flashRiseNeeded, "\(quiet)")
-        #expect(CalibrationAnalysis.riseNeeded(times: times, lumas: lumas, aimed: aimed) == 0.04)
+    /// The BRIO's auto-exposure and a moving page make its frames between the flashes anything but still: its rise
+    /// needed is `flashNoiseFactor` times its quiet rise, well above the floor, below its flashes' rises.
+    @Test(arguments: [
+        (BrioFlashSeries.times, BrioFlashSeries.lumas, BrioFlashSeries.aimed, 0.0055),
+        (BrioReboundSeries.times, BrioReboundSeries.lumas, BrioReboundSeries.aimed, 0.0082),
+    ])
+    func aRestlessSignalNeedsMore(times: [Double], lumas: [Double], aimed: [Double], quiet: Double) {
+        let measured = CalibrationAnalysis.quietRise(times: times, lumas: lumas, aimed: aimed)
+        #expect(abs(measured - quiet) < 0.0005, "\(measured)")
+        #expect(CalibrationAnalysis.riseNeeded(times: times, lumas: lumas, aimed: aimed) == CalibrationAnalysis.flashNoiseFactor * measured)
+    }
+
+    /// The frames before the first flash and after the last, where the screens go black and come back, are not
+    /// between the flashes: a picture still between them needs only the floor, however it changes there.
+    @Test func theQuietRiseIsMeasuredBetweenTheFlashesOnly() {
+        var lumas = regions(noise: 0.0005).map { $0[0] }
+        for (frame, time) in Self.times.enumerated() where time < Self.aimed[0] - 0.5 || time > Self.aimed.last! + 1 {
+            lumas[frame] += frame % 2 == 0 ? 0.1 : 0
+        }
+        #expect(CalibrationAnalysis.riseNeeded(times: Self.times, lumas: lumas, aimed: Self.aimed) == CalibrationAnalysis.flashRiseFloor)
     }
 
     @Test func aStillSignalNeedsTheFloor() {
@@ -194,8 +220,8 @@ import Testing
         var frames = regions(noise: 0.0005).map { [$0[0]] }
         lighting(&frames, regions: [0], by: 0.02, after: 0.18)
         let lumas = frames.map { $0[0] }
-        #expect(CalibrationAnalysis.flashes(times: Self.times, lumas: lumas, aimed: Self.aimed, needed: CalibrationAnalysis.flashRiseNeeded).isEmpty)
-        let signal = try #require(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed))
+        #expect(CalibrationAnalysis.flashes(times: Self.times, lumas: lumas, aimed: Self.aimed, needed: CalibrationAnalysis.screenFlashRiseNeeded).isEmpty)
+        let signal = try signal(frames)
         #expect(signal.needed == CalibrationAnalysis.flashRiseFloor)
         let found = try #require(agreement(signal))
         #expect(found.agreeing == 10 && abs(found.delay - 0.18) < CalibrationAnalysis.agreementOfFrameTimes, "\(found)")
@@ -204,6 +230,99 @@ import Testing
     }
 
     @Test func noFramesFollowNoFlash() {
-        #expect(CalibrationAnalysis.flashSignal(times: [], regions: [], aimed: Self.aimed) == nil)
+        #expect(CalibrationAnalysis.flashSignal(times: [], regions: [], aimed: Self.aimed).signal == nil)
+    }
+
+    /// A camera lagging further, 0.3 s, is found too: every delay up to `longestDelay` is tried.
+    @Test func aFlashSeenLateIsFound() {
+        var frames = regions(noise: 0.005)
+        lighting(&frames, regions: [70, 71, 86, 87], by: 0.1, after: 0.3)
+        #expect(accepted(frames).map { abs($0 - 0.3) < CalibrationAnalysis.agreementOfFrameTimes } == true)
+    }
+
+    /// Regions dimming by `dip` after each flash and climbing back to `above` where they were, before the screens'
+    /// light reaches the regions facing them: a climb out of a dip that ends less than its rise needed above where it
+    /// was, or out of a deeper dip than `noDipShare` of it, is no follower, so the later flash is found.
+    @Test(arguments: [(0.002, 0.009), (0.004, 0.011)])
+    func aClimbOutOfADipIsNoFollower(dip: Double, above: Double) throws {
+        var frames = regions(noise: 0.0005)
+        for (frame, time) in Self.times.enumerated() {
+            let since = Self.aimed.last { $0 <= time }.map { time - $0 } ?? 1
+            for region in [20, 21] { frames[frame][region] = 0.4 + (since >= 0.03 && since < 0.1 ? -dip : since >= 0.1 && since < 0.2 ? above : 0) }
+        }
+        lighting(&frames, regions: [100, 101, 116, 117], by: 0.1, after: 0.25)
+        let signal = try signal(frames)
+        #expect(signal.text == "4 of 144 regions")
+        #expect(accepted(frames).map { abs($0 - 0.25) < CalibrationAnalysis.agreementOfFrameTimes } == true)
+    }
+
+    /// Regions climbing for 6 frames after each flash, as an auto-exposure does, rise less than they need within
+    /// `flashRiseFrames` frames: they do not follow the flashes and are not used with the regions facing the screens.
+    @Test func aSlowClimbIsNotUsedWithAFlash() throws {
+        var frames = regions(noise: 0.0005)
+        let climb = [0.0055, 0.006, 0.0072, 0.0084, 0.0096, 0.0108]
+        for (frame, time) in Self.times.enumerated() {
+            let since = Self.aimed.last { $0 <= time }.map { time - $0 } ?? 1
+            let step = Int(((since - 0.2) * 30).rounded(.down))
+            for region in [20, 21] { frames[frame][region] = 0.4 + (since >= 0.2 && since < 0.4 ? climb[min(step, climb.count - 1)] : 0) }
+        }
+        lighting(&frames, regions: [100, 101, 116, 117], by: 0.013, after: 0.2)
+        #expect(try signal(frames).text == "4 of 144 regions")
+    }
+
+    /// Restless regions the flash lights too (the screens in view of a camera that wobbles): the flash rises at
+    /// varying times, the regions at other delays too. Refused or timed right, never a wrong delay.
+    @Test func aFlashInRestlessRegionsGivesNoWrongDelay() {
+        let seeds = seedsWithAWrongDelay(delay: 0.19) { random in
+            var frames = regions(noise: 0.002)
+            let shared = wobble(spread: 0.08, frames: 5, using: &random)
+            for frame in frames.indices { for region in [100, 101, 102, 116, 117, 118] { frames[frame][region] += shared[frame] } }
+            lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: 0.2, after: 0.19)
+            return frames
+        }
+        #expect(seeds.isEmpty, "seeds \(seeds)")
+    }
+
+    /// A flash in 6 regions and, 0.15 s after it, a stronger reaction to it in 4 others (someone moving): the
+    /// regions following first are doubtful when later ones show the flashes more strongly, so it is refused. A flash
+    /// fainter than any region's rise needed, before the reaction, is a fainter follower: refused too.
+    @Test(arguments: [0.02, 0.007])
+    func aStrongerOrALaterFollowerIsRefused(flash: Double) {
+        var frames = regions(noise: 0.0005)
+        lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: flash, after: 0.09)
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: 0.24)
+        let (signal, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
+        #expect(signal == nil, "\(why)")
+    }
+
+    /// A faint flash in 6 regions and, 0.12 to 0.18 s later, a stronger reaction to it in 4 others (someone
+    /// moving): refused or timed right, never the reaction's delay.
+    @Test func aLaterStrongerFollowerGivesNoWrongDelay() {
+        let seeds = seedsWithAWrongDelay(delay: 0.09) { random in
+            var frames = regions(noise: 0.002)
+            lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: 0.02, after: 0.09)
+            for aimed in Self.aimed {
+                lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: 0.24 + Double.random(in: -0.03...0.03, using: &random), flashes: [aimed])
+            }
+            return frames
+        }
+        #expect(seeds.isEmpty, "seeds \(seeds)")
+    }
+
+    /// A faint flash in 6 regions while 30 bright regions dim a little after it and climb back past where they were
+    /// (an auto-exposure overshooting): refused or timed right, never the overshoot's delay.
+    @Test func aShallowDipWithOvershootGivesNoWrongDelay() {
+        let seeds = seedsWithAWrongDelay(delay: 0.1) { random in
+            var frames = regions(noise: 0.002)
+            for frame in frames.indices { for region in 0..<30 { frames[frame][region] = 0.85 + frames[frame][region] - 0.4 } }
+            for aimed in Self.aimed {
+                let start = Self.times.firstIndex { $0 >= aimed + 0.1 + Double.random(in: 0...0.03, using: &random) }!
+                for step in 0..<4 { for region in 0..<30 { frames[start + step][region] *= 0.99 } }
+                for step in 4..<10 { for region in 0..<30 { frames[start + step][region] *= 1.03 } }
+            }
+            lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: 0.02, after: 0.1)
+            return frames
+        }
+        #expect(seeds.isEmpty, "seeds \(seeds)")
     }
 }

@@ -145,7 +145,7 @@ extension GlobalRecordingLog {
             manifest.audioFiles = []
             let outcome = await measure(manifest, from: 0, flashes: aimed)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
-            #expect(outcome.rows.first?.agreement?.agreeing == 10, "\(outcome.rows)")
+            #expect(outcome.rows.first?.agreement?.agreeing == 10, "\(outcome.rows) \(outcome.details)")
         }
 
         /// A screen file and an audio file that ended before the countdown are not measured; files that started after it
@@ -205,7 +205,7 @@ extension GlobalRecordingLog {
             manifest.audioFiles = []
             let outcome = await measure(manifest, from: 0)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
-            #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions from ") == true, "\(outcome.details)")
+            #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions, following the flashes at ") == true, "\(outcome.details)")
             #expect(outcome.details.first?.contains(", a flash needs 0.010 (quiet 0.000)") == true, "\(outcome.details)")
         }
 

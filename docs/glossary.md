@@ -675,43 +675,51 @@ deleted (D94).
 
 One of the 10 white screen flashes of a calibration run, as a camera
 file's or a screen file's frames show it: the first rise of the mean
-brightness (0 to 1) within the aimed time's search
-window of at least the rise needed within 3 frames, measured from the
-frame before the rise, to a top at least the rise needed above the
-brightness just before the search window (a camera's auto-exposure can dip after a flash and rebound
-as far, later, but only climbs back to where it was); its time is the
-first frame at least halfway up the whole rise. A single-frame jump is its
-own frame; a slower drift is no flash (D94). A screen file's brightness is
-the whole picture's; a camera file's is that of the regions it sees the
-flashes in (see region). The rise needed is 0.04 for a screen file; for a
-camera, 4 times its quiet rise, at least 0.01 and at most 0.04.
+brightness (0 to 1) within the aimed time's search window of at least
+the rise needed within 3 frames, measured from the frame in it that
+climbs the furthest within 3 frames, to a top at least the rise needed
+above the brightness just before the search window (a camera's auto-
+exposure can dip after a flash and rebound as far, later, but only
+climbs back to where it was); its time is the first frame at least
+halfway up the whole rise. A single-frame jump is its own frame; a
+slower drift is no flash (D94). A screen file's brightness is the whole
+picture's; a camera file's is that of the regions it sees the flashes in
+(see region). The rise needed is 0.04 for a screen file; for a camera, 4
+times its quiet rise, at least 0.01.
 
 ## Quiet rise
 
 How far a camera's brightness rises between a calibration run's flashes:
-the 99th percentile of its rises within 3 frames over the frames outside
-every flash's search window. A camera needs a flash to rise 4 times its
-quiet rise, from 0.01 to 0.04: never more, as a BRIO's auto-exposure and a
-moving page make its frames between the flashes anything but quiet; a
-region follows the flashes only when most of them rise at least its quiet
-rise at one delay (see region) (D94).
+the 95th percentile of its rises within 3 frames over the frames after
+one flash's search window and before the next one's, never before the
+first flash or after the last, where the screens go black and come back.
+A camera needs a flash to rise 4 times its quiet rise, at least 0.01: a
+still picture shows a flash of a few brightness levels, a restless one
+(a BRIO's auto-exposure, a moving page) needs more (D94).
 
 ## Region
 
-One of the 16 by 9 parts a calibration run reads a camera file's
-picture in, numbered row by row from the top left; its brightness is the
-mean of every 8th pixel of every 8th row within it. A camera facing a
-person sees a screen in a few regions only, so its flashes rise far
-there but little in the whole picture. A region follows the flashes when,
-at one delay, at least 6 of the 10 rise at least its quiet rise within 3
-frames, from no lower than just before the search window: where someone
-moves or a lamp flickers, the region rises as far at any delay, and an
-auto-exposure's rebound climbs out of a dip. Of the regions that follow,
-the camera's flashes are found in the mean brightness of those whose
-median rise at the flashes, over their own rise needed (see flash), is at
-least half the clearest one's, or in the whole picture when it follows
-them and shows them at least as clearly; when no part of the picture
-follows them, the camera saw no flash (D94).
+One of the 16 by 9 parts a calibration run reads a camera file's picture
+in, numbered row by row from the top left; its brightness is the mean of
+every 8th pixel of every 8th row within it. A camera facing a person
+sees a screen in a few regions only, so its flashes rise far there but
+little in the whole picture. A region follows the flashes at the
+earliest delay at which at least 6 of the 10 rise at least its rise
+needed (see flash) within 3 frames, halfway up within 2, to a top as far
+above the brightness just before the search window, with no frame
+between more than a quarter of the rise needed below it, while at no
+delay more than 3 frames away any does: where someone moves or a lamp
+flickers, the region rises at other delays too, and an auto-exposure's
+rebound climbs out of a dip. Of the regions following first, within a
+frame of the earliest, the camera's flashes are found in the mean
+brightness of those whose strength, their median rise at the flashes
+over their own rise needed, is at least half the strongest one's, or in
+the whole picture when it follows them as early and shows them at least
+as strongly, ties included. The camera is refused when no part of the
+picture follows the flashes (it saw no flash), when a part follows them
+more than 2 frames earlier with half its rise needed, or when regions
+following later show them more strongly: a reaction or a rebound may be
+what follows first (D94).
 
 ## Calibration tone
 
