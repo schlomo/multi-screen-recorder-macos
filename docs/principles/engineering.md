@@ -26,12 +26,13 @@ principle.
 **Rule:** our own files, the three in the app's support folder (the
 settings, the state, the calibration), keep every part they understand. A bad
 entry is dropped; a file that cannot be read is treated as none. Before
-a cleaned or new file replaces it, the original is set aside, renamed
+a cleaned or new file replaces it, the original is set aside, kept as
 `<name>.set-aside-<date>-<time>`; the damage is told once, in plain
 words, on screen and in the log, with where the old file is. Nothing
 asks a person to edit or delete a file; a set-aside file is kept, never
-deleted. A settings key not understood (from another version, say)
-is not damage: it is named and left in the file. A recording's own
+deleted. A settings key or value not understood (from another
+version, say) is not damage: it is named and left in the file until a
+person's next save, which writes what this version understands. A recording's own
 files are not covered: they are the person's work.
 **Why:** a person without technical skills must never be stuck on our
 own data; damage to it is our problem, not theirs. "Fail early and

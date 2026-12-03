@@ -3775,3 +3775,13 @@ architect's reading.
   it (named, the file not rewritten on read). The notes are told on
   screen (an alert at the app's start, standard error for a command)
   and in the log (the recording log during a recording).
+- **Settled in review (2026-12-03), the architect's:** the original
+  is written aside, not renamed, when a cleaned file replaces it, so a
+  live file always exists (a full disk once left none); it is renamed
+  aside only when it cannot be read; if it cannot be set aside, nothing
+  is written over it. The app's start alert tells only set-aside files;
+  a settings key or value not understood is named on standard error and
+  in the log and left in the file until a person's next save. Unknown
+  top-level entries of the state or calibration file are named only when
+  the file is cleaned for another reason, and a save writes only what
+  this version understands.
