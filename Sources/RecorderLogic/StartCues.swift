@@ -19,10 +19,12 @@ public struct StartCues: Equatable, Sendable {
     }
 
     public static let startingSignText = "Starting the recording…"
-    public static let startingSignFontSize = 28.0
-    public static let startingSignCornerRadius = 16.0
+    public static let startingSignFontSize = 34.0
+    /// A solid dark panel: a translucent one washed out over a bright desktop and its white text vanished.
+    public static let startingSignBackground = Colour(red: 0, green: 0, blue: 0, alpha: 0.8)
+    public static let startingSignCornerRadius = 18.0
     /// Around the text, horizontally and vertically.
-    public static let startingSignPadding = (horizontal: 40.0, vertical: 24.0)
+    public static let startingSignPadding = (horizontal: 48.0, vertical: 28.0)
     public static let greenDotDiameter = 56.0
     public static let greenDotColour = Colour(red: 0x3D / 255, green: 0xBE / 255, blue: 0x6B / 255, alpha: 0.9)
     public static let greenDotRingWidth = 3.0

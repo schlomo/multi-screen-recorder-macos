@@ -1387,8 +1387,9 @@ its first frame does not leave the others starting long before it.
 **Start cues.** A recording started with Start or `msr record` (not a
 calibration run, which shows its own signals) shows on every recorded
 screen, centred, the starting sign: "Starting the recording…" in white,
-28 pt medium, on a dark translucent rounded rectangle (the HUD
-material, corner radius 16 pt) with a soft shadow, from Start until the
+34 pt semibold, on a solid dark rounded rectangle (black at 80 %,
+corner radius 18 pt; a translucent one washed out over a bright
+desktop) with a soft shadow, from Start until the
 common start; our own windows are recorded as they are, and a screen
 file starts with the frame held from before the common start, so its
 first moments, up to about 0.2 s, show the starting sign. At the common start every screen recorded then shows the

@@ -105,14 +105,12 @@ public final class StartCueWindows {
 
     private func startingSign() -> NSView {
         let label = NSTextField(labelWithString: StartCues.startingSignText)
-        label.font = .systemFont(ofSize: StartCues.startingSignFontSize, weight: .medium)
+        label.font = .systemFont(ofSize: StartCues.startingSignFontSize, weight: .semibold)
         label.textColor = .white
         label.alignment = .center
-        let background = NSVisualEffectView()
-        background.material = .hudWindow
-        background.blendingMode = .behindWindow
-        background.state = .active
+        let background = NSView()
         background.wantsLayer = true
+        background.layer?.backgroundColor = cgColour(StartCues.startingSignBackground)
         background.layer?.cornerRadius = StartCues.startingSignCornerRadius
         background.layer?.masksToBounds = true
         label.translatesAutoresizingMaskIntoConstraints = false
