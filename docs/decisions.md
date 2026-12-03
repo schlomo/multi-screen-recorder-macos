@@ -3727,3 +3727,9 @@ architect's reading.
     source's says "no sound came: is it on?", as it delivered only
     silence); a source no longer wanted is left out. The system audio delay's names in code
     are neutral (`Calibration.delay(of:)`, `calibratedDelay`).
+- **Found in the live check (2026-12-03):** the system audio capture
+  left out our own process's sound, so it never heard the calibration
+  tones (0 of 10). It now records our own sound too, by the owner's
+  "maximum coverage wins"; the next run measured the system audio at
+  -30 ms, 10 of 10. A live calibration run is the only test of this
+  setting.

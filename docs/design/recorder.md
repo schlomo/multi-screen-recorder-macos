@@ -1508,7 +1508,8 @@ the metadata items (see "Output on disk").
   its own (D49), its PCM converted to 32-bit float at 48 kHz by the
   session's output; the system audio comes from a ScreenCaptureKit
   stream of its own on the main screen, with `capturesAudio`, our own
-  process's audio excluded, its video at 2×2 pixels and one frame a
+  process's audio included (recorded as is; the calibration run
+  measures the system audio delay by its calibration tones), its video at 2×2 pixels and one frame a
   second and dropped, so a failing screen stream never takes the
   audio with it. The stream reads the main screen each time it
   starts, never an older reading. When the system audio's screen goes,

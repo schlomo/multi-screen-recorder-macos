@@ -172,7 +172,8 @@ final class SystemAudioSource: NSObject, AudioBufferSource, SCStreamOutput, SCSt
                 }
                 let configuration = SCStreamConfiguration()
                 configuration.capturesAudio = true
-                configuration.excludesCurrentProcessAudio = true
+                // Our own sound too: everything is recorded as is, and the system audio delay is measured by our calibration tones.
+                configuration.excludesCurrentProcessAudio = false
                 configuration.sampleRate = RecorderValues.audioSampleRate
                 configuration.channelCount = GuideTrack.systemAudio.channelCount
                 // The video is not recorded: the smallest size and rate.
