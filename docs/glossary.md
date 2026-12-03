@@ -18,7 +18,7 @@ banner, the recording log and the error detail (D64), the timeline file
 camera files and the camera mode (D74), the orientation (D76), the audio
 delay and the lag (D77, D80), recovered (D78), the picture delay, the
 audio input delay, the calibration run, the calibration file and the
-start gate (D94), and the end-to-end
+start gate (D94), the start cues, and the end-to-end
 tests' first named scenarios, with the restore file, virtual screens and
 the test tone (D63).
 
@@ -305,6 +305,24 @@ with its sound (D69). Not the recording's start, t0 (D94).
 ## Start gate
 
 What decides the common start and holds every file back until it (D94).
+
+## Start cues
+
+What a recording started with Start or `msr record` shows on the
+recorded screens, a calibration run not: the starting sign, then the
+green dot (`StartCues`).
+
+## Starting sign
+
+"Starting the recording…" centred on every recorded screen from Start
+until the common start; no file holds it. Not the banner, which `msr
+check` and `msr record` print.
+
+## Green dot
+
+A green dot centred on every screen recorded at the common start, for
+2 s; the screen files hold it on purpose, as the sign that the screen
+is included. A screen added later shows none.
 
 ## Decision delay
 

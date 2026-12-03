@@ -52,6 +52,8 @@ final class CalibrationRun: RecorderObserver {
     }
 
     func recorder(_ recorder: Recorder, callToAction problem: RecordingProblem) {}
+    /// A calibration run shows no start cues: its signals come once the common start has passed.
+    func recorderPassedTheCommonStart(_ recorder: Recorder) {}
     func recorder(_ recorder: Recorder, lowDiskSpace: Bool) {}
     func recorder(_ recorder: Recorder, screenShowsAnotherScreensPicture screen: String) {}
     func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {

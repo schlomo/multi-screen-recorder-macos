@@ -236,7 +236,12 @@ or changed, when an audio device is plugged in or removed, when the
 default audio input changes, and on "Check again". Cancel, in the
 lower right corner beside Start, quits without recording.
 
-Click Start: the window closes; the Dock icon shows a "!" badge and
+Click Start: the window closes, and every screen that is recorded
+shows "Starting the recording…" in its middle until the files start
+together, 3 to 10 s later; then a green dot shows there for 2 s. The
+dot is in the screen files on purpose: it shows the screen is
+included. A screen connected later shows neither, and `msr record`
+shows them too. The Dock icon shows a "!" badge and
 bounces when the disk runs low or something went wrong that you have
 to do something about, such as free up disk space or plug a microphone
 in again; anything else, such as a camera that stalls for a moment or

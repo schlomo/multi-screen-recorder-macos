@@ -21,6 +21,8 @@ public protocol RecorderObserver: AnyObject {
     /// the count of a failure's repeats; a repeat itself is not passed on
     /// (`RepeatedFailures`, D65). `isFailure` for a failure and a count.
     func recorder(_ recorder: Recorder, eventLine: String, isFailure: Bool)
+    /// The common start has passed (D94): told once, by its maximum at the latest, and not after Stop.
+    func recorderPassedTheCommonStart(_ recorder: Recorder)
 }
 
 public struct RecorderStartError: ErrorWithDetail, CustomStringConvertible {
@@ -119,6 +121,8 @@ public final class Recorder {
     private var stopping: [Int: Task<Void, Never>] = [:]
     private var stopCount = 0
     private var dueTask: Task<Void, Never>?
+    /// Asks the start gate until the common start has passed, as no source may ask once all have failed.
+    private var commonStartTask: Task<Void, Never>?
     private var freeSpaceTask: Task<Void, Never>?
     private var activity: (any NSObjectProtocol)?
     private var notificationTokens: [any NSObjectProtocol] = []
@@ -249,6 +253,15 @@ public final class Recorder {
         applyAudio(audioTracker.begin(
             inputs: readAudioInputs() ?? audioInputsRead, mainDisplayID: screens.first(where: \.isMain)?.displayID,
             screens: Set(screens.map(\.displayID)), at: context.now()))
+        commonStartTask = Task { [weak self] in
+            while let self, !Task.isCancelled {
+                if commonStartPassed {
+                    self.observer?.recorderPassedTheCommonStart(self)
+                    return
+                }
+                try? await Task.sleep(for: RecorderValues.commonStartPollInterval)
+            }
+        }
         freeSpaceTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: RecorderValues.freeSpaceCheckInterval)
@@ -295,6 +308,9 @@ public final class Recorder {
 
     /// Whether the common start has passed: every file of a source that delivered by then has started.
     public var commonStartPassed: Bool { context.startGate.start(delivered: nil, at: context.now()) != nil }
+
+    /// The display IDs of the screens recorded now: those with a screen capture.
+    public var recordedDisplayIDs: Set<UInt32> { Set(captures.values.map(\.1.displayID)) }
 
     /// Seconds on the recording's shared clock of a host clock time in nanoseconds.
     public func seconds(sinceStartOfHost host: UInt64) -> Double { Double(context.clock.sinceStart(host: host)) / 1_000_000_000 }
@@ -452,6 +468,7 @@ public final class Recorder {
             self.stoppedAt = stoppedAt
             for (_, capture) in audioCaptures.values { capture.stopping(at: stoppedAt) }
             dueTask?.cancel()
+            commonStartTask?.cancel()
             cameraDueTask?.cancel()
             audioDueTask?.cancel()
             freeSpaceTask?.cancel()

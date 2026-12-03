@@ -104,7 +104,7 @@ public final class ScreenCapture: NSObject, @unchecked Sendable, SCStreamOutput,
     public let number: Int
     public let name: String
     public let frameSize: FrameSize
-    private let displayID: CGDirectDisplayID
+    let displayID: CGDirectDisplayID
     private let context: RecordingContext
     private let queue: DispatchQueue
     private let grid = TickGrid.recording

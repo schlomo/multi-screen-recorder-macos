@@ -53,6 +53,8 @@ public enum RecorderValues {
     public static let commonStartMinimum = Duration.seconds(3)
     /// The common start is by this at the latest; a source not up yet starts its file when it delivers (D94).
     public static let commonStartMaximum = Duration.seconds(10)
+    /// How often a recording asks the start gate whether the common start has passed, for the start cues.
+    public static let commonStartPollInterval = Duration.milliseconds(100)
     /// How long after its sound of the stop moment an audio input still records, for that sound to arrive (D94).
     public static let audioEndMargin = Duration.milliseconds(200)
     /// How much of an audio source's sound is held until the common start, for its first tick (D94).

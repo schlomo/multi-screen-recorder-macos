@@ -17,7 +17,9 @@ extension GlobalRecordingLog {
             var problems: [(problem: RecordingProblem, ofAnEvent: Bool)] = []
             var eventLines: [(line: String, isFailure: Bool)] = []
             var callsToAction: [RecordingProblem] = []
+            var commonStartsPassed = 0
 
+            func recorderPassedTheCommonStart(_ recorder: Recorder) { commonStartsPassed += 1 }
             func recorder(_ recorder: Recorder, lowDiskSpace: Bool) {}
             func recorder(_ recorder: Recorder, screenShowsAnotherScreensPicture screen: String) {}
             func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {
@@ -1480,6 +1482,25 @@ extension GlobalRecordingLog {
             #expect(file.pictureDelay == 0.4)
             let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
             #expect(log.contains("\(file.name): 1 frame arrived after its tick was decided and was placed late"))
+        }
+
+        /// The observer is told once that the common start has passed, by its maximum at the latest: the start cues
+        /// follow it.
+        @Test func theObserverIsToldOnceThatTheCommonStartHasPassed() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(200), maximum: .milliseconds(500)))
+            #expect(observer.commonStartsPassed == 0)
+            try await wait("the common start") { observer.commonStartsPassed > 0 }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(observer.commonStartsPassed == 1)
+            _ = await stop()
+            #expect(observer.commonStartsPassed == 1)
+        }
+
+        @Test func aRecordingStoppedBeforeTheCommonStartDoesNotTellIt() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(200), maximum: .milliseconds(500)))
+            _ = await stop()
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(observer.commonStartsPassed == 0)
         }
 
         /// Every file starts together, once every source has delivered and the minimum has passed (D94).

@@ -6,7 +6,7 @@ import RecorderLogic
 /// A running recording as the person sees it, in the app and for `msr
 /// record` alike: the Dock icon's badge "!" and a bouncing icon when
 /// something needs the person, a problem's call to action or low disk space,
-/// and the status window with the problems (D45, D46, D47, D84). `msr record`
+/// the start cues on the recorded screens (`StartCues`), and the status window with the problems (D45, D46, D47, D84). `msr record`
 /// also tells each event and problem as `RecordOutput` decides and, on a
 /// terminal, draws the status line.
 @MainActor
@@ -18,6 +18,7 @@ final class RecordingSession: RecorderObserver {
     /// Draws the level meters while the status window is open.
     private var meterTask: Task<Void, Never>?
     private let statusWindow = StatusWindow()
+    private var startCues: StartCueWindows?
     /// Stop is in progress: a Dock click or a quit does nothing more.
     private var isStopping = false
     private let homeFolder: URL
@@ -42,6 +43,7 @@ final class RecordingSession: RecorderObserver {
         if let calibrationProblem {
             RecorderLog.notice("\(calibrationProblem.description); the cameras and microphones are recorded without calibration", category: "recorder")
         }
+        startCues = StartCueWindows(recorded: recorder?.recordedDisplayIDs ?? [])
         updateBadge()
         badgeTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -61,6 +63,7 @@ final class RecordingSession: RecorderObserver {
         meterTask?.cancel()
         output?.endStatusLine()
         statusWindow.close()
+        startCues?.close()
         guard let recorder else { return nil }
         let summary = await recorder.stop()
         NSApp.dockTile.badgeLabel = nil
@@ -162,6 +165,10 @@ final class RecordingSession: RecorderObserver {
 
     func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {
         output?.tell(ofAnEvent ? .problemOfAnEvent : .problem, problem.text + "\n")
+    }
+
+    func recorderPassedTheCommonStart(_ recorder: Recorder) {
+        startCues?.commonStartPassed(recorded: recorder.recordedDisplayIDs)
     }
 
     func recorder(_ recorder: Recorder, callToAction problem: RecordingProblem) {
