@@ -3693,7 +3693,7 @@ architect's reading.
 - **Amended after review (2026-12-03), the architect's rulings, not
   the owner's:**
   - A screen file starts with the frame held from before the common
-    start, so its first 0.1 to 0.2 s show the starting sign: recorded
+    start, so its first frames, up to about 0.2 s, show the starting sign: recorded
     as is, by the owner's "maximum coverage wins".
   - Every audio file is padded to the stop moment only when its last
     sound is within the no-audio time (10 s) of it, in pieces of at
@@ -3702,7 +3702,8 @@ architect's reading.
     the file by a "no audio" event; the system audio has no such
     check): the file ends at its last sound and an `audio input gap`
     event at Stop tells the missing seconds, so a capture stalled for an
-    hour cannot cost gigabytes at Stop nor end its file unnoticed.
+    hour cannot cost gigabytes at Stop (no one is told while recording:
+    backlog item 57).
   - An input left out of the mix because its calibration no longer fits
     has its own Sync state, "calibrate again", not "out of sync".
   - A calibrated input taking over the reference leaves an uncalibrated

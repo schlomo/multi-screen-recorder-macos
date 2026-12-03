@@ -618,6 +618,13 @@ Still open from D34: what AGC does and whether it is on in auto mode;
    screen, so an undock starts a new system audio file.
    The probe and its stacks were in the session's scratchpad (`probe/`).
 
+57. **Audio stall detection while recording** (found in PR #37's
+   review, 2026-12-03): a microphone or the system audio whose capture
+   stops delivering, without ending, is noticed only at Stop (an
+   `audio input gap` event); nobody is told while recording, and the
+   recording still ends `ok`. Cameras have this (`camera stalled`).
+   Wanted: the same for audio, told as a problem while recording.
+
 ## Deliberately deferred
 
 - **A true-peak guide limiter** (low-pass plus lookahead; the
