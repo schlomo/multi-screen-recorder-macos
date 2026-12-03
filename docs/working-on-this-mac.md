@@ -95,7 +95,7 @@ instead and only copies them into the checkout (D82).
   and the app's "Calibrate cameras" record the same into a throwaway
   folder while every screen goes black, counts down and flashes white 10 times and the
   default output plays calibration tones (sweeps, found by their shape), and write `calibration.json` beside the
-  settings file, `HOME` deciding where (D94); a damaged one is read per entry or renamed aside, never an obstacle (D95); `msr list`
+  settings file, `HOME` deciding where (D94); a damaged one is read per entry or set aside, never an obstacle (D95); `msr list`
   reads the devices. An agent
   runs these on the owner's Mac only to test the roadmap's work, or
   through `scripts/update-homepage-screenshots --this-mac` to take the

@@ -273,7 +273,8 @@ Full text: [docs/working-on-this-mac.md](docs/working-on-this-mac.md).
   before each such run (D56, D82); on anyone else's Mac never unasked.
   Tests run into a scratch folder with a scratch `HOME`, never touching
   the owner's settings or permissions (D48). `msr version`,
-  `msr timeline`, `msr settings` and the tests are safe.
+  `msr timeline`, `msr settings` and the tests are safe (`msr settings` may
+  set aside an unreadable settings file, D95).
 - `scripts/install-app` replaces the installed app in `/Applications`:
   only with the owner's go-ahead, never while the owner records.
 - Real capture needs permissions granted by a person; capture behaviour

@@ -86,6 +86,7 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noScreenRecorded: "no screen recorded to compare with"
         case .screenFileUnreadable: "a screen file could not be read: calibrate again"
         case .noSoundRecorded: "no sound recorded: calibrate again"
+        case .noSoundCame where source.kind == .systemAudio: "no sound came: calibrate again"
         case .noSoundCame: "no sound came: is it on?"
         }
     }

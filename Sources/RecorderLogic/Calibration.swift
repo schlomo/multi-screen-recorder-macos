@@ -111,7 +111,7 @@ public struct Calibration: Codable, Equatable, Sendable {
         ) -> Entry? {
             let called = entry.name ?? kind
             guard let value = entry.value else {
-                notes.append("Calibration of \(called) dropped: its entry cannot be read; calibrate again")
+                notes.append("Calibration of \(called) dropped: its entry cannot be read (\(entry.reason ?? "unknown")); calibrate again")
                 return nil
             }
             guard !range.contains(value[keyPath: delay]) else { return value }
@@ -119,10 +119,19 @@ public struct Calibration: Codable, Equatable, Sendable {
             notes.append("Calibration of \(called) dropped: its \(what) \(value[keyPath: delay]) s is not \(bounds); calibrate again")
             return nil
         }
-        let cameras = (stored.cameras ?? []).compactMap {
+        /// A list of the wrong type is dropped alone.
+        func entries<Entry>(_ list: LossyEntry<[LossyEntry<Entry>]>?, called: String) -> [LossyEntry<Entry>] {
+            guard let list else { return [] }
+            guard let value = list.value else {
+                notes.append("Calibration of \(called) dropped: its list cannot be read (\(list.reason ?? "unknown")); calibrate again")
+                return []
+            }
+            return value
+        }
+        let cameras = entries(stored.cameras, called: "the cameras").compactMap {
             keep($0, kind: "a camera", delay: \Camera.pictureDelay, what: "picture delay", range: pictureDelays)
         }
-        let microphones = (stored.microphones ?? []).compactMap {
+        let microphones = entries(stored.microphones, called: "the microphones").compactMap {
             keep($0, kind: "a microphone", delay: \Microphone.audioInputDelay, what: "audio input delay", range: audioInputDelays)
         }
         let systemAudio = stored.systemAudio.flatMap {
@@ -179,8 +188,8 @@ public struct Calibration: Codable, Equatable, Sendable {
 
     /// An empty object is no calibration yet.
     private struct Stored: Decodable {
-        var cameras: [LossyEntry<Camera>]?
-        var microphones: [LossyEntry<Microphone>]?
+        var cameras: LossyEntry<[LossyEntry<Camera>]>?
+        var microphones: LossyEntry<[LossyEntry<Microphone>]>?
         var systemAudio: LossyEntry<SystemAudio>?
     }
 }

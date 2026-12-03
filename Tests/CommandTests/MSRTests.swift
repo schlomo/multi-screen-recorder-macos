@@ -131,7 +131,7 @@ import Testing
         try writeSettings("garbage")
         let outcome = try await msr("settings")
         let aside = try #require(FileManager.default.contentsOfDirectory(at: settingsFile.deletingLastPathComponent(), includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.hasPrefix("settings.json.unreadable-") })
+            .first { $0.lastPathComponent.hasPrefix("settings.json.set-aside-") })
         #expect(outcome.status == 0)
         #expect(outcome.errors == "Settings file: ignored the whole file (not valid JSON, was set aside as \(settingsFile.deletingLastPathComponent().appending(path: aside.lastPathComponent).path(percentEncoded: false))); using defaults for those.\n")
         #expect(outcome.output.contains(#""auto" : true"#))

@@ -26,9 +26,10 @@ final class StartModel {
     private(set) var isChecking = false
     /// The calibration file's values (D94), read at the start and after each calibration run.
     private(set) var calibration = Calibration()
-    /// Why the calibration file cannot be read, if it cannot.
     /// What the calibration file dropped or set aside at the newest read, in plain words.
     private(set) var calibrationNotes: [String] = []
+    /// What the settings file and the calibration file ignored, dropped or set aside at the start, for the start's one alert (D95).
+    private(set) var fileNotes: [String] = []
     /// While a calibration run runs, Start waits.
     private(set) var isCalibrating = false
     /// From Start on: the ready check never runs while a recording runs (D45).
@@ -62,6 +63,7 @@ final class StartModel {
         if let note = read.note { StandardErrorWriter.shared.write("\(note)\n") }
         settings = read.settings
         loadCalibration()
+        fileNotes = [read.note].compactMap(\.self) + calibrationNotes
         checkAgain()
     }
 

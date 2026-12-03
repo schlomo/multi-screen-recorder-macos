@@ -372,6 +372,18 @@ struct SampleRecording {
         #expect(failures.contains { $0.contains("Audio 0 - System.mov: ends at 12.0 s") }, "\(failures)")
     }
 
+    /// The gap's text says what the event gives; a missing time or length is "unknown", never 0.
+    @Test func aGapOfTheSystemAudioWithoutATimeOrLengthSaysUnknown() {
+        var sample = SampleRecording()
+        var events = sample.manifest["events"] as! [[String: Any]]
+        events.append(["event": "audio input gap", "audioSource": "System audio"])
+        events.append(["at": 5.0, "event": "audio input gap", "audioSource": "System audio", "length": 0.25])
+        sample.manifest["events"] = events
+        let failure = sample.check().failures.first { $0.hasPrefix("the system audio has an audio input gap") } ?? ""
+        #expect(failure.contains("at an unknown time, length unknown"), "\(failure)")
+        #expect(failure.contains("at 5.0 s, length 0.25 s"), "\(failure)")
+    }
+
     @Test func thePlayedInputAndTheSystemAudioAreThereOnce() {
         var sample = SampleRecording()
         sample.files[2]["channels"] = 1

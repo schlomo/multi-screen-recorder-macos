@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate()
         model.load()
-        offerReports(homeFolder: model.homeFolder)
+        offerReports(homeFolder: model.homeFolder, fileNotes: model.fileNotes)
     }
 
     /// Start: the window closes; the Dock icon shows "!" when something needs the person.
@@ -157,12 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The crash report offer, then the notice of the last recording's
-    /// problems, from one read of the state file: what it could not read is
-    /// told once in one alert (D95).
-    private func offerReports(homeFolder: URL) {
+    /// problems, from one read of the state file. What the settings, calibration
+    /// and state files ignored, dropped or set aside is told once, in one alert (D95).
+    private func offerReports(homeFolder: URL, fileNotes: [String]) {
         let stateFile = StateFile(homeFolder: homeFolder)
         let read = stateFile.load()
-        if !read.notes.isEmpty { showAlert("Multi Screen Recorder's memory", read.notes.joined(separator: "\n")) }
+        let notes = fileNotes + read.notes
+        for note in notes { RecorderLog.notice(note, category: "files") }
+        if !notes.isEmpty { showAlert("Multi Screen Recorder's files", notes.joined(separator: "\n")) }
         offerProblemReport(state: offerCrashReport(state: read.state, stateFile: stateFile, homeFolder: homeFolder),
                            stateFile: stateFile)
     }

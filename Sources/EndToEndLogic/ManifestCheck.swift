@@ -382,7 +382,7 @@ public struct ManifestCheck {
         let gapsOfTheSystemAudio = (events?.array ?? []).filter {
             $0["event"]?.string == "audio input gap" && $0["audioSource"]?.string == Self.systemAudioSource
         }
-        if !gapsOfTheSystemAudio.isEmpty { fail("the system audio has an audio input gap, expected none: \(gapsOfTheSystemAudio.map { "at \($0["at"]?.number ?? 0) s, length \($0["length"]?.number ?? 0) s" }.joined(separator: "; "))") }
+        if !gapsOfTheSystemAudio.isEmpty { fail("the system audio has an audio input gap, expected none: \(gapsOfTheSystemAudio.map(Self.gapText).joined(separator: "; "))") }
         let named = Set((events?.array ?? []).filter { !gapsOfTheSystemAudio.contains($0) }
             .flatMap { [$0["screen"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
         let latestStart = expectation.latestCommonStart + expectation.timeTolerance
@@ -402,6 +402,13 @@ public struct ManifestCheck {
     }
 
     /// Seconds to a tenth, for failure lines.
+    /// What a gap event gives; a time or length it lacks is unknown, never 0.
+    private static func gapText(_ gap: JSONValue) -> String {
+        let at = gap["at"]?.number.map { "at \($0) s" } ?? "at an unknown time"
+        let length = gap["length"]?.number.map { "\($0) s" } ?? "unknown"
+        return "\(at), length \(length)"
+    }
+
     static func seconds(_ value: Double) -> String { String(format: "%.1f", value) }
 
     /// No event ends a file by a failure: they are what `result` counts.

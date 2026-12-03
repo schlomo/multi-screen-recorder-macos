@@ -180,8 +180,9 @@ the app remembers between starts, written by the app and, at Stop, by
 the last recording's folder, whether its problems are to be told and
 whether they were, D64, D84), kept
 apart from the settings file because the person never edits it (D40).
-Read per entry; one that cannot be read at all is set aside as an
-unreadable file (D95).
+Read per entry; one with a damaged entry or one that cannot be read at
+all is set aside (a set-aside file), and the cleaned or a fresh one
+takes its place (D95).
 
 ## Restore file
 
@@ -599,14 +600,17 @@ played only on a built-in or wired output (D94).
 camera per format, the audio input delay of each microphone and the
 system audio delay, each with its day; an entry that does not decode or
 has a value outside what a calibration run keeps is dropped and named
-once; a file that cannot be read is renamed aside (see "Unreadable
-file"). A recording reads it at its start (D94, D95).
+once; a file with a dropped entry, or one that cannot be read, is set aside (see
+"Set-aside file"). A recording reads it at its start (D94, D95).
 
-## Unreadable file
+## Set-aside file
 
-A file of ours (settings, state, calibration) that cannot be read at all,
-renamed beside itself to `<name>.unreadable-<yyyy-MM-dd-HHmmss>`, never
-deleted; the program starts fresh and says once where it went (D95).
+A file of ours (settings, state, calibration) that cannot be read, or
+holds an entry that cannot, renamed beside itself to
+`<name>.set-aside-<yyyy-MM-dd-HHmmss>` (`-2`, `-3`… when that name is
+taken), never deleted: a file with a dropped entry is replaced by the
+cleaned one, an unreadable one by a fresh start, and the program says once
+where the old file is (D95).
 
 ## Recording resolution
 

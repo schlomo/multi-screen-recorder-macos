@@ -88,17 +88,24 @@ import Testing
         let read = try Calibration.read(json: Data(json.utf8))
         #expect(read.calibration == Calibration())
         #expect(read.notes == [
-            "Calibration of Webcam dropped: its entry cannot be read; calibrate again",
-            "Calibration of a camera dropped: its entry cannot be read; calibrate again",
-            "Calibration of Razer dropped: its entry cannot be read; calibrate again",
-            "Calibration of the system audio dropped: its entry cannot be read; calibrate again",
+            "Calibration of Webcam dropped: its entry cannot be read (pictureDelay: Expected to decode Double but found a string instead.); calibrate again",
+            "Calibration of a camera dropped: its entry cannot be read (Expected to decode Dictionary<String, Any> but found number instead.); calibrate again",
+            "Calibration of Razer dropped: its entry cannot be read (uid is missing); calibrate again",
+            "Calibration of the system audio dropped: its entry cannot be read (delay: Expected to decode Double but found a string instead.); calibrate again",
         ])
     }
 
     @Test func aFileThatIsNoCalibrationObjectCannotBeRead() {
         #expect(throws: (any Error).self) { try Calibration.read(json: Data("not json".utf8)) }
         #expect(throws: (any Error).self) { try Calibration.read(json: Data("[]".utf8)) }
-        #expect(throws: (any Error).self) { try Calibration.read(json: Data(#"{"cameras": 3}"#.utf8)) }
+    }
+
+    /// A list of the wrong type drops that list only: the others are applied (D95).
+    @Test func aListOfTheWrongTypeIsDroppedAndTheOthersAreKept() throws {
+        let json = #"{"cameras": 3, "microphones": [{"uid": "Razer", "name": "Razer Seiren V3 Mini", "audioInputDelay": 0.004, "measured": "2026-12-02"}]}"#
+        let read = try Calibration.read(json: Data(json.utf8))
+        #expect(read.calibration == Calibration(microphones: [Self.razer]))
+        #expect(read.notes == ["Calibration of the cameras dropped: its list cannot be read (Expected to decode Array<Any> but found number instead.); calibrate again"])
     }
 
     @Test func valuesAtTheRangesEdgesAreRead() throws {
