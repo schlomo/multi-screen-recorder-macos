@@ -449,6 +449,34 @@ import Testing
         #expect(Calibration.Summary(of: shown.calibrationLevels(Calibration(microphones: [microphone, silent])).map(\.level)) == .full)
     }
 
+    /// The mouse-over is one short line per source, no "(default)", the day said once when the sources share it.
+    @Test func theCalibrationTooltipHasOneShortLinePerSourceAndSaysTheDayOnce() throws {
+        let shown = WhatWillBeRecorded(
+            settings: .defaults, screens: .success(DesignExample.screens), audioInputs: .success(Self.inputs),
+            cameras: [Self.brio, Self.builtInCamera], outputFolder: nil)
+        let format = try #require(Self.builtInCamera.chosenFormat(resolution: Settings.defaults.effectiveResolution))
+        let sameDay = Calibration(
+            cameras: [.init(uniqueID: "A", name: "FaceTime HD Camera", format: format.description, pictureDelay: 0.042, measured: "2026-12-03")],
+            microphones: [.init(uid: "mic", name: "MacBook Pro Microphone", audioInputDelay: 0.012, measured: "2026-12-03")])
+        #expect(shown.calibrationTooltip(sameDay, notes: ["A note."]) == """
+            \(Calibration.buttonHelp)
+
+            Camera 1 - FaceTime HD Camera: full, 42 ms
+            Camera 2 - Logitech BRIO: basic sync
+            Audio 0 - System: basic sync
+            Audio 1 - MacBook Pro Microphone: full, 12 ms
+            Measured 2026-12-03.
+            A note.
+            """)
+        let otherDays = sameDay.merging(Calibration(
+            microphones: [.init(uid: "mic", name: "MacBook Pro Microphone", audioInputDelay: 0.012, measured: "2026-12-01")]))
+        let lines = shown.calibrationTooltip(otherDays, notes: []).split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.contains("Camera 1 - FaceTime HD Camera: full, 42 ms, 2026-12-03"))
+        #expect(lines.contains("Audio 1 - MacBook Pro Microphone: full, 12 ms, 2026-12-01"))
+        #expect(!lines.contains { $0.hasPrefix("Measured") })
+        #expect(lines.dropFirst(2).allSatisfy { $0.count <= 60 }, "\(lines)")
+    }
+
     private static let inputs = [AudioInputInfo(name: "MacBook Pro Microphone", channelCount: 1, isDefault: true, uid: "mic")]
 
     /// Without a recorded camera, audio input or system audio there is nothing to calibrate; the system audio of a

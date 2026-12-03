@@ -369,7 +369,7 @@ when calibrated, placed earlier by its system audio delay. The
 start window has a "Full calibration…" button for the same, shown
 whenever a camera, an audio input, or the system audio with a screen is
 recorded. Its
-mouse-over says that basic sync is on and each source's level. It is
+mouse-over says that basic sync is on and each source's level, one short line each. It is
 green when every recorded source a run can measure is on full calibration,
 yellow when a camera was calibrated in another format and every other
 source is on full calibration, and plain otherwise, such as when a source

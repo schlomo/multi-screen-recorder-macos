@@ -5,7 +5,7 @@ import RecorderLogic
 /// frame and an audio file's sound, with their times in the file.
 enum CalibrationReader {
     /// Each frame's time in the file, seconds, and its mean brightness from 0 to 1, from every 8th pixel of every 8th row.
-    static func brightness(of url: URL) async throws -> (times: [Double], lumas: [Double]) {
+    @concurrent static func brightness(of url: URL) async throws -> (times: [Double], lumas: [Double]) {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return ([], []) }
         let reader = try AVAssetReader(asset: asset)
@@ -41,7 +41,7 @@ enum CalibrationReader {
     }
 
     /// The file's first audio track, its channels mixed to one, and its sample rate.
-    static func sound(of url: URL) async throws -> (samples: [Float], sampleRate: Double) {
+    @concurrent static func sound(of url: URL) async throws -> (samples: [Float], sampleRate: Double) {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return ([], 48_000) }
         let reader = try AVAssetReader(asset: asset)

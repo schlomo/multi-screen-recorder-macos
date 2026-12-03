@@ -286,22 +286,7 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
             endOnce(.captureSourceGone)
             return
         }
-        var deviceFormat: AVCaptureDevice.Format?
-        if let format {
-            let matching = device.formats.filter { cameraFormat(of: $0) == format }
-            deviceFormat = matching.first(where: { !Self.isMJPEG($0) }) ?? matching.first
-            guard let deviceFormat else {
-                throw SourceError(errorDescription: "the camera no longer offers the format \(format)")
-            }
-            if matching.count > 1 {
-                RecorderLog.detail(
-                    "camera \(uniqueID): \(matching.count) formats are \(format) ("
-                        + matching.map { FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType($0.formatDescription)) }
-                            .joined(separator: ", ")
-                        + "), opened in \(FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType(deviceFormat.formatDescription)))",
-                    category: VideoFileWriter.detailCategory)
-            }
-        }
+        let deviceFormat = try format.map { try recordingDeviceFormat($0, of: device) }
         let input = try AVCaptureDeviceInput(device: device)
         let session = AVCaptureSession()
         let output = AVCaptureVideoDataOutput()
@@ -320,16 +305,7 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
         session.addOutput(output)
         // After the input is added, so the session keeps the format and the frame rate.
         let wanted = Double(TickGrid.recording.framesPerSecond)
-        let frameDuration = deviceFormat.flatMap { Self.frameDuration(closestTo: TickGrid.recording.framesPerSecond, of: $0) }
-        if let deviceFormat {
-            try device.lockForConfiguration()
-            device.activeFormat = deviceFormat
-            if let frameDuration {
-                device.activeVideoMinFrameDuration = frameDuration
-                device.activeVideoMaxFrameDuration = frameDuration
-            }
-            device.unlockForConfiguration()
-        }
+        let frameDuration = try deviceFormat.flatMap { try setRecordingFormat($0, of: device) }
         session.commitConfiguration()
         let center = NotificationCenter.default
         let observers = [
@@ -381,30 +357,11 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
             category: VideoFileWriter.detailCategory)
     }
 
-    /// A format the camera sends as JPEG pictures, which AVFoundation must decode.
-    private static func isMJPEG(_ format: AVCaptureDevice.Format) -> Bool {
-        let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
-        return subtype == kCMVideoCodecType_JPEG || subtype == kCMVideoCodecType_JPEG_OpenDML
-    }
-
     /// "1920×1080 420v, frame duration 1/30 s to 1/30 s".
     private static func formatText(_ device: AVCaptureDevice) -> String {
         let active = device.activeFormat
         return "\(cameraFormat(of: active).size) " + FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType(active.formatDescription))
             + ", frame duration \(text(device.activeVideoMinFrameDuration)) to \(text(device.activeVideoMaxFrameDuration))"
-    }
-
-    /// The frame duration for `wanted` frames per second where one of the
-    /// format's ranges allows it, otherwise the range's bound closest to it,
-    /// as the format gives it, so the device takes it.
-    private static func frameDuration(closestTo wanted: Int, of format: AVCaptureDevice.Format) -> CMTime? {
-        let ranges = format.videoSupportedFrameRateRanges
-        return switch CameraFormat.frameDuration(closestTo: wanted, in: ranges.map { $0.minFrameRate...$0.maxFrameRate }) {
-        case .shortestOf(let range): ranges[range].minFrameDuration
-        case .longestOf(let range): ranges[range].maxFrameDuration
-        case .oneOver(let rate): CMTime(value: 1, timescale: CMTimeScale(rate))
-        case nil: nil
-        }
     }
 
     /// "1/30 s".

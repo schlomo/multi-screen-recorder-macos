@@ -13,13 +13,16 @@ final class CalibrationRun: RecorderObserver {
 
     private let tell: @MainActor (String) -> Void
     private let keepsFolder: Bool
+    private let measuring: @MainActor () -> Void
     /// The run's recording folder when it was kept (`keepsFolder`), once the run began.
     private(set) var keptFolder: URL?
 
     /// `tell` gets the run's problems and failures as lines, for standard error or the wizard; the recorder's other event lines are not told.
     /// `keepsFolder`: the throwaway recording folder is not deleted, for `msr calibrate --debug`.
-    init(keepsFolder: Bool = false, tell: @escaping @MainActor (String) -> Void) {
+    /// `measuring` is called once the recording has stopped and its files are read for the delays.
+    init(keepsFolder: Bool = false, measuring: @escaping @MainActor () -> Void = {}, tell: @escaping @MainActor (String) -> Void) {
         self.keepsFolder = keepsFolder
+        self.measuring = measuring
         self.tell = tell
     }
 
@@ -53,6 +56,7 @@ final class CalibrationRun: RecorderObserver {
             throw error
         }
         let summary = await recorder.stop()
+        measuring()
         return await CalibrationMeasurement.measure(
             folder: recorder.folder, manifest: summary.manifest, cameras: recorder.cameras, audioSources: recorder.audioSources,
             flashes: times.flashes.map(recorder.seconds(sinceStartOfHost:)),

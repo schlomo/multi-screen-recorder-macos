@@ -116,6 +116,16 @@ public struct Calibration: Codable, Equatable, Sendable {
             case .heardNothing: "basic sync (the last calibration heard nothing from it)"
             }
         }
+
+        /// A mouse-over line's end, short enough for one tooltip line: "full, 184 ms", "basic sync".
+        public var shortText: String {
+            switch self {
+            case .full(let value, _): "full, \(value.components(separatedBy: "delay ").last ?? value)"
+            case .setupChanged: "basic sync, format changed"
+            case .basic: "basic sync"
+            case .heardNothing: "basic sync, heard nothing"
+            }
+        }
     }
 
     /// The first line of the start window's calibration button's mouse-over.
