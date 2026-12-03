@@ -8,7 +8,7 @@ public enum CalibrationAnalysis {
     public static let signalsNeeded = 6
     /// Signals agree within one frame of the recording, in seconds: a camera file's frames are on its 30 fps ticks
     /// whatever the camera's own rate, and an Osmo's microphone wanders by tens of milliseconds within a run.
-    public static let agreement = 1.0 / 30
+    public static let agreement = 1.0 / Double(RecorderValues.framesPerSecond)
     /// How far after its aimed time a signal is looked for: the Osmo's microphone comes about 0.56 s late.
     public static let longestDelay = 0.8
     /// How far before its aimed time a signal is looked for.

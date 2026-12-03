@@ -482,6 +482,9 @@ extension GlobalRecordingLog {
             #expect(started.guideTracks == ["Audio inputs"])
             #expect(started.state == .recording)
             #expect(recorder.status().rows.contains { $0.source == .camera(1, name: "Stand-in camera") && $0.state == "recording" })
+            // A few ticks' worth of frames, so the file holds a frame when the camera vanishes (load only adds time).
+            let fileStarted = ContinuousClock.now
+            try await sendFrames(camera, until: "a few ticks of frames") { ContinuousClock.now - fileStarted > .milliseconds(150) }
 
             cameras.connected.withLock { $0 = [] }
             recorder.camerasChanged()
