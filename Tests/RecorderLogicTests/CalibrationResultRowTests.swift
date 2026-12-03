@@ -23,7 +23,7 @@ import Testing
     @Test func aCameraIsCalibratedOrToldWhyNot() {
         #expect(camera(0.1884, agreeing: 10).cells == ["Camera 1 - OsmoPocket4P", "188 ms", "10 of 10", "calibrated"])
         #expect(camera(0.1884, agreeing: 10).keptDelay == 0.1884)
-        #expect(camera(0.2, agreeing: 3).cells == ["Camera 1 - OsmoPocket4P", "–", "3 of 10", "saw too few clear flashes: hold a sheet of white paper in front of it and calibrate again"])
+        #expect(camera(0.2, agreeing: 3).cells == ["Camera 1 - OsmoPocket4P", "–", "3 of 10", "saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again"])
         #expect(camera(0.2, agreeing: 3).keptDelay == nil)
         #expect(camera(0.609, agreeing: 8).cells == ["Camera 1 - OsmoPocket4P", "–", "8 of 10", "not plausible (609 ms): calibrate again"])
         let none = CalibrationResultRow(source: osmo, agreement: nil, signals: 10, range: Calibration.pictureDelays)
