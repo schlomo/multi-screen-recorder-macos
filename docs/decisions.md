@@ -3787,7 +3787,7 @@ architect's reading.
   this version understands.
 - **The shown time (2026-12-03), the owner's ruling** ("yes, time from
   common start"): the recording time shown to a person (the status
-  line, the status window, "Recorded N s", the state file's summary)
+  line, the status window, "Recorded N s")
   counts from the common start, 0 before it, taken at the stop request
   for the summary, as `--duration` does. `recording.json`, the
   recording log's offsets and the timeline file stay on the clock from
