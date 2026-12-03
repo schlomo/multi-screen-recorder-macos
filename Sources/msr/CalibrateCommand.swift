@@ -14,7 +14,8 @@ extension CommandLineInterface {
                 + "It prints a table of each camera, audio input and the system audio with its delay, how many signals agreed and the result. "
                 + "What it measured goes into the calibration file beside the settings. A camera without a value is recorded as it comes. "
                 + "Exits 0 when the run completed and saved what it measured, whichever sources were measured (the calibration file has the detail), "
-                + "1 when not ready, 3 when the run failed (it could not record or could not save), 130 when Ctrl-C ended it (the folder deleted). "
+                + "1 when not ready or the run stopped by itself before the flashes' result (10 minutes at the prompt, or low disk space), "
+                + "3 when the run failed (it could not record or could not save), 130 when Ctrl-C ended it (the folder deleted). "
                 + "With msr --debug calibrate it keeps the throwaway recording folder, prints its path and, per source, what it looked for and found.")
 
         @OptionGroup var flags: SettingsFlags
@@ -68,52 +69,90 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             printError("The speaker is not built in or wired (Bluetooth, AirPlay, virtual), so its delay is not known: the microphones are not measured.\n")
         }
         tellCalibrationNotes(CalibrationFile(homeFolder: home).load().notes)
-        let run = CalibrationRun(keepsFolder: RecorderLog.isDebug) { printError($0 + "\n") }
+        let steps = CalibrateCommandSteps(
+            run: CalibrationRun(keepsFolder: RecorderLog.isDebug) { printError($0 + "\n") }, unattended: command.unattended,
+            tell: printError)
+        signalSources = onStopSignals { steps.interrupt() }
+        return await steps.calibrate(
+            startRecording: CalibrationRun.recorder(settings: settings, homeFolder: home, readyCheckFacts: facts),
+            save: { tellCalibrationNotes(try CalibrationFile(homeFolder: home).save(merging: $0)) })
+    }
+}
+
+/// `msr calibrate` once the ready check passed: the run's recording starts, the prompt waits for Return (not with
+/// `--unattended`), then the signals, the measurement, the save and the result; each step's lines go to `tell`.
+@MainActor
+final class CalibrateCommandSteps {
+    static let prompt = "Point each camera at a screen. If a camera faces you instead, hold a sheet of white paper in front of it. Then press Return."
+    /// How a run that stopped by itself says to start another.
+    static let again = "Run msr calibrate again"
+    /// 128 + SIGINT, as a shell reports a command ended by Ctrl-C.
+    static let interruptedExitCode: Int32 = 130
+    /// Not ready, as the ready check's exit, also for a run that stopped by itself before its result.
+    static let notReadyExitCode: Int32 = 1
+
+    private let run: CalibrationRun
+    private let unattended: Bool
+    private let tell: @MainActor (String) -> Void
+    private let screenIsLocked: @MainActor () -> Bool
+    private let pressReturn: @Sendable () async -> Void
+    private var stopRequests = StopRequests()
+
+    init(
+        run: CalibrationRun, unattended: Bool, tell: @escaping @MainActor (String) -> Void,
+        screenIsLocked: @escaping @MainActor () -> Bool = { CalibrationSignals.screenIsLocked },
+        pressReturn: @escaping @Sendable () async -> Void = { await Task.detached { _ = readLine() }.value }
+    ) {
+        self.run = run
+        self.unattended = unattended
+        self.tell = tell
+        self.screenIsLocked = screenIsLocked
+        self.pressReturn = pressReturn
+    }
+
+    /// Ctrl-C, SIGTERM or SIGHUP, told as `msr record` tells a stop: the first ends the run, its recording stopped and
+    /// its folder gone as at the run's end, and `calibrate` returns 130; a later one only says the stop goes on.
+    func interrupt() {
+        let first = !stopRequests.isStopping
+        tell(stopRequests.request() + "\n")
+        guard first else { return }
+        Task { await run.cancel() }
+    }
+
+    /// The run, to its exit status: 0 measured and saved, 1 stopped by itself, 3 failed, 130 interrupted.
+    func calibrate(startRecording: CalibrationRun.StartRecording, save: (Calibration) throws -> Void) async -> Int32 {
+        guard !stopRequests.isStopping else { return Self.interruptedExitCode }
+        // Also refused as the flashes are to start; a person at the prompt can still unlock meanwhile.
+        if unattended && screenIsLocked() {
+            tell("Error: \(ErrorDetail(ScreenLocked()).text)\n")
+            return recordingEndedWithErrorExitCode
+        }
         defer {
-            if let line = run.keptFolderLine { printError(line + "\n") }
+            if let line = run.keptFolderLine { tell(line + "\n") }
         }
         do {
-            try run.start(CalibrationRun.recorder(settings: settings, homeFolder: home, readyCheckFacts: facts))
-            endOnInterrupt(run)
-            if !command.unattended {
-                printError(Self.prompt + "\n")
-                _ = await Task.detached { readLine() }.value
+            try run.start(startRecording)
+            if !unattended {
+                tell(Self.prompt + "\n")
+                guard await run.preview(until: pressReturn) else { throw run.stopped ?? CancellationError() }
             }
-            printError("Calibrating…\n")
+            tell("Calibrating…\n")
             let outcome = try await run.measure()
-            tellCalibrationNotes(try CalibrationFile(homeFolder: home).save(merging: outcome.calibration))
-            printError(CalibrationResultRow.text(outcome.rows) + outcome.errors.map { $0 + "\n" }.joined())
-            if RecorderLog.isDebug { printError(outcome.details.map { $0 + "\n" }.joined()) }
+            try save(outcome.calibration)
+            tell(CalibrationResultRow.text(outcome.rows) + outcome.errors.map { $0 + "\n" }.joined())
+            if RecorderLog.isDebug { tell(outcome.details.map { $0 + "\n" }.joined()) }
             return 0
         } catch {
             await run.cancel()
-            printError("Error: \(ErrorDetail(error).text)\n")
+            if stopRequests.isStopping { return Self.interruptedExitCode }
+            if let stopped = run.stopped {
+                tell(stopped.text(again: Self.again) + "\n")
+                return Self.notReadyExitCode
+            }
+            tell("Error: \(ErrorDetail(error).text)\n")
             return recordingEndedWithErrorExitCode
         }
     }
-
-    static let prompt = "Point each camera at a screen. If a camera faces you instead, hold a sheet of white paper in front of it. Then press Return."
-
-    /// Ctrl-C, SIGTERM or SIGHUP while the run's recording runs, waiting for Return or flashing: the recording stops and its
-    /// folder goes as at the run's end, then the process exits 130.
-    private func endOnInterrupt(_ run: CalibrationRun) {
-        for signalNumber in [SIGINT, SIGTERM, SIGHUP] {
-            signal(signalNumber, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
-            source.setEventHandler {
-                Task { @MainActor in
-                    await run.cancel()
-                    if let line = run.keptFolderLine { printError(line + "\n") }
-                    exit(Self.interruptedExitCode)
-                }
-            }
-            source.resume()
-            signalSources.append(source)
-        }
-    }
-
-    /// 128 + SIGINT, as a shell reports a command ended by Ctrl-C.
-    static let interruptedExitCode: Int32 = 130
 }
 
 private func printError(_ text: String) {

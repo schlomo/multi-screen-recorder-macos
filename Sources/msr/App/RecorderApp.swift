@@ -106,9 +106,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Logout, restart and shutdown finalize without asking; any other quit
-    /// opens the status window.
+    /// opens the status window. Without a recording, an open calibration
+    /// wizard's run ends first, so its throwaway folder is deleted.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let session else { return .terminateNow }
+        guard let session else {
+            guard let ending = model?.quitting() else { return .terminateNow }
+            Task {
+                await ending.value
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
         switch QuitDecision(isStopping: stopRequests.isStopping, endsTheSession: quitEndsTheSession(reason: currentQuitReason())) {
         case .ignore:
             return .terminateCancel

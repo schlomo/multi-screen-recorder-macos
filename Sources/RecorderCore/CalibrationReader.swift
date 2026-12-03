@@ -5,6 +5,9 @@ import RecorderLogic
 /// frame and an audio file's sound, with their times in the file, each from
 /// `from` seconds into the file on, so the preview before the countdown is not read.
 enum CalibrationReader {
+    /// Nanoseconds: the time `from` is read on, finer than any frame or sample.
+    private static let startTimescale: CMTimeScale = 1_000_000_000
+
     /// Each frame's time in the file, seconds from its first frame, and its mean brightness from 0 to 1, from every 8th
     /// pixel of every 8th row.
     @concurrent static func brightness(of url: URL, from: Double) async throws -> (times: [Double], lumas: [Double]) {
@@ -12,7 +15,7 @@ enum CalibrationReader {
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return ([], []) }
         let first = try await track.load(.timeRange).start
         let reader = try AVAssetReader(asset: asset)
-        reader.timeRange = CMTimeRange(start: first + CMTime(seconds: from, preferredTimescale: 1_000_000_000), end: .positiveInfinity)
+        reader.timeRange = CMTimeRange(start: first + CMTime(seconds: from, preferredTimescale: startTimescale), end: .positiveInfinity)
         let output = AVAssetReaderTrackOutput(
             track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
         reader.add(output)
@@ -50,7 +53,7 @@ enum CalibrationReader {
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return ([], 48_000, 0) }
         let first = try await track.load(.timeRange).start
         let reader = try AVAssetReader(asset: asset)
-        reader.timeRange = CMTimeRange(start: first + CMTime(seconds: from, preferredTimescale: 1_000_000_000), end: .positiveInfinity)
+        reader.timeRange = CMTimeRange(start: first + CMTime(seconds: from, preferredTimescale: startTimescale), end: .positiveInfinity)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
             AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false, AVNumberOfChannelsKey: 1,

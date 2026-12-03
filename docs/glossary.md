@@ -645,7 +645,7 @@ the run's end, and the default output plays a calibration tone with each
 flash, then the picture delay of each camera, the audio input delay of
 each microphone and the system audio delay are measured and merged into
 the calibration file. A value needs at least 6 of the 10 signals (flashes and calibration tones) agreeing
-within a frame of the recording, 1/30 s; the result, a table with a row
+within one frame of the recording, 1/30 s, either way of their group's center; the result, a table with a row
 per source, says how many agreed. A source not
 measured keeps its earlier value (D94). The run's recording starts before
 the signals, with the wizard's opening or before `msr calibrate`'s prompt,
@@ -657,7 +657,9 @@ screens went black on.
 The calibration wizard's live picture of a recorded camera: the frames
 that camera's capture in the calibration run's recording delivers, so a
 camera the recorder turns (D76) or restarts shows on; black until its
-first frame, shaped like the frames it shows (D94).
+first frame, shaped like the frames it shows (D94). The recorder hands it
+each camera's frames through its camera frame tap (`Recorder.CameraFrameTap`),
+until Calibrate.
 
 ## Flash
 

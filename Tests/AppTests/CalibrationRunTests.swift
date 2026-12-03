@@ -9,58 +9,20 @@ import Testing
 /// deletes the throwaway folder, unless it is kept.
 @MainActor
 @Suite final class CalibrationRunTests {
-    /// A recording that records nothing; its common start passes when the test says.
-    @MainActor final class StandInRecording: CalibrationRecording {
-        let folder: URL
-        var commonStartPassed = false
-        private(set) var stops = 0
-        var elapsedSeconds: Double { 0 }
-        var cameras: [CameraTracker.Source] { [] }
-        var audioSources: [AudioTracker.Source] { [] }
-        var cameraFileFormats: [String: CameraFormat] { [:] }
-
-        init(folder: URL) {
-            self.folder = folder
-        }
-
-        func seconds(sinceStartOfHost host: UInt64) -> Double { Double(host) / 1_000_000_000 }
-
-        func stop() async -> RecordingSummary {
-            stops += 1
-            return RecordingSummary(
-                manifest: RecordingManifest(app: "tests", started: Date(), timeZone: .current, settings: .defaults),
-                recordingFolder: folder.path, seconds: 0, manifestWritten: true, problemsAskToReportIt: false, filesEndedByAFullDisk: [])
-        }
-    }
-
-    /// The signals: they begin, then end when `ends` is set or the run is cancelled.
-    @MainActor final class StandInSignals {
-        private(set) var began = false
-        var ends = false
-
-        func run(lead: Double) async throws -> CalibrationSignals.Times {
-            began = true
-            while !ends { try await Task.sleep(for: .milliseconds(10)) }
-            return CalibrationSignals.Times(flashes: [], tones: [])
-        }
-    }
-
     private let signals = StandInSignals()
-    private var recording: StandInRecording?
+    private let previewLimit = StandInPreviewLimit()
+    private let recordings = StandInRecordings()
+    private var recording: StandInRecording? { recordings.newest }
+    private var stoppedByItself: [CalibrationRun.Stopped] = []
+    private var events: [String] = []
 
     private func started(keepsFolder: Bool = false) throws -> CalibrationRun {
-        let run = CalibrationRun(keepsFolder: keepsFolder, signals: signals.run) { _ in }
-        try run.start { folder, _ in
-            let recording = StandInRecording(folder: folder)
-            self.recording = recording
-            return recording
-        }
+        let run = CalibrationRun(
+            keepsFolder: keepsFolder, signals: signals.run, previewLimit: previewLimit.wait,
+            measuring: { self.events.append("measuring") }, stoppedByItself: { self.stoppedByItself.append($0) }) { _ in }
+        try run.start(recordings.start)
+        recording?.onStop = { self.events.append("stop") }
         return run
-    }
-
-    private func wait(_ what: String, until condition: () -> Bool) async throws {
-        for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(condition(), "\(what) did not come")
     }
 
     @Test func closingBeforeTheCountdownStopsTheRecordingAndDeletesTheFolder() async throws {
@@ -114,7 +76,7 @@ import Testing
 
     @Test func aRecordingThatCannotStartLeavesNoFolder() throws {
         struct CannotStart: Error {}
-        let run = CalibrationRun(signals: signals.run) { _ in }
+        let run = CalibrationRun(signals: signals.run, previewLimit: previewLimit.wait) { _ in }
         var folder: URL?
         #expect(throws: CannotStart.self) {
             try run.start { scratch, _ in
@@ -123,5 +85,107 @@ import Testing
             }
         }
         #expect(!FileManager.default.fileExists(atPath: try #require(folder).path))
+    }
+
+    /// Return after Ctrl-C, while the run stops: the run has ended, so it measures nothing (and does not crash).
+    @Test func measuringARunThatEndedThrows() async throws {
+        let run = try started()
+        await run.cancel()
+        await #expect(throws: CancellationError.self) { try await run.measure() }
+        #expect(!signals.began)
+    }
+
+    /// Ended after the last flash, while the recording stops, the run gives no outcome: nothing is saved or shown.
+    /// The measuring starts as the last flash is over, before the stop, so the wizard's Cancel is disabled from then on.
+    @Test func aRunCancelledAfterTheLastFlashGivesNoOutcome() async throws {
+        let run = try started()
+        let folder = try #require(run.folder)
+        recording?.commonStartPassed = true
+        recording?.holdsStop = true
+        signals.ends = true
+        let measuring = Task { try await run.measure() }
+        try await wait("the stop") { recording?.stops == 1 }
+        #expect(events == ["measuring", "stop"])
+        let cancelling = Task { await run.cancel() }
+        try await Task.sleep(for: .milliseconds(50))
+        recording?.holdsStop = false
+        await #expect(throws: CancellationError.self) { try await measuring.value }
+        await cancelling.value
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// The screen locked as the flashes are to start: the run ends, its recording stopped and its folder deleted.
+    @Test func signalsThatAreRefusedEndTheRunAndDeleteTheFolder() async throws {
+        let run = try started()
+        let folder = try #require(run.folder)
+        recording?.commonStartPassed = true
+        signals.error = ScreenLocked()
+        await #expect(throws: ScreenLocked.self) { try await run.measure() }
+        #expect(recording?.stops == 1)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// A preview left open stops after its limit: about 6 GB an hour would go to the boot volume.
+    @Test func thePreviewStopsAtItsLimitAndDeletesTheFolder() async throws {
+        let run = try started()
+        let folder = try #require(run.folder)
+        previewLimit.isReached = true
+        try await wait("the stop") { !stoppedByItself.isEmpty }
+        #expect(stoppedByItself == [.previewLimit])
+        #expect(run.stopped == .previewLimit)
+        #expect(recording?.stops == 1)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        await #expect(throws: CalibrationRun.Stopped.previewLimit) { try await run.measure() }
+    }
+
+    @Test func thePreviewLimitDoesNotStopTheSignals() async throws {
+        let run = try started()
+        recording?.commonStartPassed = true
+        let measuring = Task { try await run.measure() }
+        try await wait("the signals") { signals.began }
+        previewLimit.isReached = true
+        try await Task.sleep(for: .milliseconds(50))
+        signals.ends = true
+        _ = try await measuring.value
+        #expect(stoppedByItself.isEmpty && run.stopped == nil)
+    }
+
+    @Test func lowDiskSpaceStopsThePreview() async throws {
+        let run = try started()
+        let folder = try #require(run.folder)
+        run.lowDiskSpace(false)
+        #expect(run.stopped == nil)
+        run.lowDiskSpace(true)
+        try await wait("the stop") { !stoppedByItself.isEmpty }
+        #expect(stoppedByItself == [.lowDiskSpace])
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func lowDiskSpaceDuringTheSignalsEndsTheRunWithItsReason() async throws {
+        let run = try started()
+        recording?.commonStartPassed = true
+        let measuring = Task { try await run.measure() }
+        try await wait("the signals") { signals.began }
+        run.lowDiskSpace(true)
+        await #expect(throws: CalibrationRun.Stopped.lowDiskSpace) { try await measuring.value }
+        #expect(recording?.stops == 1)
+    }
+
+    @Test func thePreviewWaitsForReturnOrTheRunsEnd() async throws {
+        let run = try started()
+        #expect(await run.preview(until: {}))
+        let (presses, press) = AsyncStream<Void>.makeStream()
+        let waiting = Task { await run.preview(until: { for await _ in presses { return } }) }
+        try await Task.sleep(for: .milliseconds(30))
+        await run.cancel()
+        #expect(await waiting.value == false)
+        press.finish()
+    }
+
+    @Test func aRunThatStoppedByItselfSaysWhyAndHowToGoOn() {
+        #expect(CalibrationRun.Stopped.previewLimit.text(again: "Close and open Full calibration again")
+            == "The preview stopped after 10 minutes. Close and open Full calibration again to continue.")
+        #expect(CalibrationRun.Stopped.lowDiskSpace.text(again: "Run msr calibrate again")
+            == "Low disk space: the calibration run stopped. Free up disk space. Run msr calibrate again to continue.")
     }
 }

@@ -104,13 +104,7 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
         let folderPath = folder.path(percentEncoded: false)
         output.tell(.recordingFolderNotice, "Recording into \(folderPath)\n")
         output.tell(.recordingFolder, folderPath)
-        for signalNumber in [SIGINT, SIGTERM, SIGHUP] {
-            signal(signalNumber, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
-            source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.stopRequested() } }
-            source.resume()
-            signalSources.append(source)
-        }
+        signalSources = onStopSignals { [weak self] in self?.stopRequested() }
         if let duration = record.duration {
             Task { [weak self] in
                 while let self, !self.isStopping {
@@ -191,6 +185,19 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
         let mainMenu = NSMenu()
         mainMenu.addItem(item)
         return mainMenu
+    }
+}
+
+/// Ctrl-C, SIGTERM and SIGHUP, which stop `msr record` and `msr calibrate`: from now on each calls `stop` on the main
+/// actor instead of ending the process. The sources are kept for as long as they should.
+@MainActor
+func onStopSignals(_ stop: @escaping @MainActor () -> Void) -> [any DispatchSourceSignal] {
+    [SIGINT, SIGTERM, SIGHUP].map { signalNumber in
+        signal(signalNumber, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { stop() } }
+        source.resume()
+        return source
     }
 }
 
