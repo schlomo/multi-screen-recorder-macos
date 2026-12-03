@@ -32,17 +32,18 @@ import Testing
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
         let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed)
         #expect(flashes.count == 10)
-        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(abs(found.delay - 0.185) < 1.0 / 30)
         #expect(found.agreeing == 10)
     }
 
-    /// A camera's frames at 30 fps, `base` brightness, rising by `rise` over `frames` frames from each aimed time + 0.2 s.
+    /// A camera's frames at 30 fps, `base` brightness, rising by `rise` over `frames` frames from each aimed time + 0.2 s,
+    /// back at `base` 3 frames after the top.
     private func cameraRising(rise: Double, over frames: Int, base: Double = 0.4) -> (times: [Double], lumas: [Double]) {
         let times = (0..<480).map { Double($0) / 30 }
         let lumas = times.indices.map { index -> Double in
             let steps = Self.aimed.map { index - Int(($0 * 30).rounded()) - 6 }.filter { $0 >= 0 }.min() ?? 0
-            return base + rise * Double(min(steps, frames)) / Double(frames)
+            return steps > frames + 3 ? base : base + rise * Double(min(steps, frames)) / Double(frames)
         }
         return (times, lumas)
     }
@@ -53,7 +54,7 @@ import Testing
     /// the screens show it.
     @Test func aBrioWhoseFlashesRiseOverSeveralFramesIsCalibrated() throws {
         let flashes = CalibrationAnalysis.flashes(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed)
-        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioFlashSeries.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioFlashSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         let details = CalibrationAnalysis.flashDetails(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed)
         #expect(details.allSatisfy { ($0.found ?? $0.aimed) >= $0.aimed - CalibrationAnalysis.flashEarliest }, "\(details.map(\.text))")
         #expect(found.agreeing == 7, "\(found)")
@@ -61,12 +62,33 @@ import Testing
     }
 
     /// A flash is the first rise far enough: the auto-exposure's rebound after it, as large, is the camera reacting.
+    /// The flash aimed at 16.103 s rises 0.040 from its baseline but its top is only 0.039 above the frame before the
+    /// search window, so it is not taken; the other 9 agree.
     @Test func aBrioWhoseAutoExposureReboundsAfterEachFlashIsTimedAtTheFlash() throws {
         let flashes = CalibrationAnalysis.flashes(
             times: BrioReboundSeries.times, lumas: BrioReboundSeries.lumas, aimed: BrioReboundSeries.aimed)
-        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioReboundSeries.aimed))
-        #expect(found.agreeing == 10, "\(found)")
-        #expect(abs(found.delay - 0.083) < 0.02, "\(found)")
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioReboundSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
+        #expect(found.agreeing == 9, "\(found)")
+        #expect(abs(found.delay - 0.073) < 0.001, "\(found)")
+    }
+
+    /// The same BRIO with each flash's own rise 30% weaker, its auto-exposure's dip and rebound unchanged: the
+    /// rebound only climbs back to where the brightness was before the flash, so it is no flash.
+    @Test func aReboundThatOnlyClimbsBackIsNoFlash() {
+        var lumas = BrioReboundSeries.lumas
+        let times = BrioReboundSeries.times
+        for aimed in BrioReboundSeries.aimed {
+            let before = lumas[times.lastIndex { $0 <= aimed - CalibrationAnalysis.flashEarliest }!]
+            var frame = times.firstIndex { $0 >= aimed - CalibrationAnalysis.flashEarliest }!
+            while lumas[frame] <= before { frame += 1 }
+            while lumas[frame] > before {
+                lumas[frame] = before + 0.7 * (lumas[frame] - before)
+                frame += 1
+            }
+        }
+        let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: BrioReboundSeries.aimed)
+        let found = CalibrationAnalysis.delay(of: flashes, aimed: BrioReboundSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes)
+        #expect(found.map { !CalibrationAnalysis.accepts($0, within: Calibration.pictureDelays) } ?? true, "\(String(describing: found))")
     }
 
     @Test func aSlowDriftIsNotAFlash() {
@@ -78,7 +100,7 @@ import Testing
         let (times, lumas) = cameraRising(rise: 0.09, over: 3)
         let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed)
         #expect(flashes.count == 10)
-        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(abs(found.delay - 0.2 - 2.0 / 30) < 1e-9)
     }
 
@@ -94,14 +116,14 @@ import Testing
 
     @Test func theLargestGroupCountsItsSignals() throws {
         let fiveAgree = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.2 : 0.05 * Double($0.offset)) }
-        let found = try #require(CalibrationAnalysis.delay(of: fiveAgree, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: fiveAgree, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(found.agreeing == 5)
-        #expect(CalibrationAnalysis.delay(of: [], aimed: Self.aimed) == nil)
+        #expect(CalibrationAnalysis.delay(of: [], aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes) == nil)
     }
 
     @Test func outliersDoNotMoveTheDelay() throws {
         let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 7 ? 0.2 : 0.6 - 0.1 * Double($0.offset - 7)) }
-        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(abs(found.delay - 0.2) < 1e-9)
         #expect(found.agreeing == 7)
     }
@@ -112,23 +134,40 @@ import Testing
     @Test func delaysSplitBetweenNeighbouringFramesAgree() throws {
         let offsets = [0.004, 0.034, 0.064, 0.034, 0.004, 0.034, 0.064, 0.034, 0.004, 0.034]
         let signals = zip(Self.aimed, offsets).map { $0 + $1 }
-        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(found.agreeing == 10, "\(found)")
         #expect(abs(found.delay - 0.034) < 1e-9, "\(found)")
     }
 
-    /// Two frames apart is no longer the same delay.
-    @Test func delaysTwoFramesApartDoNotAgree() throws {
-        let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.1 : 0.1 + 2.1 / 30) }
-        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed))
+    /// A camera's flashes split 5 and 5 across two neighbouring frames are one delay.
+    @Test func flashesSplitEvenlyAcrossNeighbouringFramesAgree() throws {
+        let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.1 : 0.1 + 1.0 / 30) }
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
+        #expect(found.agreeing == 10, "\(found)")
+    }
+
+    /// Two frames apart, or one and a half, is no longer the same delay.
+    @Test(arguments: [2.1, 1.5])
+    func flashesFramesApartDoNotAgree(frames: Double) throws {
+        let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.1 : 0.1 + frames / 30) }
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(found.agreeing == 5, "\(found)")
+    }
+
+    /// Calibration tones found in a microphone's sound are timed to the sample: 30 ms apart is not the same delay.
+    @Test func tonesThirtyMillisecondsApartDoNotAgree() throws {
+        let offsets = [0.2, 0.23, 0.26, 0.2, 0.23, 0.26, 0.2, 0.23, 0.26, 0.2]
+        let signals = zip(Self.aimed, offsets).map { $0 + $1 }
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfSampleTimes))
+        #expect(found.agreeing == 4, "\(found)")
+        #expect(!CalibrationAnalysis.accepts(found, within: Calibration.audioInputDelays))
     }
 
     /// A delay longer than the search window pairs each signal with the next aimed time, at scattered delays: no
     /// group has the signals needed.
     @Test func aDelayBeyondTheSearchWindowHasTooFewAgreeing() {
         let signals = Self.aimed.map { $0 + 1.45 }
-        let found = CalibrationAnalysis.delay(of: signals, aimed: Self.aimed)
+        let found = CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes)
         #expect((found?.agreeing ?? 0) < CalibrationAnalysis.signalsNeeded)
     }
 
@@ -158,7 +197,7 @@ import Testing
         let samples = microphoneHearing([(tone, 0.558, 1.5), (tone, 0.578, 0.9)])
         let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
         #expect(tones.count == 10)
-        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfSampleTimes))
         #expect(abs(found.delay - 0.558) < 0.0005)
         #expect(found.agreeing == 10)
     }
@@ -169,7 +208,7 @@ import Testing
         let click = (0..<240).map { Float($0 % 2 == 0 ? 1 : -1) }
         let samples = microphoneHearing([(tone, 0.3, 0.5), (click, 0.1, 0.9)])
         let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
-        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfSampleTimes))
         #expect(abs(found.delay - 0.3) < 0.0005)
         #expect(found.agreeing == 10)
     }
@@ -179,7 +218,7 @@ import Testing
         let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
         let samples = microphoneHearing([(tone, 0.033, 0.2)], noise: 0.0001)
         let tones = CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
-        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed))
+        let found = try #require(CalibrationAnalysis.delay(of: tones, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfSampleTimes))
         #expect(abs(found.delay - 0.033) < 0.0005)
         #expect(found.agreeing == 10)
     }
@@ -222,6 +261,14 @@ import Testing
         #expect(first.found == nil)
         #expect(abs(first.measure - 0.01) < 1e-9)
         #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.04 needed", "\(first.text)")
+    }
+
+    @Test func aRiseThatOnlyClimbsBackSaysItsTopIsTooLow() throws {
+        let times = (0..<90).map { Double($0) / 30 }
+        let lumas = times.map { $0 >= 2.1 && $0 < 2.2 ? 0.2 : 0.3 }
+        let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: [2.0]).first)
+        #expect(first.found == nil)
+        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.10 from 0.20 to 0.30 in 1 frame, a top 0.04 above 0.30 needed", "\(first.text)")
     }
 
     @Test func aToneHeardHasItsTimeAndMatchAndOneNotHeardHasItsBestMatch() throws {

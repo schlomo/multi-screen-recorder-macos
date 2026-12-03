@@ -74,7 +74,7 @@ enum EntryRoute {
         }
         do {
             // The parser would take the root's `--debug` after the command too, too late to turn debug on.
-            if arguments.contains(Self.debugFlag), let command = arguments.first {
+            if arguments.contains(Self.debugFlag), let command = arguments.first(where: { !$0.hasPrefix("-") }) {
                 throw ValidationError("\(Self.debugFlag) goes before the command: msr \(Self.debugFlag) \(command)")
             }
             let command = try CommandLineInterface.parseAsRoot(arguments)

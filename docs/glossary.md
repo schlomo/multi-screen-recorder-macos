@@ -645,7 +645,9 @@ the run's end, and the default output plays a calibration tone with each
 flash, then the picture delay of each camera, the audio input delay of
 each microphone and the system audio delay are measured and merged into
 the calibration file. A value needs at least 6 of the 10 signals (flashes and calibration tones) agreeing
-within one frame of the recording, 1/30 s, either way of their group's center; the result, a table with a row
+either way of their group's center: within one frame of the recording, 1/30 s, for signals timed by a file's
+frames (a camera's flashes, the system audio's calibration tones against the screen files' flashes), within half
+a frame, 1/60 s, for a microphone's calibration tones, timed to the sample; the result, a table with a row
 per source, says how many agreed. A source not
 measured keeps its earlier value (D94). The run's recording starts before
 the signals, with the wizard's opening or before `msr calibrate`'s prompt,
@@ -661,15 +663,25 @@ first frame, shaped like the frames it shows (D94). The recorder hands it
 each camera's frames through its camera frame tap (`Recorder.CameraFrameTap`),
 until Calibrate.
 
+## Wait limit
+
+How long a calibration run's recording may run before its signals, at
+`msr calibrate`'s prompt or in the wizard's camera preview: 10 minutes
+(`calibrationWaitLimit`), as about 6 GB an hour go to the boot volume's
+temporary folder; then the run stops by itself and its folder is
+deleted (D94).
+
 ## Flash
 
 One of the 10 white screen flashes of a calibration run, as a camera
 file's or a screen file's frames show it: the first rise of the
 whole-frame mean brightness (0 to 1) within the aimed time's search
 window of at least 0.04 within 3 frames, measured from the frame before
-the rise (a camera's auto-exposure can dip after a flash and rebound as
-far, later); its time is the first frame at least halfway up. A single-frame
-jump is its own frame; a slower drift is no flash (D94).
+the rise, to a top at least 0.04 above the brightness just before the
+search window (a camera's auto-exposure can dip after a flash and rebound
+as far, later, but only climbs back to where it was); its time is the
+first frame at least halfway up the whole rise. A single-frame jump is its
+own frame; a slower drift is no flash (D94).
 
 ## Calibration tone
 

@@ -53,6 +53,12 @@ import Testing
         #expect(CommandLineInterface.message(for: error) == "--debug goes before the command: msr --debug \(command)")
     }
 
+    /// The hint names the command, not a second `--debug`.
+    @Test func aRepeatedDebugHintsTheCommand() {
+        guard case .failed(let error) = EntryRoute(arguments: ["--debug", "--debug", "version"]) else { Issue.record("not refused"); return }
+        #expect(CommandLineInterface.message(for: error) == "--debug goes before the command: msr --debug version")
+    }
+
     @Test func versionIsAGlobalOption() {
         guard case .failed(let error) = EntryRoute(arguments: ["--version"]) else { Issue.record("--version not the parser's exit"); return }
         #expect(CommandLineInterface.exitCode(for: error) == .success)

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import RecorderCore
 import RecorderLogic
@@ -7,7 +8,7 @@ import Testing
 /// The start window's model with stand-in probes: what happens on device
 /// changes, with a menu that holds the window's content still while it is open.
 @MainActor
-@Suite struct StartModelTests {
+@Suite final class StartModelTests {
     /// Counts the ready checks the stand-in probes were run for.
     final class Probed: @unchecked Sendable {
         private let lock = NSLock()
@@ -44,11 +45,15 @@ import Testing
     private let probed = Probed()
     private let menu = Menu()
     private let signals = StandInSignals()
-    private let previewLimit = StandInPreviewLimit()
+    private let waitLimit = StandInWaitLimit()
     private let recordings = StandInRecordings()
 
     init() {
         home = FileManager.default.temporaryDirectory.appending(path: "StartModel-\(UUID().uuidString)", directoryHint: .isDirectory)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: home)
     }
 
     private func makeModel(settleTime: Duration = settleTime, cameras: [CameraInfo] = []) -> StartModel {
@@ -67,7 +72,7 @@ import Testing
             homeFolder: home, probes: probes, settleTime: settleTime,
             whenContentMayChange: { menu.whenContentMayChange($0) },
             calibrationParts: CalibrationRun.Parts(
-                recorder: { _, _, _, _ in recordings.start }, signals: signals.run, previewLimit: previewLimit.wait))
+                recorder: { _, _, _, _ in recordings.start }, signals: signals.run, waitLimit: waitLimit.wait))
     }
 
     /// Lets the tasks of the model run, `seconds` long.
@@ -169,7 +174,6 @@ import Testing
     }
 
     @Test func aChangedChoiceIsSavedAndChecked() async {
-        defer { try? FileManager.default.removeItem(at: home) }
         let model = makeModel()
         model.change { $0.auto = false }
         await waitUntil { model.readyCheck != nil }
@@ -179,7 +183,6 @@ import Testing
     }
 
     @Test func nothingIsWrittenUntilAChoiceChanges() async {
-        defer { try? FileManager.default.removeItem(at: home) }
         let model = makeModel()
         model.load()
         await waitUntil { model.readyCheck != nil }
@@ -187,7 +190,6 @@ import Testing
     }
 
     @Test func aSettingsFileThatCannotBeUsedIsNotRefusedAndIsSetAside() async throws {
-        defer { try? FileManager.default.removeItem(at: home) }
         let file = SettingsFile.standard(homeFolder: home)
         try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("garbage".utf8).write(to: file.url)
@@ -204,7 +206,6 @@ import Testing
     }
 
     @Test func aSettingsKeyNotUnderstoodIsNotInTheStartAlert() async throws {
-        defer { try? FileManager.default.removeItem(at: home) }
         let file = SettingsFile.standard(homeFolder: home)
         try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"{"agc": true}"#.utf8).write(to: file.url)
@@ -215,7 +216,6 @@ import Testing
     }
 
     @Test func aDamagedCalibrationEntryIsNamedInTheCalibrationDetailsAndTheRestIsKept() async throws {
-        defer { try? FileManager.default.removeItem(at: home) }
         let file = CalibrationFile(homeFolder: home)
         try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"{"microphones": [{"uid": "R", "name": "Razer", "audioInputDelay": 2, "measured": "d"}]}"#.utf8).write(to: file.url)
@@ -229,7 +229,6 @@ import Testing
     }
 
     @Test func aSaveThatFailsIsSaidAndTheChoiceStillApplies() async throws {
-        defer { try? FileManager.default.removeItem(at: home) }
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         try Data().write(to: home.appending(path: "Library"))
         let model = makeModel()
@@ -355,9 +354,51 @@ import Testing
         #expect(!model.isCalibrating)
     }
 
+    /// Quitting the app: its delegate waits for the wizard's run to end before it lets the app end.
+    @Test func theAppsQuitWaitsForTheWizardsRunToEnd() async throws {
+        let model = try await openedCalibration()
+        let folder = try #require(recordings.newest?.folder)
+        var replies: [Bool] = []
+        let delegate = AppDelegate(model: model, replyToTerminate: { replies.append($0) })
+        #expect(delegate.applicationShouldTerminate(NSApplication.shared) == .terminateLater)
+        await waitUntil { !replies.isEmpty }
+        #expect(replies == [true])
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// Closing the wizard while it calibrates shows no result: the run was cancelled.
+    @Test func closingTheWizardWhileItCalibratesShowsNoResult() async throws {
+        let model = try await openedCalibration()
+        recordings.newest?.commonStartPassed = true
+        let calibrating = Task { await model.calibrate() }
+        await waitUntil { signals.began }
+        await model.closeCalibration()
+        await calibrating.value
+        #expect(model.calibrationResult == nil)
+    }
+
+    /// Closing the wizard in the last moment, as the run ends after its measurement: nothing is saved.
+    @Test func closingTheWizardAsTheRunEndsSavesNothing() async throws {
+        let model = try await openedCalibration()
+        let recording = try #require(recordings.newest)
+        recording.onStop = { if recording.stops == 2 { recording.holdsStop = true } }
+        recording.commonStartPassed = true
+        signals.ends = true
+        let calibrating = Task { await model.calibrate() }
+        await waitUntil { recording.stops == 2 }
+        try #require(recording.stops == 2)
+        let closing = Task { await model.closeCalibration() }
+        try await Task.sleep(for: .milliseconds(50))
+        recording.holdsStop = false
+        await closing.value
+        await calibrating.value
+        #expect(!FileManager.default.fileExists(atPath: CalibrationFile(homeFolder: home).url.path))
+        #expect(model.calibrationResult == nil)
+    }
+
     @Test func aPreviewThatRanItsLimitSaysSoInTheWizard() async throws {
         let model = try await openedCalibration()
-        previewLimit.isReached = true
+        waitLimit.isReached = true
         await waitUntil { model.calibrationResult != nil }
         #expect(model.calibrationResult?.lines == ["The preview stopped after 10 minutes. Close and open Full calibration again to continue."])
         #expect(!model.isCalibrating)

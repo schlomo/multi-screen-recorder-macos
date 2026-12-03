@@ -14,8 +14,8 @@ extension CommandLineInterface {
                 + "It prints a table of each camera, audio input and the system audio with its delay, how many signals agreed and the result. "
                 + "What it measured goes into the calibration file beside the settings. A camera without a value is recorded as it comes. "
                 + "Exits 0 when the run completed and saved what it measured, whichever sources were measured (the calibration file has the detail), "
-                + "1 when not ready or the run stopped by itself before the flashes' result (10 minutes at the prompt, or low disk space), "
-                + "3 when the run failed (it could not record or could not save), 130 when Ctrl-C ended it (the folder deleted). "
+                + "1 when not ready or the run stopped by itself before the flashes' result (\(CalibrationRun.Stopped.waitLimitMinutes) minutes at the prompt, or low disk space), "
+                + "3 when the run failed (it could not record or could not save), 130 when Ctrl-C, SIGTERM or SIGHUP ended it (the folder deleted). "
                 + "With msr --debug calibrate it keeps the throwaway recording folder, prints its path and, per source, what it looked for and found.")
 
         @OptionGroup var flags: SettingsFlags
@@ -35,6 +35,8 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
     private let command: CommandLineInterface.Calibrate
     private(set) var exitStatus: Int32 = 0
     private var signalSources: [any DispatchSourceSignal] = []
+    /// From the ready check passed on.
+    private var steps: CalibrateCommandSteps?
 
     init(command: CommandLineInterface.Calibrate) {
         self.command = command
@@ -52,6 +54,13 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Logout, restart and shutdown: the run ends first, so its throwaway folder is deleted, and exits 130.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let steps else { return .terminateNow }
+        steps.quit { exit(CalibrateCommandSteps.interruptedExitCode) }
+        return .terminateLater
+    }
+
     private func calibrate() async -> Int32 {
         let settings: Settings
         let home: URL
@@ -64,7 +73,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
         let facts = await probeReadyCheckFacts(proof: .captureOneFrame, settings: settings, homeFolder: home)
         let result = ReadyCheck.evaluate(facts, settings: settings)
         printError(runningVersion.banner + WhatWillBeRecorded(settings: settings, facts: facts).text + "\n" + result.text)
-        guard result.isReady else { return 1 }
+        guard result.isReady else { return CalibrateCommandSteps.notReadyExitCode }
         if !CalibrationSignals.outputIsWired {
             printError("The speaker is not built in or wired (Bluetooth, AirPlay, virtual), so its delay is not known: the microphones are not measured.\n")
         }
@@ -72,6 +81,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
         let steps = CalibrateCommandSteps(
             run: CalibrationRun(keepsFolder: RecorderLog.isDebug) { printError($0 + "\n") }, unattended: command.unattended,
             tell: printError)
+        self.steps = steps
         signalSources = onStopSignals { steps.interrupt() }
         return await steps.calibrate(
             startRecording: CalibrationRun.recorder(settings: settings, homeFolder: home, readyCheckFacts: facts),
@@ -86,6 +96,8 @@ final class CalibrateCommandSteps {
     static let prompt = "Point each camera at a screen. If a camera faces you instead, hold a sheet of white paper in front of it. Then press Return."
     /// How a run that stopped by itself says to start another.
     static let again = "Run msr calibrate again"
+    /// How a run says the wait at the prompt ran its limit.
+    static let waitLimitText = "Stopped after \(CalibrationRun.Stopped.waitLimitMinutes) minutes at the prompt."
     /// 128 + SIGINT, as a shell reports a command ended by Ctrl-C.
     static let interruptedExitCode: Int32 = 130
     /// Not ready, as the ready check's exit, also for a run that stopped by itself before its result.
@@ -119,6 +131,16 @@ final class CalibrateCommandSteps {
         Task { await run.cancel() }
     }
 
+    /// A quit (logout, restart, shutdown), which would end the process: the run ends as at Ctrl-C, its folder gone,
+    /// then `end` lets the process end.
+    func quit(then end: @escaping @MainActor () -> Void) {
+        interrupt()
+        Task {
+            await run.cancel()
+            end()
+        }
+    }
+
     /// The run, to its exit status: 0 measured and saved, 1 stopped by itself, 3 failed, 130 interrupted.
     func calibrate(startRecording: CalibrationRun.StartRecording, save: (Calibration) throws -> Void) async -> Int32 {
         guard !stopRequests.isStopping else { return Self.interruptedExitCode }
@@ -134,7 +156,7 @@ final class CalibrateCommandSteps {
             try run.start(startRecording)
             if !unattended {
                 tell(Self.prompt + "\n")
-                guard await run.preview(until: pressReturn) else { throw run.stopped ?? CancellationError() }
+                guard await run.waitAtThePrompt(until: pressReturn) else { throw run.stopped ?? CancellationError() }
             }
             tell("Calibrating…\n")
             let outcome = try await run.measure()
@@ -146,7 +168,7 @@ final class CalibrateCommandSteps {
             await run.cancel()
             if stopRequests.isStopping { return Self.interruptedExitCode }
             if let stopped = run.stopped {
-                tell(stopped.text(again: Self.again) + "\n")
+                tell(stopped.text(waitLimit: Self.waitLimitText, again: Self.again) + "\n")
                 return Self.notReadyExitCode
             }
             tell("Error: \(ErrorDetail(error).text)\n")

@@ -195,11 +195,12 @@ import Testing
         #expect(help.output.contains("\n  --version"), "\(help.output)")
     }
 
+    /// With a command that is safe to run should the check fail (D48); `EntryRouteTests` has the other commands.
     @Test func debugAfterTheCommandSaysWhereItGoes() async throws {
         defer { home.remove() }
-        let outcome = try await msr("calibrate", "--debug")
+        let outcome = try await msr("version", "--debug")
         #expect(outcome.status == 64)
-        #expect(outcome.errors.contains("--debug goes before the command: msr --debug calibrate"), "\(outcome.errors)")
+        #expect(outcome.errors.contains("--debug goes before the command: msr --debug version"), "\(outcome.errors)")
     }
 
     @Test func aUsageErrorExits64() async throws {

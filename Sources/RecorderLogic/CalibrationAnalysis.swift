@@ -6,10 +6,14 @@ import Accelerate
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing: most of the 10 a run shows, so a chance group cannot pass.
     public static let signalsNeeded = 6
-    /// Signals agree within one frame of the recording either way of their group's center, in seconds: a camera file's
-    /// frames are on the recording's ticks whatever the camera's own rate while the aimed times are not, so one delay is
-    /// found up to a frame early or late, and an Osmo's microphone wanders by tens of milliseconds within a run.
-    public static let agreement = 1.0 / Double(RecorderValues.framesPerSecond)
+    /// Signals timed by a file's frames agree within one frame of the recording either way of their group's center, in
+    /// seconds: a camera file's or a screen file's frames are on the recording's ticks whatever the camera's own rate
+    /// while the aimed times are not, so one delay is found up to a frame early or late. For a camera's flashes and for
+    /// the system audio, measured against the screen files' flashes.
+    public static let agreementOfFrameTimes = 1.0 / Double(RecorderValues.framesPerSecond)
+    /// Calibration tones found in a microphone's sound are timed to the sample: they agree within half a frame of the
+    /// recording either way of their group's center, in seconds.
+    public static let agreementOfSampleTimes = 0.5 / Double(RecorderValues.framesPerSecond)
     /// How far after its aimed time a signal is looked for: the Osmo's microphone comes about 0.56 s late.
     public static let longestDelay = 0.8
     /// How far before its aimed time a signal is looked for.
@@ -46,21 +50,27 @@ public enum CalibrationAnalysis {
     }
 
     /// One flash as a camera's frames show it: brightness (0 to 1) rising from `baseline`, the frame before the rise,
-    /// to `top` over `frames` frames; `found` is the time of the first frame at least halfway up, nil when the rise is
-    /// below `flashRiseNeeded`.
+    /// to `top` over `frames` frames; `before` is the brightness just before the search window; `found` is the time of
+    /// the first frame at least halfway up, nil when the rise is no flash.
     public struct FlashRise: Equatable, Sendable {
         public var baseline: Double
         public var top: Double
         public var frames: Int
+        public var before: Double
         public var found: Double?
     }
 
-    /// The first rise in `aimed`'s search window of at least `flashRiseNeeded` within `flashRiseFrames` frames (a
-    /// camera's auto-exposure can dip after a flash and rebound as far: that is the camera reacting), else the largest;
-    /// a flash when it is at least `flashRiseNeeded`, its time the first frame at least halfway up (a one-frame jump is its own
-    /// frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less in that time; a chance rise
-    /// (a page moving) is outvoted, as `signalsNeeded` flashes must agree on one delay.
+    /// The first rise in `aimed`'s search window that is a flash, else the largest. A flash rises at least
+    /// `flashRiseNeeded` within `flashRiseFrames` frames, to a top at least `flashRiseNeeded` above the brightness just
+    /// before the search window (the frame at or before `aimed - flashEarliest`): a camera's auto-exposure can dip after
+    /// a flash and rebound as far, but only climbs back to where it was. Its time is the first frame at least halfway up
+    /// (a one-frame jump is its own frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less
+    /// in that time; a chance rise (a page moving) is outvoted, as `signalsNeeded` flashes must agree on one delay.
     public static func flashRise(times: [Double], lumas: [Double], aimed: Double) -> FlashRise? {
+        let before = lumas.isEmpty ? 0 : lumas[times.lastIndex { $0 <= aimed - flashEarliest } ?? 0]
+        func isFlash(_ rise: (baseline: Int, frames: Int, rise: Double)) -> Bool {
+            rise.rise >= flashRiseNeeded && lumas[rise.baseline + rise.frames] - before >= flashRiseNeeded
+        }
         var largest: (baseline: Int, frames: Int, rise: Double)?
         var first: (baseline: Int, frames: Int, rise: Double)?
         for frame in lumas.indices.dropFirst() where times[frame] >= aimed - flashEarliest && times[frame] <= aimed + longestDelay {
@@ -71,20 +81,25 @@ public enum CalibrationAnalysis {
             }
             guard let fromHere else { continue }
             if largest == nil || fromHere.rise > largest!.rise { largest = fromHere }
-            if fromHere.rise >= flashRiseNeeded {
+            if isFlash(fromHere) {
                 first = fromHere
                 break
             }
         }
         guard var best = first ?? largest else { return nil }
-        // The rise starts at the last frame before it: flat frames ahead of it are no part of it.
+        // The rise starts at the last frame before it: flat frames ahead of it are no part of it, and it goes on as far
+        // as it climbs within `flashRiseFrames` frames from there.
         while best.frames > 1, lumas[best.baseline + 1] <= lumas[best.baseline] {
             best = (best.baseline + 1, best.frames - 1, lumas[best.baseline + best.frames] - lumas[best.baseline + 1])
         }
+        for frames in best.frames...flashRiseFrames where best.baseline + frames < lumas.count {
+            let rise = lumas[best.baseline + frames] - lumas[best.baseline]
+            if rise > best.rise { best = (best.baseline, frames, rise) }
+        }
         let baseline = lumas[best.baseline]
         let halfway = baseline + best.rise / 2
-        let found = best.rise >= flashRiseNeeded ? (best.baseline + 1...best.baseline + best.frames).first { lumas[$0] >= halfway } : nil
-        return FlashRise(baseline: baseline, top: baseline + best.rise, frames: best.frames, found: found.map { times[$0] })
+        let found = isFlash(best) ? (best.baseline + 1...best.baseline + best.frames).first { lumas[$0] >= halfway } : nil
+        return FlashRise(baseline: baseline, top: baseline + best.rise, frames: best.frames, before: before, found: found.map { times[$0] })
     }
 
     /// The time of each aimed flash's frame (see `flashRise`); a camera that does not see a screen has none.
@@ -114,6 +129,7 @@ public enum CalibrationAnalysis {
 
         /// One line: `flash at 2.000 s: found at 2.185 s (+0.185 s), brightness rise 0.60 from 0.20 to 0.80 in 1 frame`;
         /// a flash not found says why: `not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.04 needed`,
+        /// `not found, brightness rise 0.05 from 0.15 to 0.20 in 2 frames, a top 0.04 above 0.20 needed` (a rebound),
         /// or `not found, no frame in the search window`.
         public var text: String {
             let seen = found.map { String(format: "found at %.3f s (%+.3f s)", $0, $0 - aimed) } ?? "not found"
@@ -121,7 +137,10 @@ public enum CalibrationAnalysis {
             guard let rise else { return String(format: "flash at %.3f s: %@, no frame in the search window", aimed, seen) }
             let shape = String(
                 format: "brightness rise %.2f from %.2f to %.2f in %d frame%@", measure, rise.baseline, rise.top, rise.frames, rise.frames == 1 ? "" : "s")
-            let needed = found == nil ? String(format: ", %.2f needed", flashRiseNeeded) : ""
+            let needed =
+                if found != nil { "" }
+                else if measure < flashRiseNeeded { String(format: ", %.2f needed", flashRiseNeeded) }
+                else { String(format: ", a top %.2f above %.2f needed", flashRiseNeeded, rise.before) }
             return String(format: "flash at %.3f s: %@, %@%@", aimed, seen, shape, needed)
         }
     }
@@ -179,8 +198,8 @@ public enum CalibrationAnalysis {
         }
     }
 
-    /// The delay most signals agree on: the median of the largest group within `agreement` either way of one of them,
-    /// with how many are in it.
+    /// The delay most signals agree on: the median of the largest group within an agreement window
+    /// (`agreementOfFrameTimes`, `agreementOfSampleTimes`) either way of one of them, with how many are in it.
     public struct Agreement: Equatable, Sendable {
         public var delay: Double
         public var agreeing: Int
@@ -192,8 +211,9 @@ public enum CalibrationAnalysis {
     }
 
     /// Each signal paired with the aimed time it follows within the search window; the largest group within
-    /// `agreement` either way of one of them, nil without signals.
-    public static func delay(of signals: [Double], aimed: [Double]) -> Agreement? {
+    /// `agreement` either way of one of them, nil without signals. The caller picks `agreement` by what times its
+    /// signals: `agreementOfFrameTimes` or `agreementOfSampleTimes`.
+    public static func delay(of signals: [Double], aimed: [Double], within agreement: Double) -> Agreement? {
         let delays = aimed.compactMap { time in
             signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
         }.sorted()
