@@ -114,8 +114,9 @@ D28).
   does on its own, and full calibration, an optional upgrade: a camera's
   frames are stamped earlier by its picture delay, measured per camera
   and format against the host clock by a calibration run (`msr
-  calibrate`, the start window's "Full calibration…", whose preview
-  opens each camera as the recording does), kept in the
+  calibrate`, the start window's "Full calibration…"; the run's
+  recording starts first and the wizard's previews show its own camera
+  captures, so the flashes come on the running recording), kept in the
   calibration file and written as `pictureDelay` and `"calibration":
   "full"` in the manifest; a camera on basic sync is recorded as
   it comes. A flash is the largest brightness rise of at least 0.04

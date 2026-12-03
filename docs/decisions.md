@@ -3889,3 +3889,21 @@ architect's reading.
   The instructions tell anyone whose camera faces them to hold a sheet
   of white paper in front of it (the owner's BRIO saw no flash without
   one, and calibrated with one).
+- **Rulings on the rolling calibration (2026-12-03), the architect's,
+  after review and the owner's try-out:**
+  - Signals agree within one frame either way of the group's center,
+    the delay still the group's median and 6 of 10 still needed: a
+    camera file's frames are on the recording's 1/30 s ticks while the
+    flashes come at any moment, so one camera's delays spread over a
+    whole frame plus its own wobble, and the half-frame rule split the
+    owner's BRIO 5 to 5 between two neighbouring frames (run 19:09,
+    flashes found at +0, +33 and +67 ms around one delay).
+  - The preview part of a calibration run ends after 10 minutes (about
+    6 GB an hour of throwaway recording otherwise), and on low disk
+    space; quitting the app ends a run and deletes its folder.
+  - A run cancelled after its last flash writes nothing; Ctrl-C in
+    `msr calibrate` exits 130 (SIGTERM and SIGHUP too) and prints only
+    "Stopping…", as `msr record` does.
+  - `--version` is a global flag beside `--debug` (the owner expected
+    it); a flag after the command says it goes before it. With debug on,
+    the wizard's kept folder is a link that opens Finder (the owner).
