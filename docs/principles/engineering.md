@@ -20,6 +20,25 @@ In shell this means `set -euo pipefail`; in any language it means no
 catch-all that continues, and errors to the error stream, not the
 output stream.
 
+## Our own files never stop a person
+
+**Rule:** a file the program wrote and reads back (its settings, its
+state, its calibration) keeps every part it understands; a bad entry is
+dropped and named once; a file that cannot be read at all is renamed
+aside (`<name>.unreadable-<date>-<time>`), the program starts fresh and
+says once, in plain words, what happened and where the old file is.
+Nothing asks a person to edit or delete a file. A renamed file is kept,
+never deleted.
+**Why:** a person without technical skills must never be stuck on our
+own data; damage to it is our problem, not theirs. "Fail early and
+loudly" still holds for what a person gives us and for the system:
+this rule covers only our own files, and "loudly" here means named once,
+on screen and in the log.
+**How:** read per entry, not per file; validate each entry and drop
+what fails, telling it once; on a file that is not readable at all,
+rename it aside before writing a new one. Test each file with a damaged
+entry and with an unreadable file.
+
 ## Trust the PATH
 
 **Rule:** tools are invoked by bare name through the environment's

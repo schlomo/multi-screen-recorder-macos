@@ -99,6 +99,9 @@ it becomes a mechanical check (lint, CI gate) once one exists.
 
 - Stop on any missing precondition with an explicit error; never skip,
   default or swallow. **hard** [Fail early and loudly](docs/principles/engineering.md#fail-early-and-loudly)
+- Our own files keep what we understand; a bad entry is dropped, an
+  unreadable file renamed aside, both told once; nothing asks a person
+  to edit or delete a file. [Our own files](docs/principles/engineering.md#our-own-files-never-stop-a-person)
 - Call tools by bare name, require them up front, never probe or fall
   back. **hard** [Trust the PATH](docs/principles/engineering.md#trust-the-path)
 - No test-only code paths; re-running is the upgrade path.

@@ -3733,3 +3733,28 @@ architect's reading.
   "maximum coverage wins"; the next run measured the system audio at
   -30 ms, 10 of 10. A live calibration run is the only test of this
   setting.
+
+## D95: Our own files never stop a person (2026-12-03)
+
+- **Status:** in force; the owner's yes to a principle change.
+- **Context:** the owner, 2026-12-03, trying the calibration: "for a
+  noob-friendly software resilience means never stumbling over a bad
+  config or internal data. Either we gracefully read what we understand
+  or move it aside and start over." Then, each file had its own
+  handling: `settings.json` kept what it understood but left a file
+  that is not JSON in place; `calibration.json` became unreadable on one
+  bad value, recordings ran uncalibrated and calibrating was refused
+  until someone deleted the file (D94); a damaged `state.json` showed an
+  alert at every start, for good.
+- **Decision:** a new engineering principle, "Our own files never stop
+  a person": a file we wrote and read back keeps every part it
+  understands, a bad entry is dropped and named once, a file that cannot
+  be read is renamed aside and we start fresh, told once in plain words.
+  The owner's answer to the check question (a hand-edited calibration
+  value, the one-time note not read: that camera recorded uncalibrated,
+  the others calibrated): "yes, our own files never stop a person".
+- **Consequences:** D94's "a calibration file with a value outside
+  these ranges cannot be read" is replaced: such an entry is dropped and
+  named once, and the next calibration run replaces it. `state.json`
+  and a `settings.json` that is not JSON are renamed aside. "Fail early
+  and loudly" stays for what a person gives us and for the system.
