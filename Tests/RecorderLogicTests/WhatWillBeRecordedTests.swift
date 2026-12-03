@@ -404,15 +404,15 @@ import Testing
             ],
             microphones: [.init(uid: "mic", name: "MacBook Pro Microphone", audioInputDelay: 0.012, measured: "2026-12-03")])
         #expect(shown.calibrationText(calibration) == """
-            Calibration: full for 2 of 4 sources (basic: Camera 2 - Logitech BRIO, Audio 0 - System); recommended: msr calibrate
+            Calibration: full for 2 of 4 sources (basic sync: Camera 2 - Logitech BRIO, Audio 0 - System); recommended: msr calibrate
               Camera 1 - FaceTime HD Camera (default): full calibration (picture delay 42 ms, measured 2026-12-02)
-              Camera 2 - Logitech BRIO: basic calibration (measured in 1280×720 at 30 fps, calibrate again)
-              Audio 0 - System: basic calibration
+              Camera 2 - Logitech BRIO: basic sync (measured in 1280×720 at 30 fps, calibrate again)
+              Audio 0 - System: basic sync
               Audio 1 - MacBook Pro Microphone (default): full calibration (audio input delay 12 ms, measured 2026-12-03)
 
             """)
         #expect(shown.calibrationText(Calibration()).hasPrefix(
-            "Calibration: basic; full calibration recommended: msr calibrate\n  Camera 1 - FaceTime HD Camera (default): basic calibration\n"))
+            "Calibration: basic sync; full calibration recommended: msr calibrate\n  Camera 1 - FaceTime HD Camera (default): basic sync\n"))
         let everything = calibration.merging(Calibration(
             cameras: [.init(uniqueID: "B", name: "Logitech BRIO", format: try #require(Self.brio.chosenFormat(
                 resolution: Settings.defaults.effectiveResolution, limited: Settings.defaults.limitCameras)).description,
@@ -420,6 +420,33 @@ import Testing
             systemAudio: .init(delay: -0.03, measured: "2026-12-03")))
         #expect(shown.calibrationText(everything).hasPrefix("Calibration: full\n"))
         #expect(shown.calibrationText(everything).contains("  Audio 0 - System: full calibration (system audio delay -30 ms, measured 2026-12-03)\n"))
+    }
+
+    /// An input the last run heard nothing from is listed as such and is neither counted in the summary nor recommended.
+    @Test func anInputTheLastRunHeardNothingFromIsListedAndNotCounted() {
+        var settings = Settings.defaults
+        settings.auto = false
+        settings.cameraMode = .none
+        settings.audioMode = .allInputs
+        settings.systemAudio = false
+        let dock = AudioInputInfo(name: "CalDigit Line In", channelCount: 1, isDefault: false, uid: "dock")
+        let shown = WhatWillBeRecorded(
+            settings: settings, screens: .success(DesignExample.screens), audioInputs: .success(Self.inputs + [dock]), outputFolder: nil)
+        let microphone = Calibration.Microphone(uid: "mic", name: "MacBook Pro Microphone", audioInputDelay: 0.012, measured: "2026-12-03")
+        let silent = Calibration.Microphone.notMeasurable(uid: "dock", name: "CalDigit Line In", measured: "2026-12-03")
+        #expect(shown.calibrationText(Calibration(microphones: [microphone, silent])) == """
+            Calibration: full
+              Audio 1 - MacBook Pro Microphone (default): full calibration (audio input delay 12 ms, measured 2026-12-03)
+              Audio 2 - CalDigit Line In: basic sync (the last calibration heard nothing from it)
+
+            """)
+        #expect(shown.calibrationText(Calibration(microphones: [silent])) == """
+            Calibration: basic sync; full calibration recommended: msr calibrate
+              Audio 1 - MacBook Pro Microphone (default): basic sync
+              Audio 2 - CalDigit Line In: basic sync (the last calibration heard nothing from it)
+
+            """)
+        #expect(Calibration.Summary(of: shown.calibrationLevels(Calibration(microphones: [microphone, silent])).map(\.level)) == .full)
     }
 
     private static let inputs = [AudioInputInfo(name: "MacBook Pro Microphone", channelCount: 1, isDefault: true, uid: "mic")]
@@ -432,7 +459,7 @@ import Testing
             edit(&settings)
             return WhatWillBeRecorded(
                 settings: settings, screens: .success(screens), audioInputs: .success(Self.inputs), cameras: [Self.builtInCamera],
-                outputFolder: nil).calibrationStates(Calibration()).map(\.label)
+                outputFolder: nil).calibrationLevels(Calibration()).map(\.label)
         }
         #expect(states { _ in } == ["Camera 1 - FaceTime HD Camera (default)", "Audio 0 - System", "Audio 1 - MacBook Pro Microphone (default)"])
         #expect(states({ $0.auto = false; $0.cameraMode = .none; $0.audioMode = .none; $0.systemAudio = false }).isEmpty)
@@ -453,7 +480,7 @@ import Testing
             .init(uniqueID: "A", name: "FaceTime HD Camera", format: format.description, pictureDelay: 0.05, measured: "2026-12-03"),
         ])
         func level(_ calibration: Calibration, _ edit: (inout Settings) -> Void = { _ in },
-                   cameraPermissionDenied: Bool = false) -> Calibration.Level? {
+                   cameraPermissionDenied: Bool = false) -> Calibration.Summary? {
             var settings = Settings.defaults
             edit(&settings)
             settings.audioMode = .none
@@ -462,7 +489,7 @@ import Testing
             let shown = WhatWillBeRecorded(
                 settings: settings, screens: .success(DesignExample.screens), audioInputs: .success(DesignExample.audioInputs),
                 cameras: [Self.obs, Self.brio, Self.builtInCamera], cameraPermissionDenied: cameraPermissionDenied, outputFolder: nil)
-            return Calibration.Level(of: shown.calibrationStates(calibration).map(\.state))
+            return Calibration.Summary(of: shown.calibrationLevels(calibration).map(\.level))
         }
         let defaultCameraOnly: (inout Settings) -> Void = { $0.cameraMode = .defaultCamera }
         #expect(level(builtInCalibrated, defaultCameraOnly) == .full)
@@ -496,7 +523,7 @@ import Testing
         #expect(shown.text.contains("FaceTime HD Camera (default) (lid closed)"))
         #expect(shown.text.contains("MacBook Pro Microphone (default) (lid closed)"))
         #expect(shown.cameras.allSatisfy { !$0.isRecorded } && shown.audio.allSatisfy { !$0.isRecorded })
-        #expect(shown.calibrationStates(Calibration()).isEmpty)
+        #expect(shown.calibrationLevels(Calibration()).isEmpty)
         #expect(shown.calibrationText(Calibration()) == "")
         #expect(unreadableRecordedInputs([Self.lidInput], settings: settings).isEmpty)
     }
@@ -709,7 +736,7 @@ import Testing
 }
 
 /// The table's data without the mouse-over texts, which `SourceDetailsTests` checks, and the audio inputs' UIDs, which
-/// the calibration states test.
+/// the calibration levels test.
 extension WhatWillBeRecorded {
     var withoutDetails: Self {
         var shown = self

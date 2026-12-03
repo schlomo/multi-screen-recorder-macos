@@ -392,6 +392,19 @@ import Testing
         #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
     }
 
+    /// A feed's timer can fire between the stop moment and the moment the ticker is told of it: that tick must not
+    /// lengthen the file (the probe: stop at 37.896 s, timer at 37.905 s; the file ends at 37.900 s).
+    @Test func aTickWrittenBetweenTheStopMomentAndBeingToldOfItDoesNotLengthenTheFile() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        _ = ticker.tick(now: stopMoment + 9_000_000)
+        ticker.ending(at: stopMoment)
+        let end = try #require(await ticker.finish(now: stopMoment + 60_000_000, writeWaitingTicks: true))
+        #expect(writer()?.finishedAt == .some(lastTickBeforeTheStop))
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
+        #expect(end.file.end == 37.9)
+    }
+
     @Test func aStillScreensFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
         let (ticker, writer) = ticker()
         _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)

@@ -128,10 +128,10 @@ confirmed yet.
   microphones' files kept the same lag to each other within 1 ms by
   room sound, where uncorrected they would have moved about 0.4 s
   apart.
-- **Calibration:** every recording has basic calibration; full
+- **Calibration:** every recording has basic sync; full
   calibration (`msr calibrate` or the "Full calibration…" button) is an
   optional upgrade that lines up audio and video for optimum lip sync. The
-  lid reading (closed lid leaves the built-in camera and microphone out) is
+  lid reading (closed lid leaves the built-in camera and the internal microphone out) is
   not yet checked on several Macs.
 - **Audio delay:** some microphones deliver their sound later than
   others, such as a camera's built-in microphone over USB, about 0.5 s
@@ -267,7 +267,7 @@ recording folder holds a video file per screen, a new one each time a
 screen comes back or changes its frame size, an audio file per audio
 source (a microphone unplugged and plugged in again gets a new one; one
 that delivers only silence of exact zeros for 10 s, such as the
-MacBook's microphone with its lid closed or a muted microphone, gets no
+muted microphone, gets no
 file until its sound returns, and its state says `no audio`),
 `recording.json`, which lists every file, what happened and every
 problem, and says how the recording ended, and `recording.log`, the
@@ -288,7 +288,7 @@ so it shows the app's version and runs with its signature.
 
 | Command | Does |
 |---|---|
-| `msr list` | Shows what will be recorded, the same table as `msr check` (the settings line, the screens by number, then the cameras by number, then the audio sources by number, the system audio first; a camera or an audio input not recorded comes last and is named with its reason, such as `(virtual)`), without the ready check and without asking for a permission, and whether the program running `msr` (a terminal app) may record the system audio; then the calibration (D94): a summary line, `Calibration: full for 2 of 3 sources (basic: Camera 2 - Brio); recommended: msr calibrate`, and a line per recorded camera, audio input and the system audio saying full or basic calibration; a built-in camera or microphone with the laptop's lid closed is shown `(lid closed)`, not recorded |
+| `msr list` | Shows what will be recorded, the same table as `msr check` (the settings line, the screens by number, then the cameras by number, then the audio sources by number, the system audio first; a camera or an audio input not recorded comes last and is named with its reason, such as `(virtual)`), without the ready check and without asking for a permission, and whether the program running `msr` (a terminal app) may record the system audio; then the calibration (D94): a summary line, `Calibration: full for 2 of 3 sources (basic sync: Camera 2 - Brio); recommended: msr calibrate`, and a line per recorded camera, audio input and the system audio saying full calibration or basic sync (an audio input the last calibration heard nothing from says so and is not counted in the summary); the built-in camera and the internal microphone with the laptop's lid closed are shown `(lid closed)`, not recorded |
 | `msr check [flags] [--debug]` | Prints the banner (name, version, build date, homepage) and what will be recorded, then the calibration as `msr list` shows it (D94), then runs the ready check; exits 0 when ready, 1 when not; creates the output folder if it is missing |
 | `msr record [flags] [--duration 1h30m] [--debug \| --quiet]` | Prints the banner and what will be recorded and runs the ready check, then records until Ctrl-C, the duration or Stop in the status window (click the Dock icon); shows the app's Dock icon while it records and prints each event; standard output carries one line, the recording folder's path, when recording starts, and everything for people (banner, table, ready check, events, summary, with `--debug` the detail lines) goes to standard error, where a terminal also gets the status line, redrawn once a second: the count of problems whose call to action was given, if any, then time (from the common start, like the summary's), size, files, free space, CPU and sources; `--quiet` leaves out all of it but the path, and on standard error a failing ready check, errors, the settings file note, each problem you have to do something about as it is told, and the summary of a run that exits 3 or asks to report it, and is refused together with `--debug`; `--duration` without a suffix is minutes and counts from the common start, when every file starts, a few seconds after Start; exits 0 when every file is finalized and no problem called for action (a camera stall, a failure that came back within 10 s, an unplugged microphone, a gap, no audio or a change of an input volume is listed in the recording log and `recording.json` but still exits 0), 1 when not ready, 3 when a problem called for action (such as a full disk, or a source not back within 10 s), a file is not finalized, the recording manifest could not be written at the end, or the recording could not start |
 | `msr calibrate [flags] [--unattended] [--debug]` | Runs the ready check, then measures how late each recorded camera's picture and each recorded microphone's sound come, against the host clock, and the system audio's against the screens when it is recorded, and saves the values in the calibration file, `~/Library/Application Support/Multi Screen Recorder/calibration.json`, keeping those of a source it did not measure (D94); a damaged entry of the file is dropped and named, a file with a dropped entry or one that cannot be read is set aside (a set-aside file), and neither stops the run (D95). It records the settings' sources into a throwaway folder, deleted afterwards (kept with `--debug`), while every screen goes black, counts down and flashes white 10 times and the default output plays a calibration tone with each flash (only on a built-in or wired output, not over Bluetooth, AirPlay or a virtual or aggregate output, so no microphone is measured then); each camera must see a screen, a laptop's own camera its reflection. A value needs at least 6 of the 10 signals to agree; the run prints a table of each source with its delay, how many agreed and the result. Without `--unattended` it waits for Return first; it is refused while the screen is locked; exits 0 when the run completed and saved what it measured, whichever sources were measured (a partly measured calibration is still better than none; `calibration.json` has the detail), 1 when not ready, 3 when the run failed (it could not record or could not save). With `--debug` the throwaway folder is kept, its path printed at the end, and below the table each source's analysis detail is printed: for a camera its brightness range and each flash's aimed time, the time found (or `not found` with the reason) and the largest brightness rise seen in its search window with its baseline, top and frames, for an audio input and the system audio each calibration tone's aimed time, the time found (or `not found`) and the match score (0 to 1, at least 0.3 is the tone). |
@@ -327,8 +327,8 @@ msr settings --resolution 1440p  # saves it, and turns auto mode off
 msr settings --auto              # saves auto mode
 ```
 
-**Basic and full calibration (D94).** Every recording has basic
-calibration on its own, with nothing to run: every file starts at the
+**Basic sync and full calibration (D94).** Every recording has basic
+sync on its own, with nothing to run: every file starts at the
 common start and ends at the stop moment, the audio inputs are lined up
 live in the "Audio inputs" guide track, and cameras and microphones are
 recorded as they come. Full calibration is an optional, recommended
@@ -340,8 +340,11 @@ the "Audio inputs" guide track on the host clock, and a calibrated
 microphone's file starts with the sound of the common start, so raw files
 stack in an editor without timecode. A source is on full calibration when
 its value is in the calibration file and applied, else on basic
-calibration; a source the run could not measure stays on basic
-calibration, as before, and a person who never calibrates loses nothing.
+sync; a source the run could not measure stays on basic sync, as
+before, and a person who never calibrates loses nothing. An audio input
+that heard no calibration tone at all, such as a dock's line-in with
+nothing playing into it, is kept as not measurable and does not keep the
+button from green; a later run that measures it replaces that.
 Each camera and audio file in `recording.json` says
 `"calibration": "basic"` or `"full"`, and the recording log names each
 source's level at the start.
@@ -364,17 +367,22 @@ group) and the result, such as `calibrated` or `the flashes disagree:
 calibrate again`. The system audio is measured against the screens and,
 when calibrated, placed earlier by its system audio delay. The
 start window has a "Full calibration…" button for the same, shown
-whenever a camera, an audio input or the system audio is recorded. Its
+whenever a camera, an audio input, or the system audio with a screen is
+recorded. Its
 mouse-over says that basic sync is on and each source's level. It is
-plain when no source is on full calibration or one never was, green when
-every recorded source a run can measure is, yellow when a camera was
-calibrated in another format, and never red.
+green when every recorded source a run can measure is on full calibration,
+yellow when a camera was calibrated in another format and every other
+source is on full calibration, and plain otherwise, such as when a source
+never was; never red.
 
-**The lid.** With a laptop's lid closed, its built-in camera and
-microphone are left out, shown `(lid closed)` in "What will be
+**The lid.** With a laptop's lid closed, its built-in camera and its
+internal microphone (not a headset in the headphone jack, which still
+works) are left out, shown `(lid closed)` in "What will be
 recorded", with no problem and no calibration row; when the lid opens
 during a recording they join as a plugged-in device would, and leave
-again when it closes.
+again when it closes. Each closing and opening is an event of the
+recording, `lid closed` and `lid opened`, in `recording.json` and the
+recording log, not a problem.
 
 Started from a terminal, macOS attributes the permissions to the
 terminal app (Terminal, iTerm and so on), not to Multi Screen Recorder:

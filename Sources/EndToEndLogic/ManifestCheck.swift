@@ -391,6 +391,7 @@ public struct ManifestCheck {
         if let first = starts.min(), let last = starts.max(), last - first > 0.001 {
             fail("the files of sources no event names start at \(String(format: "%.3f", first)) s to \(String(format: "%.3f", last)) s, expected together at the common start")
         }
+        if expectation.ending == .finalized { checkVideoEnds(of: files.filter { !named.contains($0.sourceName) }) }
         for file in files where !named.contains(file.sourceName) {
             if file.start > latestStart {
                 fail("\(file.name): starts at \(Self.seconds(file.start)) s, expected by \(Self.seconds(latestStart)) s, the latest common start and the tolerance")
@@ -400,6 +401,26 @@ public struct ManifestCheck {
             }
         }
     }
+
+    /// The video files that run the whole recording end together, each at most a frame after the audio's end: both
+    /// end at the stop moment, the video at the first tick boundary at or after it.
+    private mutating func checkVideoEnds(of wholeRecording: [ListedFile]) {
+        let videoEnds = wholeRecording.filter { !$0.source.isAudio }.compactMap { file in file.end.map { (file, $0) } }
+        if let first = videoEnds.map(\.1).min(), let last = videoEnds.map(\.1).max(), last - first > Self.endTolerance {
+            fail("the video files of sources no event names end at \(Self.milliseconds(first)) s to \(Self.milliseconds(last)) s, expected together")
+        }
+        guard let audioEnd = wholeRecording.filter(\.source.isAudio).compactMap(\.end).max() else { return }
+        for (file, end) in videoEnds where end > audioEnd + Self.frameSeconds + Self.endTolerance {
+            fail("\(file.name): the video ends at \(Self.milliseconds(end)) s, more than a frame after the audio's end at \(Self.milliseconds(audioEnd)) s")
+        }
+    }
+
+    /// One frame of the recording's tick grid (recorder.md), restated here, not read from the recorder's code.
+    private static let frameSeconds = 1.0 / 30
+    /// The manifest gives its times to the millisecond.
+    private static let endTolerance = 0.001
+
+    private static func milliseconds(_ value: Double) -> String { String(format: "%.3f", value) }
 
     /// What a gap event gives; a time or length it lacks is unknown, never 0.
     private static func gapText(_ gap: JSONValue) -> String {

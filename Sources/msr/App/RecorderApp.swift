@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         cameraWatch = CameraWatch { model.devicesChanged() }
         do {
-            lidWatch = try LidWatch { model.devicesChanged() }
+            lidWatch = try LidWatch { _ in model.devicesChanged() }
         } catch {
             RecorderLog.error("Changes of the lid cannot be followed: \(ErrorDetail(error).text)", category: "app")
         }

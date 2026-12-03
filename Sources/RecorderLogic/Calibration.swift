@@ -29,15 +29,55 @@ public struct Calibration: Codable, Equatable, Sendable {
         /// Core Audio's unique ID of the audio input.
         public var uid: String
         public var name: String
-        /// Seconds its sound comes later than the host clock says.
-        public var audioInputDelay: Double
+        /// Seconds its sound comes later than the host clock says; nil for an input that is not measurable.
+        public var audioInputDelay: Double?
+        /// False for an input the last run heard no calibration tone from, as a dock's line-in with nothing playing
+        /// into it: it has no delay and does not count against full calibration (`"measurable": false` in the file).
+        public var measurable: Bool
+        /// The day it was measured, or the day the run heard nothing from it.
         public var measured: String
 
         public init(uid: String, name: String, audioInputDelay: Double, measured: String) {
             self.uid = uid
             self.name = name
             self.audioInputDelay = audioInputDelay
+            measurable = true
             self.measured = measured
+        }
+
+        /// An input the run heard no calibration tone from.
+        public static func notMeasurable(uid: String, name: String, measured: String) -> Microphone {
+            Microphone(uid: uid, name: name, audioInputDelay: nil, measurable: false, measured: measured)
+        }
+
+        private init(uid: String, name: String, audioInputDelay: Double?, measurable: Bool, measured: String) {
+            self.uid = uid
+            self.name = name
+            self.audioInputDelay = audioInputDelay
+            self.measurable = measurable
+            self.measured = measured
+        }
+
+        private enum CodingKeys: String, CodingKey { case uid, name, audioInputDelay, measurable, measured }
+
+        /// An entry without `measurable` is measurable and has its delay; a not measurable one has none, whatever it says.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            uid = try container.decode(String.self, forKey: .uid)
+            name = try container.decode(String.self, forKey: .name)
+            measurable = try container.decodeIfPresent(Bool.self, forKey: .measurable) ?? true
+            audioInputDelay = measurable ? try container.decode(Double.self, forKey: .audioInputDelay) : nil
+            measured = try container.decode(String.self, forKey: .measured)
+        }
+
+        /// `measurable` is written only when false.
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(uid, forKey: .uid)
+            try container.encode(name, forKey: .name)
+            try container.encodeIfPresent(audioInputDelay, forKey: .audioInputDelay)
+            if !measurable { try container.encode(false, forKey: .measurable) }
+            try container.encode(measured, forKey: .measured)
         }
     }
 
@@ -53,23 +93,27 @@ public struct Calibration: Codable, Equatable, Sendable {
         }
     }
 
-    /// A recorded source's level of calibration (glossary): on full calibration when its value is in the calibration
-    /// file and applied, else on basic calibration.
-    public enum State: Equatable, Sendable {
+    /// A recorded source's level (glossary): on full calibration when its value is in the calibration file and
+    /// applied, else on basic sync.
+    public enum Level: Equatable, Sendable {
         /// `value` as a line says it, "picture delay 184 ms", and the day it was measured.
         case full(value: String, measured: String)
         /// A camera measured in another format: an earlier value of the camera, not applied.
         case setupChanged(format: String)
         case basic
+        /// An audio input the last calibration run heard no calibration tone from: not measurable, so it does not
+        /// count against full calibration.
+        case heardNothing
 
         public var isFull: Bool { if case .full = self { true } else { false } }
 
-        /// "full calibration (picture delay 184 ms, measured 2026-12-03)" or "basic calibration".
+        /// "full calibration (picture delay 184 ms, measured 2026-12-03)" or "basic sync".
         public var text: String {
             switch self {
             case .full(let value, let measured): "full calibration (\(value), measured \(measured))"
-            case .setupChanged(let format): "basic calibration (measured in \(format), calibrate again)"
-            case .basic: "basic calibration"
+            case .setupChanged(let format): "basic sync (measured in \(format), calibrate again)"
+            case .basic: "basic sync"
+            case .heardNothing: "basic sync (the last calibration heard nothing from it)"
             }
         }
     }
@@ -77,9 +121,9 @@ public struct Calibration: Codable, Equatable, Sendable {
     /// The first line of the start window's calibration button's mouse-over.
     public static let buttonHelp = "Basic sync is on. Full calibration lines up audio and video for optimum lip sync."
 
-    /// What the start window's button says about the sources recorded.
-    public enum Level: Equatable, Sendable {
-        /// No source is on full calibration.
+    /// What the start window's button and the summary line of `msr check` say about the sources recorded.
+    public enum Summary: Equatable, Sendable {
+        /// No source is on full calibration, or one never was and none changed its setup.
         case basic
         /// Some are, some never were.
         case partlyFull
@@ -88,9 +132,11 @@ public struct Calibration: Codable, Equatable, Sendable {
         /// Every source a calibration run can measure is.
         case full
 
-        /// Nil when no source is recorded.
-        public init?(of states: [State]) {
-            guard !states.isEmpty else { return nil }
+        /// Nil when no source is recorded. A source that heard nothing is not counted, unless nothing else is recorded.
+        public init?(of levels: [Level]) {
+            guard !levels.isEmpty else { return nil }
+            let states = levels.filter { $0 != .heardNothing }
+            guard !states.isEmpty else { self = .basic; return }
             let full = states.filter(\.isFull).count
             if full == states.count {
                 self = .full
@@ -137,16 +183,16 @@ public struct Calibration: Codable, Equatable, Sendable {
         var notes: [String] = []
         /// The value as written, so one just outside a range never reads as inside it.
         func keep<Entry: Decodable>(
-            _ entry: LossyEntry<Entry>, kind: String, delay: KeyPath<Entry, Double>, what: String, range: ClosedRange<Double>
+            _ entry: LossyEntry<Entry>, kind: String, delay: (Entry) -> Double?, what: String, range: ClosedRange<Double>
         ) -> Entry? {
             let called = entry.name ?? kind
             guard let value = entry.value else {
                 notes.append("Calibration of \(called) dropped: \(entry.reason ?? "it cannot be read"); calibrate again")
                 return nil
             }
-            guard !range.contains(value[keyPath: delay]) else { return value }
+            guard let seconds = delay(value), !range.contains(seconds) else { return value }
             let bounds = "\(Int((range.lowerBound * 1000).rounded())) to \(Int((range.upperBound * 1000).rounded())) ms"
-            notes.append("Calibration of \(called) dropped: its \(what) \(value[keyPath: delay]) s is not \(bounds); calibrate again")
+            notes.append("Calibration of \(called) dropped: its \(what) \(seconds) s is not \(bounds); calibrate again")
             return nil
         }
         /// A list of the wrong type is dropped alone.
@@ -159,13 +205,13 @@ public struct Calibration: Codable, Equatable, Sendable {
             return value
         }
         let cameras = entries(stored.cameras, called: "the cameras").compactMap {
-            keep($0, kind: "a camera", delay: \Camera.pictureDelay, what: "picture delay", range: pictureDelays)
+            keep($0, kind: "a camera", delay: { $0.pictureDelay }, what: "picture delay", range: pictureDelays)
         }
         let microphones = entries(stored.microphones, called: "the microphones").compactMap {
-            keep($0, kind: "a microphone", delay: \Microphone.audioInputDelay, what: "audio input delay", range: audioInputDelays)
+            keep($0, kind: "a microphone", delay: { $0.audioInputDelay }, what: "audio input delay", range: audioInputDelays)
         }
         let systemAudio = stored.systemAudio.flatMap {
-            keep($0, kind: "the system audio", delay: \SystemAudio.delay, what: "system audio delay", range: systemAudioDelays)
+            keep($0, kind: "the system audio", delay: { $0.delay }, what: "system audio delay", range: systemAudioDelays)
         }
         return Read(
             calibration: Calibration(cameras: cameras, microphones: microphones, systemAudio: systemAudio), notes: notes,
@@ -206,7 +252,7 @@ public struct Calibration: Codable, Equatable, Sendable {
         }
     }
 
-    public func state(uniqueID: String, format: CameraFormat) -> State {
+    public func level(uniqueID: String, format: CameraFormat) -> Level {
         let measured = cameras.filter { $0.uniqueID == uniqueID }
         if let camera = measured.first(where: { $0.format == format.description }) {
             return .full(value: "picture delay \(Self.milliseconds(camera.pictureDelay)) ms", measured: camera.measured)
@@ -214,13 +260,13 @@ public struct Calibration: Codable, Equatable, Sendable {
         return measured.last.map { .setupChanged(format: $0.format) } ?? .basic
     }
 
-    public func state(inputUID uid: String) -> State {
-        microphones.first { $0.uid == uid }.map {
-            .full(value: "audio input delay \(Self.milliseconds($0.audioInputDelay)) ms", measured: $0.measured)
-        } ?? .basic
+    public func level(inputUID uid: String) -> Level {
+        guard let microphone = microphones.first(where: { $0.uid == uid }) else { return .basic }
+        return microphone.audioInputDelay.map { .full(value: "audio input delay \(Self.milliseconds($0)) ms", measured: microphone.measured) }
+            ?? .heardNothing
     }
 
-    public var systemAudioState: State {
+    public var systemAudioLevel: Level {
         systemAudio.map { .full(value: "system audio delay \(Self.milliseconds($0.delay)) ms", measured: $0.measured) } ?? .basic
     }
 

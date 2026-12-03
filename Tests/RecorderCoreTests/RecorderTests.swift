@@ -225,6 +225,9 @@ extension GlobalRecordingLog {
             try? FileManager.default.removeItem(at: home)
         }
 
+        /// The stand-in's lid watch for the next `start`; the real one without.
+        private var lidWatch: (@MainActor @Sendable (_ changed: @escaping @MainActor (_ isClosed: Bool) -> Void) throws(DeviceReadError) -> LidWatch)?
+
         private func start(
             readsScreens: Bool = false, cameraMode: CameraMode = .none, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
             inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
@@ -278,6 +281,7 @@ extension GlobalRecordingLog {
                     return answer == .granted
                 })
             var devicesUsed = devices
+            if let lidWatch { devicesUsed.watchLid = lidWatch }
             if !audioInputsFollowed {
                 devicesUsed.watchAudioInputs = { _ throws(DeviceReadError) in throw DeviceReadError("the stand-in's listener failed") }
             }
@@ -416,8 +420,8 @@ extension GlobalRecordingLog {
             }
         }
 
-        /// A closed lid leaves the built-in camera out as a suspended one: its file ends with no event and no
-        /// problem, and with the lid open a new file starts.
+        /// A closed lid leaves the built-in camera out as a suspended one: its file ends with the event `lid closed`
+        /// and no problem, and with the lid open a new file starts after the event `lid opened`.
         @Test func aClosedLidEndsTheBuiltInCamerasFileWithoutAProblemAndTheOpenLidStartsANewOne() async throws {
             var closed = Self.camera
             closed.isLidClosed = true
@@ -426,15 +430,36 @@ extension GlobalRecordingLog {
             let first = try #require(cameras.last)
             try await sendFrames(first, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
             cameras.connected.withLock { $0 = [closed] }
-            recorder.lidChanged()
+            recorder.lidChanged(isClosed: true)
             try await wait("the camera file's end") { first.isStopped }
             cameras.connected.withLock { $0 = [Self.camera] }
-            recorder.lidChanged()
+            recorder.lidChanged(isClosed: false)
             try await wait("the camera again") { cameras.opened.withLock { $0.count } == 2 }
             let summary = await stop()
-            #expect(summary.manifest.events.isEmpty)
+            #expect(summary.manifest.events.map(\.event) == [.lidClosed, .lidOpened])
             #expect(summary.manifest.problems.isEmpty)
             #expect(!summary.endedWithError && !summary.asksToReportIt)
+            #expect(summary.manifest.result == .ok)
+        }
+
+        /// The recorder follows the lid through its devices: the lid sensor's changes are events.
+        @Test func theLidWatchOfTheDevicesTellsTheRecorderWhenTheLidClosesAndOpens() async throws {
+            let lid = LidTests.StandInLid()
+            let watched = Mutex<LidWatch?>(nil)
+            lidWatch = { changed throws(DeviceReadError) in
+                let watch = try LidWatch(lid: lid, changed: changed)
+                watched.withLock { $0 = watch }
+                return watch
+            }
+            try start()
+            let watch = try #require(watched.withLock { $0 })
+            lid.isClosed = true
+            watch.powerStateMessage()
+            lid.isClosed = false
+            watch.powerStateMessage()
+            let summary = await stop()
+            #expect(summary.manifest.events.map(\.event) == [.lidClosed, .lidOpened])
+            #expect(!summary.endedWithError)
         }
 
         @Test func aCameraThatAppearsAndVanishesStartsAndEndsItsCameraFileWithEvents() async throws {
@@ -1503,6 +1528,28 @@ extension GlobalRecordingLog {
             #expect(file.pictureDelay == 0.4)
             let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
             #expect(log.contains("\(file.name): 1 frame arrived after its tick was decided and was placed late"))
+        }
+
+        /// A fully calibrated camera's capture runs on at Stop until its frames stamped up to the stop moment have
+        /// arrived (picture delay and margin), and its file still ends at the stop moment, not at the capture's stop:
+        /// the stop moment told to the feed is what keeps its late ticks out.
+        @Test func aCalibratedCamerasCaptureRunsOnAtStopAndItsFileEndsAtTheStopMoment() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            let measured = Calibration.Camera(
+                uniqueID: Self.camera.uniqueID, name: Self.camera.name, format: Self.camera.formats[0].description, pictureDelay: 0.3,
+                measured: "2026-12-02")
+            try start(cameraMode: .real, calibration: Calibration(cameras: [measured]))
+            let camera = try #require(cameras.last)
+            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            let before = recorder.elapsedSeconds
+            let stopping = Task { await recorder.stop() }
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(!camera.isStopped, "the capture stopped before the frames up to the stop moment could arrive")
+            try camera.sendFrame()
+            let summary = await stopping.value
+            #expect(camera.isStopped)
+            let end = try #require(summary.manifest.cameraFiles.first?.end)
+            #expect(end > before - 0.1 && end < before + 0.1, "the file ends at \(end) s, the stop was at \(before) s")
         }
 
         /// The observer is told once that the common start has passed, by its maximum at the latest: the start cues

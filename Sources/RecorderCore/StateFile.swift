@@ -49,7 +49,20 @@ public struct StateFile: Sendable {
         return told
     }
 
+    /// Whether the file on disk is a damaged original that `load` could not set aside, which a save must not overwrite.
+    private var holdsADamagedOriginal: Bool {
+        do {
+            guard let data = try SetAsideFile.contents(of: url) else { return false }
+            return try !AppState.read(json: data).notes.isEmpty
+        } catch {
+            return true
+        }
+    }
+
     public func save(_ state: AppState) throws(StateFileError) {
+        guard !holdsADamagedOriginal else {
+            throw StateFileError(fileURL: url, problem: "its damaged original could not be set aside, so it is not overwritten")
+        }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try state.jsonData().write(to: url, options: .atomic)

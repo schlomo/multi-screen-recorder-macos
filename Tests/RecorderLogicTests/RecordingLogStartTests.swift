@@ -41,13 +41,13 @@ import Testing
             + Array(repeating: "ready check", count: readyCheck.count + 1)
         #expect(rest.map { $0.category } == categories)
         #expect(rest[..<table.count].map { $0.message } == table)
-        #expect(rest[table.count].message == "Audio 0 - System: basic calibration")
+        #expect(rest[table.count].message == "Audio 0 - System: basic sync")
         #expect(rest[table.count + 1].message == DetailLine.facts(facts, resolution: Settings.defaults.effectiveResolution, limitCameras: true))
         #expect(rest[(2 + table.count)...].map { $0.message } == readyCheck)
         #expect(readyCheck.contains { $0.hasPrefix("ok ") })
     }
 
-    /// One line per calibrable source: full calibration with its value and day, or basic calibration; none for a
+    /// One line per calibrable source: full calibration with its value and day, or basic sync; none for a
     /// recording with nothing to calibrate.
     @Test func eachCalibrableSourceStatesItsCalibration() throws {
         let camera = CameraInfo(uniqueID: "A", name: "FaceTime HD Camera", isDefault: true, isVirtual: false, formats: [
@@ -65,11 +65,11 @@ import Testing
             app: "a", recordingFolder: "f", macOS: "m", macModel: nil, settings: settings, facts: withCamera, calibration: calibration)
         #expect(lines.filter { $0.category == "calibration" }.map(\.message) == [
             "Camera 1 - FaceTime HD Camera (default): full calibration (picture delay 184 ms, measured 2026-12-03)",
-            "Audio 1 - Razer (default): basic calibration",
+            "Audio 1 - Razer (default): basic sync",
         ])
         #expect(try RecordingLogStart.lines(
             app: "a", recordingFolder: "f", macOS: "m", macModel: nil, settings: .defaults, facts: facts, calibration: Calibration())
-            .filter { $0.category == "calibration" }.map(\.message).first == "Audio 0 - System: basic calibration")
+            .filter { $0.category == "calibration" }.map(\.message).first == "Audio 0 - System: basic sync")
     }
 
     @Test func anUnknownMacModelIsSaid() throws {

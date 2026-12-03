@@ -18,40 +18,88 @@ import Testing
 
     @Test func aCameraIsOnFullCalibrationOnlyInTheFormatItWasMeasuredIn() {
         let calibration = Calibration(cameras: [Self.osmo])
-        #expect(calibration.state(uniqueID: "Osmo", format: Self.portrait) == .full(value: "picture delay 185 ms", measured: "2026-12-02"))
-        #expect(calibration.state(uniqueID: "Osmo", format: Self.landscape) == .setupChanged(format: Self.portrait.description))
-        #expect(calibration.state(uniqueID: "BRIO", format: Self.portrait) == .basic)
+        #expect(calibration.level(uniqueID: "Osmo", format: Self.portrait) == .full(value: "picture delay 185 ms", measured: "2026-12-02"))
+        #expect(calibration.level(uniqueID: "Osmo", format: Self.landscape) == .setupChanged(format: Self.portrait.description))
+        #expect(calibration.level(uniqueID: "BRIO", format: Self.portrait) == .basic)
     }
 
     @Test func anAudioInputAndTheSystemAudioAreOnFullCalibrationWithTheirValue() {
         let calibration = Calibration(microphones: [Self.razer], systemAudio: .init(delay: -0.034, measured: "2026-12-03"))
-        #expect(calibration.state(inputUID: "Razer") == .full(value: "audio input delay 4 ms", measured: "2026-12-02"))
-        #expect(calibration.state(inputUID: "Other") == .basic)
-        #expect(calibration.systemAudioState == .full(value: "system audio delay -34 ms", measured: "2026-12-03"))
-        #expect(Calibration().systemAudioState == .basic)
+        #expect(calibration.level(inputUID: "Razer") == .full(value: "audio input delay 4 ms", measured: "2026-12-02"))
+        #expect(calibration.level(inputUID: "Other") == .basic)
+        #expect(calibration.systemAudioLevel == .full(value: "system audio delay -34 ms", measured: "2026-12-03"))
+        #expect(Calibration().systemAudioLevel == .basic)
     }
 
-    @Test func aStateSaysItsLevelInWords() {
-        #expect(Calibration.State.full(value: "picture delay 184 ms", measured: "2026-12-03").text
+    @Test func aLevelSaysItselfInWords() {
+        #expect(Calibration.Level.full(value: "picture delay 184 ms", measured: "2026-12-03").text
             == "full calibration (picture delay 184 ms, measured 2026-12-03)")
-        #expect(Calibration.State.setupChanged(format: "1920×1080 at 30 fps").text
-            == "basic calibration (measured in 1920×1080 at 30 fps, calibrate again)")
-        #expect(Calibration.State.basic.text == "basic calibration")
+        #expect(Calibration.Level.setupChanged(format: "1920×1080 at 30 fps").text
+            == "basic sync (measured in 1920×1080 at 30 fps, calibrate again)")
+        #expect(Calibration.Level.basic.text == "basic sync")
+        #expect(Calibration.Level.heardNothing.text == "basic sync (the last calibration heard nothing from it)")
     }
 
     /// Neutral unless every source is on full calibration (green) or a source's setup changed (yellow); never red.
     @Test func theButtonShowsWhereTheSourcesRecordedStand() {
-        let full = Calibration.State.full(value: "v", measured: "d")
-        let changed = Calibration.State.setupChanged(format: "f")
-        #expect(Calibration.Level(of: []) == nil)
-        #expect(Calibration.Level(of: [full]) == .full)
-        #expect(Calibration.Level(of: [full, full]) == .full)
-        #expect(Calibration.Level(of: [.basic]) == .basic)
-        #expect(Calibration.Level(of: [.basic, .basic]) == .basic)
-        #expect(Calibration.Level(of: [full, .basic]) == .partlyFull)
-        #expect(Calibration.Level(of: [full, changed]) == .setupChanged)
-        #expect(Calibration.Level(of: [changed]) == .setupChanged)
-        #expect(Calibration.Level(of: [changed, .basic]) == .basic)
+        let full = Calibration.Level.full(value: "v", measured: "d")
+        let changed = Calibration.Level.setupChanged(format: "f")
+        #expect(Calibration.Summary(of: []) == nil)
+        #expect(Calibration.Summary(of: [full]) == .full)
+        #expect(Calibration.Summary(of: [full, full]) == .full)
+        #expect(Calibration.Summary(of: [.basic]) == .basic)
+        #expect(Calibration.Summary(of: [.basic, .basic]) == .basic)
+        #expect(Calibration.Summary(of: [full, .basic]) == .partlyFull)
+        #expect(Calibration.Summary(of: [full, changed]) == .setupChanged)
+        #expect(Calibration.Summary(of: [changed]) == .setupChanged)
+        #expect(Calibration.Summary(of: [changed, .basic]) == .basic)
+    }
+
+    /// An audio input the last run heard no calibration tone from, a line-in with nothing playing into it, is not
+    /// measurable: it does not keep the button from green, whatever else is recorded.
+    @Test func anInputThatHeardNothingDoesNotCountAgainstGreen() {
+        let full = Calibration.Level.full(value: "v", measured: "d")
+        let changed = Calibration.Level.setupChanged(format: "f")
+        #expect(Calibration.Summary(of: [full, .heardNothing]) == .full)
+        #expect(Calibration.Summary(of: [.basic, .heardNothing]) == .basic)
+        #expect(Calibration.Summary(of: [full, .basic, .heardNothing]) == .partlyFull)
+        #expect(Calibration.Summary(of: [full, changed, .heardNothing]) == .setupChanged)
+        // With nothing measurable recorded nothing is on full calibration: plain, never green.
+        #expect(Calibration.Summary(of: [.heardNothing]) == .basic)
+    }
+
+    @Test func aMicrophoneTheLastRunHeardNothingFromIsAtThatLevelAndAMeasurementReplacesIt() {
+        let silent = Calibration.Microphone.notMeasurable(uid: "Dock", name: "CalDigit Line In", measured: "2026-12-03")
+        let calibration = Calibration(microphones: [Self.razer, silent])
+        #expect(calibration.level(inputUID: "Dock") == .heardNothing)
+        #expect(calibration.audioInputDelay(uid: "Dock") == nil)
+        #expect(calibration.level(inputUID: "Razer") == .full(value: "audio input delay 4 ms", measured: "2026-12-02"))
+        let measured = Calibration.Microphone(uid: "Dock", name: "CalDigit Line In", audioInputDelay: 0.03, measured: "2026-12-04")
+        #expect(calibration.merging(Calibration(microphones: [measured])).microphones == [Self.razer, measured])
+    }
+
+    /// The entry says `"measurable": false` and has no delay; one written before has no such key and is measurable (D95).
+    @Test func aNotMeasurableMicrophoneRoundTripsAsReadableJSON() throws {
+        let silent = Calibration.Microphone.notMeasurable(uid: "Dock", name: "CalDigit Line In", measured: "2026-12-03")
+        let calibration = Calibration(microphones: [Self.razer, silent])
+        let json = String(decoding: try calibration.jsonData(), as: UTF8.self)
+        #expect(json.contains(#""measurable" : false"#))
+        #expect(!json.contains(#""measurable" : true"#))
+        #expect(try Calibration.read(json: calibration.jsonData()) == .init(calibration: calibration, notes: []))
+    }
+
+    @Test func aMeasurableKeyOfTheWrongTypeDropsTheEntryAndAMissingDelayOfAMeasurableOneToo() throws {
+        let json = #"""
+        {"microphones": [{"uid": "A", "name": "Dock", "measurable": "no", "measured": "d"},
+                         {"uid": "B", "name": "Razer", "measured": "d"},
+                         {"uid": "C", "name": "Line", "measurable": false, "audioInputDelay": 0.5, "measured": "d"}]}
+        """#
+        let read = try Calibration.read(json: Data(json.utf8))
+        #expect(read.calibration.microphones == [.notMeasurable(uid: "C", name: "Line", measured: "d")])
+        #expect(read.notes == [
+            "Calibration of Dock dropped: its measurable has the wrong type; calibrate again",
+            "Calibration of Razer dropped: its audioInputDelay is missing; calibrate again",
+        ])
     }
 
     @Test func aNewRunReplacesTheValuesItMeasuredAndKeepsTheRest() {

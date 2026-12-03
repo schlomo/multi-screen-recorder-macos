@@ -123,6 +123,16 @@ import Testing
         #expect(outcome.details == [1, 2, 3].map { "t Audio 1 - Razer.mov: tone at \($0).000 s: not found, match 0.00" }, "\(outcome.details)")
     }
 
+    /// A microphone that hears no calibration tone at all is kept as not measurable, with the day; one whose file
+    /// cannot be read is not (`aMicrophoneFileThatCannotBeReadGivesItsRowAndTheOtherRowsStay`).
+    @Test func aMicrophoneThatHearsNoCalibrationToneAtAllIsKeptAsNotMeasurable() async throws {
+        try await writeReadableFile(named: "t Audio 1 - Razer.mov")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outcome = await measure(manifest(microphoneFile: true), cameras: [])
+        #expect(outcome.rows.map(\.result) == [.noSignal])
+        #expect(outcome.calibration.microphones == [.notMeasurable(uid: "R", name: "Razer", measured: "2026-12-03")])
+    }
+
     @Test func aRecordedMicrophoneWithoutAFileIsARowAndAnErrorLine() async throws {
         let outcome = await measure(manifest(), cameras: [], audioSources: [razer()])
         #expect(outcome.rows.map(\.result) == [.noSoundCame])

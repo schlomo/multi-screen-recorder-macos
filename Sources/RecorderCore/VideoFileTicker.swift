@@ -194,6 +194,14 @@ public final class VideoFileTicker<File: VideoFileEntry> {
 
     private var stopMoment: Int64?
 
+    /// The last tick written, but not after the last one before the stop moment: a feed's timer can write a tick
+    /// between the stop moment and `ending(at:)`, and that one must not lengthen the file.
+    private var lastTickWithinTheStop: Int64? {
+        guard let written = ticks.lastWrittenTick else { return nil }
+        guard let stopMoment, let lastBefore = ticks.grid.lastTick(atOrBefore: stopMoment - 1) else { return written }
+        return min(written, lastBefore)
+    }
+
     /// Writes the ticks decided by `now`, at the file's end with
     /// `waitingForLateFrames` false all due by then; why the file must end, if it must.
     public func tick(now: Int64, waitingForLateFrames: Bool = true) -> VideoStreamEnd? {
@@ -267,7 +275,7 @@ public final class VideoFileTicker<File: VideoFileEntry> {
         if writerError == nil, writeWaitingTicks {
             _ = tick(now: now, waitingForLateFrames: false)
             if writerError == nil { await drain(writer) }
-            if writerError == nil, let lastTick = ticks.lastWrittenTick {
+            if writerError == nil, let lastTick = lastTickWithinTheStop {
                 let perTick = Int64(RecorderValues.audioSampleRate) / Int64(ticks.grid.framesPerSecond)
                 let videoEnd = (lastTick + 1) * perTick
                 let fileStart = writer.firstTick * perTick
@@ -294,13 +302,13 @@ public final class VideoFileTicker<File: VideoFileEntry> {
         }
         waitingGuides = []
         do {
-            try await writer.finish(lastTick: ticks.lastWrittenTick)
+            try await writer.finish(lastTick: lastTickWithinTheStop)
             file.state = .finalized
         } catch {
             writerError = writerError ?? error
             file.state = .notFinalized
         }
-        file.end = ticks.grid.seconds(ofTick: (ticks.lastWrittenTick ?? writer.firstTick - 1) + 1)
+        file.end = ticks.grid.seconds(ofTick: (lastTickWithinTheStop ?? writer.firstTick - 1) + 1)
         file.framesRepeatedForLateness = ticks.framesRepeatedForLateness
         if ticks.decisionDelay > 0, ticks.framesPlacedLate > 0 {
             RecorderLog.detail(

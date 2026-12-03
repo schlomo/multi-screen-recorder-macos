@@ -65,14 +65,14 @@ enum EntryRoute {
 
     private static let debugFlag = "--debug"
 
-    /// `msr --debug <command>` is `msr <command> --debug`: the command parses its own flag.
+    /// `msr --debug <command>` is `msr <command> --debug`: the command parses its own flag; `msr --debug` alone is the app.
     private static func debugAfterTheCommand(_ arguments: [String]) -> [String] {
         guard arguments.count > 1, arguments[0] == debugFlag else { return arguments }
         return [arguments[1], debugFlag] + arguments.dropFirst(2)
     }
 
     init(arguments: [String]) {
-        guard !arguments.isEmpty else {
+        guard !arguments.isEmpty, arguments != [Self.debugFlag] else {
             self = .app
             return
         }

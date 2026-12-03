@@ -254,31 +254,33 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
 
     /// Each recorded camera's, the system audio's and each recorded audio input's calibration (D94), with its label.
     /// A calibration run measures each, the system audio only against a recorded screen.
-    public func calibrationStates(_ calibration: Calibration) -> [(label: String, state: Calibration.State)] {
+    public func calibrationLevels(_ calibration: Calibration) -> [(label: String, level: Calibration.Level)] {
         let cameraStates = cameras.compactMap { camera in
-            camera.format.map { (camera.source.text, calibration.state(uniqueID: camera.uniqueID, format: $0)) }
+            camera.format.map { (camera.source.text, calibration.level(uniqueID: camera.uniqueID, format: $0)) }
         }
         let hasRecordedScreen = screens.contains { $0.number != nil }
-        let audioStates = audio.filter(\.isRecorded).compactMap { audio -> (label: String, state: Calibration.State)? in
-            if audio.source.kind == .systemAudio { return hasRecordedScreen ? (audio.source.text, calibration.systemAudioState) : nil }
-            return audio.uid.map { (audio.source.text, calibration.state(inputUID: $0)) }
+        let audioStates = audio.filter(\.isRecorded).compactMap { audio -> (label: String, level: Calibration.Level)? in
+            if audio.source.kind == .systemAudio { return hasRecordedScreen ? (audio.source.text, calibration.systemAudioLevel) : nil }
+            return audio.uid.map { (audio.source.text, calibration.level(inputUID: $0)) }
         }
         return cameraStates + audioStates
     }
 
     /// What `msr list` and `msr check` print after the table: the summary of each recorded source's calibration
-    /// (basic or full) and a line each; empty without a recorded camera, audio input or system audio.
+    /// (basic sync or full) and a line each; empty without a recorded camera, audio input or system audio. A source
+    /// the last run heard nothing from is listed but not counted.
     public func calibrationText(_ calibration: Calibration) -> String {
-        let states = calibrationStates(calibration)
-        guard !states.isEmpty else { return "" }
-        let basic = states.filter { !$0.state.isFull }
+        let levels = calibrationLevels(calibration)
+        guard !levels.isEmpty else { return "" }
+        let counted = levels.filter { $0.level != .heardNothing }
+        let basic = counted.filter { !$0.level.isFull }
         let summary = switch basic.count {
-        case 0: "Calibration: full"
-        case states.count: "Calibration: basic; full calibration recommended: msr calibrate"
-        default: "Calibration: full for \(states.count - basic.count) of \(states.count) sources "
-            + "(basic: \(basic.map(\.label).joined(separator: ", "))); recommended: msr calibrate"
+        case 0 where !counted.isEmpty: "Calibration: full"
+        case counted.count: "Calibration: basic sync; full calibration recommended: msr calibrate"
+        default: "Calibration: full for \(counted.count - basic.count) of \(counted.count) sources "
+            + "(basic sync: \(basic.map(\.label).joined(separator: ", "))); recommended: msr calibrate"
         }
-        return ([summary] + states.map { "  \($0.label): \($0.state.text)" }).joined(separator: "\n") + "\n"
+        return ([summary] + levels.map { "  \($0.label): \($0.level.text)" }).joined(separator: "\n") + "\n"
     }
 
     /// At the recording resolution None a screen not recorded: no number, `-` for Records at and GB/h max.

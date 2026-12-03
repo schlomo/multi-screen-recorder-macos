@@ -85,6 +85,25 @@ import RecorderLogic
             lastRecording: AppState.LastRecording(folder: "/r", result: .problems, noticeWanted: true)))
     }
 
+    /// The app saves after its own load, as `update` does: a save never overwrites a damaged original either.
+    @Test func aSaveDoesNotOverwriteADamagedOriginalThatCannotBeSetAside() throws {
+        let home = try scratchHome()
+        let file = StateFile(homeFolder: home)
+        let folder = file.url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let original = #"{"lastRecording": 7}"#
+        try Data(original.utf8).write(to: file.url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path(percentEncoded: false))
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: home)
+        }
+        #expect(file.load().damagedOriginalRemains)
+        let error = #expect(throws: StateFileError.self) { try file.save(AppState(lastOfferedCrashReport: "x")) }
+        #expect(error?.problem.contains("not overwritten") == true)
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == original)
+    }
+
     @Test func anUpdateDoesNotOverwriteADamagedOriginalThatCannotBeSetAside() throws {
         let home = try scratchHome()
         let file = StateFile(homeFolder: home)

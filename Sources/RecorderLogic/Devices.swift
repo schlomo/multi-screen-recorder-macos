@@ -73,7 +73,7 @@ public struct AudioInputInfo: Equatable, Sendable {
     public var sampleRate: Double?
     /// Its own input volume, nil for an input that has none.
     public var inputVolume: InputVolumeReading?
-    /// A built-in input of a laptop whose lid is closed: left out, as nobody speaks into it.
+    /// The internal microphone of a laptop whose lid is closed: left out, as nobody speaks into it.
     public var isLidClosed: Bool
 
     public init(

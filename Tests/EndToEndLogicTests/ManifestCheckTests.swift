@@ -465,6 +465,30 @@ struct SampleRecording {
         ])
     }
 
+    /// The video files of sources no event names end together, and not more than a frame after the audio's end (the
+    /// stop moment), where a timer that fired after the stop moment once added a frame.
+    @Test func theVideoFilesWithoutEventsEndTogetherAndWithinAFrameAfterTheAudiosEnd() {
+        func videoEndFailures(_ change: (inout SampleRecording) -> Void) -> [String] {
+            var sample = SampleRecording()
+            change(&sample)
+            return sample.check().failures.filter { $0.contains("video") }
+        }
+        #expect(videoEndFailures { _ in } == [])
+        #expect(videoEndFailures { $0.files[0]["end"] = 17.08 + 1.0 / 30 } == [])
+        #expect(videoEndFailures { $0.files[0]["end"] = 17.08 + 1.0 / 30 + 0.01 } == [
+            "2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the video ends at 17.123 s, more than a frame after the audio's end at 17.080 s",
+        ])
+        let second = videoEndFailures {
+            var other = $0.files[0]
+            other["name"] = "2026-11-19 08.27.21 Screen 3 - Other.mov"
+            other["screen"] = "Other"
+            other["screenUUID"] = "B95C2BA6-2796-4EDF-919B-66A6C21CE71F"
+            other["end"] = 17.0333333 + 1.0 / 30
+            $0.files.append(other)
+        }
+        #expect(second == ["the video files of sources no event names end at 17.033 s to 17.067 s, expected together"])
+    }
+
     /// The files of sources no event names start together, at the common start (D94).
     @Test func filesWithoutEventsStartTogether() {
         var sample = SampleRecording()
