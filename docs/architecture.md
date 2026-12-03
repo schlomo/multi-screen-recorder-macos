@@ -90,7 +90,10 @@ D28).
   every source expected has delivered and 3 s have passed, at most
   10 s, the same tick for all; until then video holds its newest frame
   and audio its last second, and a source still missing starts its
-  file when it delivers (D94).
+  file when it delivers (D94). Until then every recorded screen shows
+  the starting sign; at the common start a green dot shows 2 s on each
+  screen recorded then (start cues, D94). Our own windows are recorded
+  as they are.
 - Cameras (built in PR #27, D74): the camera mode none, default
   camera, all real (the default and auto mode's) or all (virtual
   cameras and iPhone cameras, Continuity Camera and Desk View, too);
@@ -138,12 +141,15 @@ D28).
   moves to the input most others agree with (D90); a new file of an
   input carries its audio delay over (D80). A source's first 2 s are
   not measured for its clock drift (D92). A calibrated microphone's
-  audio is placed earlier by its audio input delay as it comes, so its
-  own file is on the host clock and the "Audio inputs" zero stays the
-  earliest input's; a live lag between two calibrated inputs is taken
-  as 0 (D94). Every audio file still being written at Stop ends at
-  the stop moment; one with less sound ends at its last sound, not
-  padded (D94).
+  audio is placed earlier by its audio input delay as it comes, and the
+  system audio by its system audio delay, so their own files are on the
+  host clock and the "Audio inputs" zero stays the earliest input's;
+  calibrated inputs are in the guide track from the start, their lag
+  taken as 0, a calibrated input is preferred as the reference while
+  nothing is synced, and one whose calibration no longer fits the mix's
+  wait is left out of the mix (D94). Every audio file still being
+  written at Stop ends at the stop moment, padded with silence to it
+  (D94).
 - Audio: none, the default microphone, wired (the default microphone
   plus every built-in and wired input) or all inputs, with system audio
   and AGC as separate switches (D12, D44); one audio file per source, every

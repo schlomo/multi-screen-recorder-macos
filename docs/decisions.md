@@ -3646,3 +3646,47 @@ architect's reading.
     "Keep the cameras pointed at the screens." below it, from the moment
     they go up; the wizard and the prompt of `msr calibrate` say it in plainer words.
 
+- **Amended after the owner's try-out (2026-12-03):** the owner, trying
+  the calibration on their Mac: the result was hard to read, the
+  calibration button stayed red, the wizard excluded the laptop camera
+  though it can see the screen's reflection, the system audio stayed
+  unshifted under the common start and the stop moment, and the Clock
+  drift column mixed two things. Signed off as text ("yes, 1-8 now as
+  discussed"):
+  - The result of `msr calibrate` and of the wizard is a table, like
+    the start and status windows: Source, Delay, Agree, Result, a row
+    per recorded camera, the system audio, each audio input. A camera
+    that saw no flash is told "point it at a screen, or let the screen
+    reflect back into the camera".
+  - A laptop's own camera is calibrated like any other, by the screen's
+    reflection: the instructions say "brightness up, a sheet of paper in
+    front of you". Only recorded cameras count for the button's colour;
+    a disabled camera does not.
+  - The system audio is shifted like an audio input, by its system
+    audio delay: its calibration tones' place against the screens'
+    flashes in the screen files, kept at -100 to 200 ms (-100 ms is
+    where the search for a calibration tone starts). This replaces
+    "Postponed: shifting the system audio" above.
+  - Recorder sync: two calibrated inputs are in the guide track from
+    the start (their lag is 0 by their calibration), and a calibrated
+    input is preferred as the audio reference while nothing is synced
+    yet. Every audio file is padded with silence to the stop moment,
+    which replaces the known limit above. An input whose audio input
+    delay, plus where the mix places it, exceeds what the mix waits for
+    (`guideTrackSyncLimit`) is not mixed: its calibration no longer
+    fits, and the log says to calibrate again. `msr record --duration`
+    counts from the common start. No "no audio" event is raised at or
+    after the stop moment.
+  - The status window's Clock drift column shows only the clock drift;
+    a new Sync column shows the audio delay's state (reference,
+    calibrated, in sync, syncing…, no clear sound, out of sync by N ms),
+    the correction and the placement in the mouse-over; the window does
+    not grow wider.
+  - Start cues: between Start and the common start every recorded
+    screen shows the starting sign ("Starting the recording…"); at the
+    common start a green dot shows for 2 s on every screen recorded
+    then, not on a screen added later, confirming it is recorded. Our
+    own windows are recorded as they are: "maximum coverage wins".
+  - Postponed by the owner: end-to-end tests with cameras (no VM
+    framework offers a camera; a camera extension inside the VM is the
+    likely route).

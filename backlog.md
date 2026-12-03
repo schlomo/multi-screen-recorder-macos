@@ -61,10 +61,17 @@ Still open from D34: what AGC does and whether it is on in auto mode;
 - **Item 22, A/V sync by measured delays** (D94, revived by the owner
   2026-12-02, branch `camera-calibration`): a calibration run measures
   each camera's picture delay and each microphone's audio input delay
-  against the host clock; cameras are shifted in the file, a calibrated
-  microphone puts the guide track on the host clock, and every file
-  starts together after a silent countdown. Claps come next, for
-  cameras that can't see a screen.
+  against the host clock, and the system audio's delay against the
+  screens' flashes; a calibrated camera's frames and a calibrated
+  input's or the system audio's sound are shifted in their files, the
+  guide track's zero stays the earliest input (D80), every file starts
+  at the common start and ends at the stop moment, and start cues
+  confirm each recorded screen (D94, amended 2026-12-03). A laptop's
+  own camera is calibrated by the screen's reflection. Left on the
+  PR: the per-entry reading of the calibration file, if the owner
+  agrees to the resilience principle; reviews, live checks and the
+  end-to-end tests. Then: end-to-end tests with a camera (a camera
+  extension in the tart VM).
 
 - **The lid close sleeps the Mac** (the owner, 2026-11-27): closing
   the lid with external screens now sleeps it briefly and locks it,
