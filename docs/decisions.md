@@ -3723,5 +3723,7 @@ architect's reading.
   - An audio file a calibration run cannot read gives its row "no sound
     recorded: calibrate again" and the other rows are kept; camera rows
     and audio input rows are in number order; a recorded camera,
-    microphone or system audio without a file gets a row. The system audio delay's names in code
+    microphone or system audio without a file gets a row (an audio
+    source's says "no sound came: is it on?", as it delivered only
+    silence); a source no longer wanted is left out. The system audio delay's names in code
     are neutral (`Calibration.delay(of:)`, `calibratedDelay`).
