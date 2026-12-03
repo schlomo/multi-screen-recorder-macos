@@ -182,6 +182,26 @@ import Testing
         #expect(outcome.output == "development build (not bundled)\n")
     }
 
+    /// `--version` is a global option, as `--debug` is: both are listed in the help, and `msr --version` prints what
+    /// `msr version` prints.
+    @Test func versionAndDebugAreGlobalOptions() async throws {
+        defer { home.remove() }
+        let version = try await msr("--version")
+        #expect(version.status == 0)
+        #expect(version.output == (try await msr("version")).output)
+        let help = try await msr("--help")
+        // An option's line in OPTIONS, not only a word of the discussion.
+        #expect(help.output.contains("\n  --debug"), "\(help.output)")
+        #expect(help.output.contains("\n  --version"), "\(help.output)")
+    }
+
+    @Test func debugAfterTheCommandSaysWhereItGoes() async throws {
+        defer { home.remove() }
+        let outcome = try await msr("calibrate", "--debug")
+        #expect(outcome.status == 64)
+        #expect(outcome.errors.contains("--debug goes before the command: msr --debug calibrate"), "\(outcome.errors)")
+    }
+
     @Test func aUsageErrorExits64() async throws {
         defer { home.remove() }
         #expect(try await msr("settings", "--resolution", "999p").status == 64)

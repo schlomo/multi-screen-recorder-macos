@@ -9,13 +9,19 @@ struct CommandLineInterface: AsyncParsableCommand {
         abstract: "Multi Screen Recorder: records every screen, camera and audio source.",
         discussion: """
             Without arguments, msr starts the app. A settings flag changes the settings for that one run; only `msr settings` saves them. \
-            An unset HOME makes every command that reads the settings exit 78. \
-            --debug, before the command (msr --debug <command>) or alone for the app, also prints the detail lines on standard error \
-            and writes them at debug level in the unified log; a calibration run, msr calibrate or the app's wizard, also keeps \
-            its recording folder and prints what it found per source.
+            An unset HOME makes every command that reads the settings exit 78.
             """,
+        version: runningVersion.description,
         subcommands: [List.self, Check.self, Record.self, Calibrate.self, SettingsCommand.self, Timeline.self, Version.self]
     )
+
+    /// Read by `EntryRoute` before parsing, which takes it off; declared here so the help lists it as an option.
+    @Flag(help: """
+        Before the command (msr --debug <command>) or alone for the app: also print the detail lines on standard error and \
+        write them at debug level in the unified log; a calibration run, msr calibrate or the app's wizard, also keeps its \
+        recording folder and prints what it found per source.
+        """)
+    var debug = false
 }
 
 /// One flag per settings key, changing it for this run; `msr settings` saves the result.

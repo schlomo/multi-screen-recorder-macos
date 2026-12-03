@@ -12,7 +12,6 @@ import SwiftUI
 struct CalibrationWizard: View {
     let model: StartModel
     @Environment(\.dismiss) private var dismiss
-    @State private var result: CalibrationWizardResult?
     @State private var previewing = true
     @State private var previews = CameraPreviews()
 
@@ -22,6 +21,7 @@ struct CalibrationWizard: View {
     }
 
     var body: some View {
+        let result = model.calibrationResult
         VStack(alignment: .leading, spacing: 16) {
             Text("Full calibration").font(.title2)
             Text("""
@@ -36,7 +36,7 @@ struct CalibrationWizard: View {
                 short beep. Please stay quiet while it runs.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
-            if previewing {
+            if previewing && result == nil {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                     ForEach(cameras, id: \.camera.uniqueID) { camera, format in
                         let size = previews.sizes[camera.uniqueID] ?? CGSize(width: format.size.width, height: format.size.height)
@@ -49,11 +49,25 @@ struct CalibrationWizard: View {
                     }
                 }
             }
-            if !previewing && result == nil { ProgressView(model.isMeasuring ? "Measuring the delays…" : "Calibrating…") }
+            if result == nil {
+                // The run's problems as they come, also during a long preview.
+                lines(model.calibrationProblems)
+                if !previewing {
+                    ProgressView(model.isMeasuring ? "Measuring the delays…" : "Calibrating…").frame(maxWidth: .infinity)
+                }
+            }
             if let result {
                 if !result.rows.isEmpty { CalibrationResultTable(rows: result.rows) }
-                ForEach(Array(result.lines.enumerated()), id: \.offset) { _, line in
-                    Text(line).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                lines(result.lines)
+                if let folder = result.keptFolder {
+                    HStack(spacing: 4) {
+                        Text(CalibrationRun.keptFolderText)
+                        Button(folder.path(percentEncoded: false)) { openInFinder(folder, named: "the calibration run's folder") }
+                            .buttonStyle(.link)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help("Open in Finder")
+                    }
                 }
             }
             HStack {
@@ -65,7 +79,8 @@ struct CalibrationWizard: View {
                 if result == nil {
                     Button("Calibrate") {
                         previewing = false
-                        Task { result = await model.calibrate() }
+                        previews.stopShowing()
+                        Task { await model.calibrate() }
                     }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
@@ -76,16 +91,23 @@ struct CalibrationWizard: View {
         .padding(TableLayout.windowPadding)
         // A fixed width: a long result wraps instead of widening the start window.
         .frame(width: 680)
-        .onAppear { result = model.openCalibration(cameraPreview: previews.show) }
+        .onAppear { model.openCalibration(cameraFrameTap: previews.show) }
         .onDisappear { Task { await model.closeCalibration() } }
+    }
+
+    private func lines(_ lines: [String]) -> some View {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            Text(line).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
 /// What the wizard shows after a calibration run: the result's rows, and lines: the error of a run that failed as a
-/// whole, or the run's problems.
-struct CalibrationWizardResult {
+/// whole, why it stopped by itself, or the run's problems; and the run's folder when it was kept (`msr --debug`).
+struct CalibrationWizardResult: Equatable {
     var rows: [CalibrationResultRow] = []
     var lines: [String] = []
+    var keptFolder: URL?
 }
 
 /// The calibration result in the start window's table style: a header, striped rows and a border (D94).
@@ -129,15 +151,18 @@ private struct CalibrationResultTable: View {
 
 /// The wizard's camera previews: each camera's frames as its capture in the calibration run's recording delivers them,
 /// so a camera that the recording turns or restarts shows on, in a display layer per camera, and the size of its newest
-/// frame, which gives its preview's shape.
+/// frame, which gives its preview's shape. Once the signals start, the previews are gone and no frame is shown.
 @MainActor
 @Observable
 final class CameraPreviews {
     private(set) var sizes: [String: CGSize] = [:]
     @ObservationIgnored private var layers: [String: AVSampleBufferDisplayLayer] = [:]
+    /// The cameras whose layer failed, told once each.
+    @ObservationIgnored private var failed: Set<String> = []
     /// The cameras with a frame on its way to the main actor: their next frames are dropped until it is shown, so a
     /// busy main actor never holds more than one frame of a camera, which its capture needs back.
     @ObservationIgnored private nonisolated let inFlight = Mutex<Set<String>>([])
+    @ObservationIgnored private nonisolated let isShowing = Mutex(true)
 
     func layer(for uniqueID: String) -> AVSampleBufferDisplayLayer {
         if let layer = layers[uniqueID] { return layer }
@@ -147,16 +172,29 @@ final class CameraPreviews {
         return layer
     }
 
+    /// Calibrate: the frames that still come are dropped.
+    func stopShowing() {
+        isShowing.withLock { $0 = false }
+    }
+
     /// A camera's frame, on its capture's queue.
     nonisolated func show(_ uniqueID: String, _ frame: CMSampleBuffer) {
-        guard inFlight.withLock({ $0.insert(uniqueID).inserted }) else { return }
+        guard isShowing.withLock({ $0 }), inFlight.withLock({ $0.insert(uniqueID).inserted }) else { return }
         // Only read from here on, by the layer, as by the capture.
         nonisolated(unsafe) let frame = frame
         Task { @MainActor in
             inFlight.withLock { _ = $0.remove(uniqueID) }
+            guard isShowing.withLock({ $0 }) else { return }
             let renderer = layer(for: uniqueID).sampleBufferRenderer
-            if renderer.status == .failed { renderer.flush() }
-            renderer.enqueue(frame)
+            if renderer.status == .failed {
+                if failed.insert(uniqueID).inserted {
+                    RecorderLog.error(
+                        "The camera preview of camera \(uniqueID) failed: \(renderer.error.map { ErrorDetail($0).text } ?? "no error given")",
+                        category: "calibration")
+                }
+                renderer.flush()
+            }
+            if renderer.isReadyForMoreMediaData { renderer.enqueue(frame) }
             guard let picture = CMSampleBufferGetImageBuffer(frame) else { return }
             let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
             if sizes[uniqueID] != size { sizes[uniqueID] = size }

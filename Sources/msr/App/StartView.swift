@@ -46,13 +46,18 @@ struct StartView: View {
     }
 
     private func openOutputFolder() {
-        let folder = model.settings.outputFolderURL(homeFolder: model.homeFolder)
-        guard !NSWorkspace.shared.open(folder) else { return }
-        let alert = NSAlert()
-        alert.messageText = "Cannot open the output folder"
-        alert.informativeText = "Finder cannot open \(folder.path(percentEncoded: false))."
-        alert.runModal()
+        openInFinder(model.settings.outputFolderURL(homeFolder: model.homeFolder), named: "the output folder")
     }
+}
+
+/// A folder's link: opens it in Finder, or says that Finder cannot.
+@MainActor
+func openInFinder(_ folder: URL, named name: String) {
+    guard !NSWorkspace.shared.open(folder) else { return }
+    let alert = NSAlert()
+    alert.messageText = "Cannot open \(name)"
+    alert.informativeText = "Finder cannot open \(folder.path(percentEncoded: false))."
+    alert.runModal()
 }
 
 /// The slim light frame around the icon's graphite tile in dark mode, where

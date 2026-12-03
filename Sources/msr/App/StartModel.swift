@@ -34,10 +34,14 @@ final class StartModel {
     private(set) var isCalibrating = false
     /// While a calibration run reads its recording for the delays, after the screens stopped flashing.
     private(set) var isMeasuring = false
+    /// What the wizard shows below its text once there is something: the run's result, the reason it ended without
+    /// one, or why it could not start; nil while the run runs.
+    private(set) var calibrationResult: CalibrationWizardResult?
     /// The open wizard's calibration run.
     @ObservationIgnored private var calibrationRun: CalibrationRun?
-    /// Its problems and failures, for the wizard's result.
-    @ObservationIgnored private var calibrationProblems: [String] = []
+    @ObservationIgnored private let calibrationParts: CalibrationRun.Parts
+    /// The run's problems and failures as they come, shown in the wizard while it runs and in its result.
+    private(set) var calibrationProblems: [String] = []
     /// From Start on: the ready check never runs while a recording runs (D45).
     private(set) var isRecording = false
     /// Counts the ready checks started, so only the newest shows its result.
@@ -53,9 +57,11 @@ final class StartModel {
 
     init(
         homeFolder: URL, probes: ReadyCheckProbes = .system, settleTime: Duration = deviceChangeSettleTime,
-        whenContentMayChange: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = whenMainRunLoopIsInDefaultMode
+        whenContentMayChange: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void = whenMainRunLoopIsInDefaultMode,
+        calibrationParts: CalibrationRun.Parts = .system
     ) {
         self.homeFolder = homeFolder
+        self.calibrationParts = calibrationParts
         self.probes = probes
         self.settleTime = settleTime
         self.whenContentMayChange = whenContentMayChange
@@ -91,28 +97,45 @@ final class StartModel {
             ?? ([Calibration.buttonHelp] + calibrationNotes).joined(separator: "\n")
     }
 
+    static let notReadyLine = "Not ready: see the ready check."
+    /// How a run that stopped by itself says to start another.
+    static let calibrationAgain = "Close and open Full calibration again"
+
     /// Opening the wizard starts a calibration run's recording with the settings and the newest ready check's facts, its
-    /// cameras' frames going to `cameraPreview`; nil once it runs, else the result to show.
-    func openCalibration(cameraPreview: @escaping Recorder.CameraPreview) -> CalibrationWizardResult? {
-        guard let facts = readyCheckFacts, readyCheck?.isReady == true, calibrationRun == nil else {
-            return .init(lines: ["Not ready: see the ready check."])
-        }
+    /// cameras' frames going to `cameraFrameTap`; one that cannot start gives the result to show.
+    func openCalibration(cameraFrameTap: @escaping Recorder.CameraFrameTap) {
+        calibrationResult = nil
         calibrationProblems = []
-        let run = CalibrationRun(keepsFolder: RecorderLog.isDebug, measuring: { self.isMeasuring = true }) { self.calibrationProblems.append($0) }
+        guard let facts = readyCheckFacts, readyCheck?.isReady == true else {
+            calibrationResult = .init(lines: [Self.notReadyLine])
+            return
+        }
+        guard calibrationRun == nil else {
+            calibrationResult = .init(lines: ["The last calibration run is still ending. \(Self.calibrationAgain)."])
+            return
+        }
+        let run = CalibrationRun(
+            keepsFolder: RecorderLog.isDebug, signals: calibrationParts.signals, previewLimit: calibrationParts.previewLimit,
+            measuring: { [weak self] in self?.isMeasuring = true },
+            stoppedByItself: { [weak self] in self?.calibrationStoppedByItself($0) },
+            tell: { [weak self] in self?.calibrationProblems.append($0) })
         do {
-            try run.start(CalibrationRun.recorder(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts, cameraPreview: cameraPreview))
+            try run.start(calibrationParts.recorder(settings, homeFolder, facts, cameraFrameTap))
         } catch {
-            return .init(lines: [ErrorDetail(error).text])
+            calibrationResult = .init(lines: [ErrorDetail(error).text])
+            return
         }
         calibrationRun = run
         isCalibrating = true
-        return nil
     }
 
     /// Calibrate in the wizard: the signals on the running recording, then its result for the wizard. With
     /// `msr --debug` the folder's path is a line below the result and what was found per source goes to standard error.
-    func calibrate() async -> CalibrationWizardResult {
-        guard let run = calibrationRun else { return .init(lines: ["Not ready: see the ready check."]) }
+    func calibrate() async {
+        guard let run = calibrationRun else {
+            calibrationResult = .init(lines: ["The calibration run has ended. \(Self.calibrationAgain)."])
+            return
+        }
         defer { calibrationEnded(run) }
         do {
             let outcome = try await run.measure()
@@ -120,20 +143,39 @@ final class StartModel {
             loadCalibration()
             for note in savedNotes { RecorderLog.notice(note, category: "calibration") }
             if RecorderLog.isDebug { StandardErrorWriter.shared.write(outcome.details.map { $0 + "\n" }.joined()) }
-            return CalibrationWizardResult(
-                rows: outcome.rows, lines: calibrationProblems + outcome.errors + savedNotes + [run.keptFolderLine].compactMap(\.self))
+            calibrationResult = CalibrationWizardResult(
+                rows: outcome.rows, lines: calibrationProblems + outcome.errors + savedNotes, keptFolder: run.keptFolder)
+        } catch let stopped as CalibrationRun.Stopped {
+            calibrationResult = stoppedResult(stopped, run: run)
         } catch {
-            return .init(lines: [ErrorDetail(error).text] + [run.keptFolderLine].compactMap(\.self))
+            calibrationResult = .init(lines: calibrationProblems + [ErrorDetail(error).text], keptFolder: run.keptFolder)
         }
     }
 
-    /// Closing the wizard: a run still running is cancelled, its recording stopped; a kept folder's path goes to
-    /// standard error.
+    /// The run's preview ran its limit or the disk ran low: the wizard says so, with the run's problems.
+    private func calibrationStoppedByItself(_ reason: CalibrationRun.Stopped) {
+        guard let run = calibrationRun, run.stopped == reason else { return }
+        calibrationResult = stoppedResult(reason, run: run)
+        calibrationEnded(run)
+    }
+
+    private func stoppedResult(_ reason: CalibrationRun.Stopped, run: CalibrationRun) -> CalibrationWizardResult {
+        .init(lines: calibrationProblems + [reason.text(again: Self.calibrationAgain)], keptFolder: run.keptFolder)
+    }
+
+    /// Closing the wizard, or quitting the app with it open: a run still running is cancelled, its recording stopped
+    /// and its folder deleted (kept with `msr --debug`, its path to standard error).
     func closeCalibration() async {
         guard let run = calibrationRun else { return }
         await run.cancel()
         if let line = run.keptFolderLine { StandardErrorWriter.shared.write(line + "\n") }
         calibrationEnded(run)
+    }
+
+    /// Quitting the app without a recording: the end of the wizard's calibration run to wait for, nil when none runs.
+    func quitting() -> Task<Void, Never>? {
+        guard calibrationRun != nil else { return nil }
+        return Task { await closeCalibration() }
     }
 
     private func calibrationEnded(_ run: CalibrationRun) {

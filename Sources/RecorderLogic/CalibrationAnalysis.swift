@@ -6,8 +6,9 @@ import Accelerate
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing: most of the 10 a run shows, so a chance group cannot pass.
     public static let signalsNeeded = 6
-    /// Signals agree within one frame of the recording, in seconds: a camera file's frames are on the recording's ticks
-    /// whatever the camera's own rate, and an Osmo's microphone wanders by tens of milliseconds within a run.
+    /// Signals agree within one frame of the recording either way of their group's center, in seconds: a camera file's
+    /// frames are on the recording's ticks whatever the camera's own rate while the aimed times are not, so one delay is
+    /// found up to a frame early or late, and an Osmo's microphone wanders by tens of milliseconds within a run.
     public static let agreement = 1.0 / Double(RecorderValues.framesPerSecond)
     /// How far after its aimed time a signal is looked for: the Osmo's microphone comes about 0.56 s late.
     public static let longestDelay = 0.8
@@ -165,8 +166,8 @@ public enum CalibrationAnalysis {
         }
     }
 
-    /// The delay most signals agree on: the median of the largest group within `agreement` of each other, with how
-    /// many are in it.
+    /// The delay most signals agree on: the median of the largest group within `agreement` either way of one of them,
+    /// with how many are in it.
     public struct Agreement: Equatable, Sendable {
         public var delay: Double
         public var agreeing: Int
@@ -177,13 +178,13 @@ public enum CalibrationAnalysis {
         }
     }
 
-    /// Each signal paired with the aimed time it follows within the search window; the largest group within half of
-    /// `agreement` around one of them, nil without signals.
+    /// Each signal paired with the aimed time it follows within the search window; the largest group within
+    /// `agreement` either way of one of them, nil without signals.
     public static func delay(of signals: [Double], aimed: [Double]) -> Agreement? {
         let delays = aimed.compactMap { time in
             signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
         }.sorted()
-        let groups = delays.map { center in delays.filter { abs($0 - center) <= agreement / 2 } }
+        let groups = delays.map { center in delays.filter { abs($0 - center) <= agreement } }
         guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
         return Agreement(delay: group[group.count / 2], agreeing: group.count)
     }

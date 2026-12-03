@@ -43,6 +43,9 @@ import Testing
     private let home: URL
     private let probed = Probed()
     private let menu = Menu()
+    private let signals = StandInSignals()
+    private let previewLimit = StandInPreviewLimit()
+    private let recordings = StandInRecordings()
 
     init() {
         home = FileManager.default.temporaryDirectory.appending(path: "StartModel-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -59,9 +62,12 @@ import Testing
             cameras: { cameras },
             cameraPermission: { true })
         let menu = menu
+        let recordings = recordings
         return StartModel(
             homeFolder: home, probes: probes, settleTime: settleTime,
-            whenContentMayChange: { menu.whenContentMayChange($0) })
+            whenContentMayChange: { menu.whenContentMayChange($0) },
+            calibrationParts: CalibrationRun.Parts(
+                recorder: { _, _, _, _ in recordings.start }, signals: signals.run, previewLimit: previewLimit.wait))
     }
 
     /// Lets the tasks of the model run, `seconds` long.
@@ -301,6 +307,69 @@ import Testing
         model.load()
         await waitUntil { model.readyCheck != nil }
         #expect(model.calibrationSummary == .full)
+    }
+
+    /// A ready model whose calibration wizard just opened.
+    private func openedCalibration() async throws -> StartModel {
+        let model = makeModel()
+        model.checkAgain()
+        await waitUntil { model.readyCheck != nil }
+        model.openCalibration { _, _ in }
+        try #require(model.isCalibrating)
+        return model
+    }
+
+    /// Opening the wizard starts the calibration run's recording; closing it stops the recording and deletes the
+    /// folder, and the ready check runs again.
+    @Test func theWizardsRunRecordsFromItsOpeningToItsClosing() async throws {
+        let model = try await openedCalibration()
+        let folder = try #require(recordings.newest?.folder)
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+        #expect(!model.canStart)
+        let checks = probed.checks
+        await model.closeCalibration()
+        #expect(!model.isCalibrating)
+        #expect(recordings.newest?.stops == 1)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        await waitUntil { probed.checks > checks }
+        #expect(probed.checks > checks)
+    }
+
+    @Test func calibrateShowsTheResultAndSavesTheCalibrationFile() async throws {
+        let model = try await openedCalibration()
+        recordings.newest?.commonStartPassed = true
+        signals.ends = true
+        await model.calibrate()
+        #expect(model.calibrationResult == CalibrationWizardResult())
+        #expect(!model.isCalibrating && !model.isMeasuring)
+        #expect(FileManager.default.fileExists(atPath: CalibrationFile(homeFolder: home).url.path))
+    }
+
+    /// Quitting the app with the wizard open ends its run first: its folder holds the whole preview's recording.
+    @Test func quittingWithTheWizardOpenDeletesTheRunsFolder() async throws {
+        #expect(makeModel().quitting() == nil)
+        let model = try await openedCalibration()
+        let folder = try #require(recordings.newest?.folder)
+        await model.quitting()?.value
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(!model.isCalibrating)
+    }
+
+    @Test func aPreviewThatRanItsLimitSaysSoInTheWizard() async throws {
+        let model = try await openedCalibration()
+        previewLimit.isReached = true
+        await waitUntil { model.calibrationResult != nil }
+        #expect(model.calibrationResult?.lines == ["The preview stopped after 10 minutes. Close and open Full calibration again to continue."])
+        #expect(!model.isCalibrating)
+        await model.calibrate()
+        #expect(model.calibrationResult?.lines == ["The calibration run has ended. Close and open Full calibration again."])
+    }
+
+    @Test func theWizardOpensOnlyWhenReady() {
+        let model = makeModel()
+        model.openCalibration { _, _ in }
+        #expect(model.calibrationResult?.lines == [StartModel.notReadyLine])
+        #expect(recordings.started == 0)
     }
 }
 

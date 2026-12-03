@@ -45,11 +45,17 @@ import Testing
         }
     }
 
-    /// `--debug` is global, like `--version`: a command has no `--debug` of its own.
+    /// `--debug` is global, like `--version`: after a command it is a usage error that says where it goes.
     @Test(arguments: ["version", "list", "check", "settings", "record", "calibrate"])
     func debugAfterACommandIsAUsageError(command: String) {
         #expect(!EntryRoute.asksForDebug(arguments: [command, "--debug"]))
-        guard case .failed = EntryRoute(arguments: [command, "--debug"]) else { Issue.record("\(command) --debug not refused"); return }
+        guard case .failed(let error) = EntryRoute(arguments: [command, "--debug"]) else { Issue.record("\(command) --debug not refused"); return }
+        #expect(CommandLineInterface.message(for: error) == "--debug goes before the command: msr --debug \(command)")
+    }
+
+    @Test func versionIsAGlobalOption() {
+        guard case .failed(let error) = EntryRoute(arguments: ["--version"]) else { Issue.record("--version not the parser's exit"); return }
+        #expect(CommandLineInterface.exitCode(for: error) == .success)
     }
 
     @Test func debugIsNotGivenWithoutIt() {

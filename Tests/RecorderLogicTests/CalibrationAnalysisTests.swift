@@ -97,6 +97,24 @@ import Testing
         #expect(found.agreeing == 7)
     }
 
+    /// A camera file's frames are on the recording's ticks while the aimed times are not, so one true delay near a
+    /// frame boundary is found a frame early or late: delays within one frame either way of the group's center agree
+    /// (the owner's BRIO, 2026-12-03 19:09: +0, +33 and +67 ms around one delay).
+    @Test func delaysSplitBetweenNeighbouringFramesAgree() throws {
+        let offsets = [0.004, 0.034, 0.064, 0.034, 0.004, 0.034, 0.064, 0.034, 0.004, 0.034]
+        let signals = zip(Self.aimed, offsets).map { $0 + $1 }
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed))
+        #expect(found.agreeing == 10, "\(found)")
+        #expect(abs(found.delay - 0.034) < 1e-9, "\(found)")
+    }
+
+    /// Two frames apart is no longer the same delay.
+    @Test func delaysTwoFramesApartDoNotAgree() throws {
+        let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.1 : 0.1 + 2.1 / 30) }
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed))
+        #expect(found.agreeing == 5, "\(found)")
+    }
+
     /// A delay longer than the search window pairs each signal with the next aimed time, at scattered delays: no
     /// group has the signals needed.
     @Test func aDelayBeyondTheSearchWindowHasTooFewAgreeing() {

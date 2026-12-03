@@ -41,7 +41,7 @@ final class CameraCapture: @unchecked Sendable {
     private let onFormatTakenOver: @Sendable () -> Void
     private let onPictureInOtherOrientation: @Sendable (_ beforeItsFile: Bool) -> Void
     /// Gets every frame with a picture as it comes, for the calibration wizard's camera preview (D94).
-    private let preview: (@Sendable (CMSampleBuffer) -> Void)?
+    private let frameTap: (@Sendable (CMSampleBuffer) -> Void)?
     // Confined to `queue`.
     /// Nil for a camera whose format has only one orientation.
     private var orientation: CameraOrientation.Watch?
@@ -66,14 +66,14 @@ final class CameraCapture: @unchecked Sendable {
         onStallEnded: @escaping @Sendable (_ length: Int64) -> Void,
         onFormatTakenOver: @escaping @Sendable () -> Void,
         checksOrientation: Bool = false,
-        preview: (@Sendable (CMSampleBuffer) -> Void)? = nil,
+        frameTap: (@Sendable (CMSampleBuffer) -> Void)? = nil,
         onPictureInOtherOrientation: @escaping @Sendable (_ beforeItsFile: Bool) -> Void = { _ in },
         onEnded: @escaping @Sendable (VideoStreamEnd, VideoFileEnd<RecordingManifest.CameraFile>?) -> Void
     ) {
         orientation = checksOrientation ? CameraOrientation.Watch() : nil
         holdsBack = checksOrientation
         self.onPictureInOtherOrientation = onPictureInOtherOrientation
-        self.preview = preview
+        self.frameTap = frameTap
         self.uniqueID = uniqueID
         self.number = number
         self.name = name
@@ -142,7 +142,7 @@ final class CameraCapture: @unchecked Sendable {
             feed.end(.streamFailed(Self.frameWithoutPicture))
             return
         }
-        preview?(buffer)
+        frameTap?(buffer)
         if lastFrameAt == nil {
             RecorderLog.detail(
                 "Camera \(number) \(name): first frame \(CVPixelBufferGetWidth(pixelBuffer))×\(CVPixelBufferGetHeight(pixelBuffer)) "

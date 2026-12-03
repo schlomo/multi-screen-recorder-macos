@@ -1,0 +1,127 @@
+import Foundation
+import RecorderCore
+import RecorderLogic
+import Testing
+@testable import msr
+
+/// `msr calibrate` once the ready check passed (D94): the recording starts, the prompt waits for Return, then the
+/// signals and the result. Ctrl-C ends it with exit 130 at any step, telling the stop as `msr record` does and never
+/// an error; a run that stopped by itself exits 1.
+@MainActor
+@Suite final class CalibrateCommandStepsTests {
+    private let signals = StandInSignals()
+    private let previewLimit = StandInPreviewLimit()
+    private let recordings = StandInRecordings()
+    private var recording: StandInRecording? { recordings.newest }
+    private var told: [String] = []
+    private var saved = 0
+    private let (presses, press) = AsyncStream<Void>.makeStream()
+
+    private func makeSteps(unattended: Bool = false, screenIsLocked: Bool = false) -> CalibrateCommandSteps {
+        let presses = presses
+        let run = CalibrationRun(signals: signals.run, previewLimit: previewLimit.wait) { _ in }
+        let steps = CalibrateCommandSteps(
+            run: run, unattended: unattended, tell: { self.told.append($0) }, screenIsLocked: { screenIsLocked },
+            pressReturn: { for await _ in presses { return } })
+        return steps
+    }
+
+    private func calibrating(_ steps: CalibrateCommandSteps) -> Task<Int32, Never> {
+        Task { await steps.calibrate(startRecording: recordings.start, save: { _ in self.saved += 1 }) }
+    }
+
+    private var hasErrorLine: Bool { told.contains { $0.hasPrefix("Error:") } }
+
+    @Test func theRecordingStartsThenThePromptWaitsForReturnThenTheSignalsAndTheResult() async throws {
+        let calibrating = calibrating(makeSteps())
+        try await wait("the prompt") { told == [CalibrateCommandSteps.prompt + "\n"] }
+        #expect(recordings.started == 1)
+        recording?.commonStartPassed = true
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!signals.began)
+        press.yield()
+        try await wait("the signals") { signals.began }
+        #expect(told.last == "Calibrating…\n")
+        signals.ends = true
+        #expect(await calibrating.value == 0)
+        #expect(saved == 1)
+        #expect(!hasErrorLine)
+        #expect(!FileManager.default.fileExists(atPath: try #require(recording?.folder).path))
+    }
+
+    @Test func unattendedItFlashesWithoutAPrompt() async throws {
+        let calibrating = calibrating(makeSteps(unattended: true))
+        try await wait("the signals") {
+            recording?.commonStartPassed = true
+            return signals.began
+        }
+        signals.ends = true
+        #expect(await calibrating.value == 0)
+        #expect(!told.contains(CalibrateCommandSteps.prompt + "\n"))
+    }
+
+    @Test func ctrlCAtThePromptStopsTheRecordingDeletesTheFolderAndExits130() async throws {
+        let steps = makeSteps()
+        let calibrating = calibrating(steps)
+        try await wait("the prompt") { !told.isEmpty }
+        let folder = try #require(recording?.folder)
+        steps.interrupt()
+        steps.interrupt()
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(told.contains(StopRequests.stopping + "\n"))
+        #expect(told.contains(StopRequests.stillFinalizing + "\n"))
+        #expect(!hasErrorLine, "\(told)")
+        #expect(saved == 0)
+        #expect(recording?.stops == 1)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        // Return while it stops changes nothing.
+        press.yield()
+    }
+
+    @Test func ctrlCDuringTheSignalsExits130WithoutAnError() async throws {
+        let steps = makeSteps(unattended: true)
+        let calibrating = calibrating(steps)
+        try await wait("the signals") {
+            recording?.commonStartPassed = true
+            return signals.began
+        }
+        steps.interrupt()
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(!hasErrorLine, "\(told)")
+        #expect(saved == 0)
+    }
+
+    /// After the last flash, while the recording stops: nothing is saved and no result printed.
+    @Test func ctrlCAfterTheLastFlashSavesNothing() async throws {
+        let steps = makeSteps(unattended: true)
+        let calibrating = calibrating(steps)
+        try await wait("the recording") { recording != nil }
+        recording?.holdsStop = true
+        recording?.commonStartPassed = true
+        signals.ends = true
+        try await wait("the stop") { recording?.stops == 1 }
+        steps.interrupt()
+        try await Task.sleep(for: .milliseconds(50))
+        recording?.holdsStop = false
+        #expect(await calibrating.value == CalibrateCommandSteps.interruptedExitCode)
+        #expect(saved == 0)
+        #expect(told.allSatisfy { !$0.contains("Source") }, "\(told)")
+        #expect(!hasErrorLine, "\(told)")
+    }
+
+    @Test func aPreviewThatRanItsLimitExits1() async throws {
+        let calibrating = calibrating(makeSteps())
+        try await wait("the prompt") { !told.isEmpty }
+        previewLimit.isReached = true
+        #expect(await calibrating.value == 1)
+        #expect(told.last == "The preview stopped after 10 minutes. Run msr calibrate again to continue.\n")
+        #expect(saved == 0)
+    }
+
+    /// `--unattended` on a locked screen is refused before the recording starts.
+    @Test func unattendedOnALockedScreenIsRefusedBeforeTheRecordingStarts() async {
+        #expect(await calibrating(makeSteps(unattended: true, screenIsLocked: true)).value == recordingEndedWithErrorExitCode)
+        #expect(recordings.started == 0)
+        #expect(told == ["Error: The screen is locked: unlock it to calibrate.\n"])
+    }
+}
