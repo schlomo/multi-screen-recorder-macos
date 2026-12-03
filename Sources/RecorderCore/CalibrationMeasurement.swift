@@ -9,13 +9,15 @@ public struct CalibrationOutcome: Sendable {
     /// What went wrong reading the files, one line each, told beside the table.
     public var errors: [String]
 
-    public init(calibration: Calibration, rows: [CalibrationResultRow], errors: [String] = []) {
+    /// What was looked for and found per source, one line each, for `--debug`.
+    public var details: [String]
+
+    public init(calibration: Calibration, rows: [CalibrationResultRow], errors: [String] = [], details: [String] = []) {
         self.calibration = calibration
         self.rows = rows
         self.errors = errors
+        self.details = details
     }
-
-    public var everyCameraMeasured: Bool { rows.filter { $0.source.kind == .camera }.allSatisfy { $0.keptDelay != nil } }
 }
 
 public enum CalibrationMeasurement {
@@ -47,7 +49,12 @@ public enum CalibrationMeasurement {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noPictureRecorded))
                 continue
             }
-            let found = CalibrationAnalysis.flashes(times: times.map { $0 + file.start }, lumas: lumas)
+            let shifted = times.map { $0 + file.start }
+            let found = CalibrationAnalysis.flashes(times: shifted, lumas: lumas)
+            outcome.details.append(String(
+                format: "%@: brightness from %.2f to %.2f, flashes need a range of at least %.2f", file.name, lumas.min() ?? 0, lumas.max() ?? 0,
+                CalibrationAnalysis.minimumFlashRange))
+            outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: lumas, aimed: flashes).map { "\(file.name): \($0.text)" }
             let row = CalibrationResultRow(
                 source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes), signals: flashes.count,
                 range: Calibration.pictureDelays)
@@ -75,7 +82,7 @@ public enum CalibrationMeasurement {
             } else if tones.isEmpty {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
             } else {
-                let heard = await heard(file, in: folder, aimed: tones, errors: &outcome.errors)
+                let heard = await heard(file, in: folder, aimed: tones, outcome: &outcome)
                 var screens: [[Double]] = []
                 var isUnreadable = false
                 for screen in manifest.files {
@@ -95,7 +102,7 @@ public enum CalibrationMeasurement {
                     let row = CalibrationResultRow(
                         source: source,
                         agreement: CalibrationAnalysis.delay(
-                            of: heard ?? [],
+                            of: heard?.compactMap(\.found) ?? [],
                             aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes)),
                         signals: tones.count, range: Calibration.systemAudioDelays)
                     if let delay = row.keptDelay { outcome.calibration.systemAudio = Calibration.SystemAudio(delay: delay, measured: day) }
@@ -111,7 +118,7 @@ public enum CalibrationMeasurement {
                 inputRows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
                 continue
             }
-            guard let heard = await heard(file, in: folder, aimed: tones, errors: &outcome.errors) else {
+            guard let heard = await heard(file, in: folder, aimed: tones, outcome: &outcome)?.compactMap(\.found) else {
                 inputRows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
                 continue
             }
@@ -133,16 +140,18 @@ public enum CalibrationMeasurement {
         return outcome
     }
 
-    /// Where the calibration tones start in an audio file, on the shared clock; nil, with the error told, when the
-    /// file cannot be read.
+    /// Where the calibration tones start in an audio file, on the shared clock, each with its match; nil, with the
+    /// error told, when the file cannot be read. The lines for `--debug` go to the outcome.
     private static func heard(
-        _ file: RecordingManifest.AudioFile, in folder: URL, aimed tones: [Double], errors: inout [String]
-    ) async -> [Double]? {
+        _ file: RecordingManifest.AudioFile, in folder: URL, aimed tones: [Double], outcome: inout CalibrationOutcome
+    ) async -> [CalibrationAnalysis.SignalDetail]? {
         do {
             let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
-            return CalibrationAnalysis.tones(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
+            let details = CalibrationAnalysis.toneDetails(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
+            outcome.details += details.map { "\(file.name): \($0.text)" }
+            return details
         } catch {
-            errors.append("\(file.name) could not be read: \(ErrorDetail(error).text)")
+            outcome.errors.append("\(file.name) could not be read: \(ErrorDetail(error).text)")
             return nil
         }
     }

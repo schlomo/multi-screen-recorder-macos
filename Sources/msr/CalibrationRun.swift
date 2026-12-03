@@ -5,16 +5,21 @@ import RecorderLogic
 /// One calibration run (D94), for `msr calibrate` and the app's wizard: the
 /// recorder records the settings' sources into a throwaway folder without
 /// calibration while every screen flashes and the speaker plays a calibration tone; the delays
-/// found are merged into the calibration file and the folder is deleted.
+/// found are merged into the calibration file and the folder is deleted, unless `keepsFolder`.
 @MainActor
 final class CalibrationRun: RecorderObserver {
     /// What the screens say below the countdown.
     static let message = "Please stay quiet.\nKeep the cameras pointed at the screens."
 
     private let tell: @MainActor (String) -> Void
+    private let keepsFolder: Bool
+    /// The run's recording folder when it was kept (`keepsFolder`), once the run began.
+    private(set) var keptFolder: URL?
 
     /// `tell` gets the run's problems and failures as lines, for standard error or the wizard; the recorder's other event lines are not told.
-    init(tell: @escaping @MainActor (String) -> Void) {
+    /// `keepsFolder`: the throwaway recording folder is not deleted, for `msr calibrate --debug`.
+    init(keepsFolder: Bool = false, tell: @escaping @MainActor (String) -> Void) {
+        self.keepsFolder = keepsFolder
         self.tell = tell
     }
 
@@ -26,7 +31,11 @@ final class CalibrationRun: RecorderObserver {
         let scratch = FileManager.default.temporaryDirectory.appending(path: "msr-calibration-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer {
-            do { try FileManager.default.removeItem(at: scratch) } catch { tell("The calibration run's folder is left at \(scratch.path): \(ErrorDetail(error).text)") }
+            if keepsFolder {
+                keptFolder = scratch
+            } else {
+                do { try FileManager.default.removeItem(at: scratch) } catch { tell("The calibration run's folder is left at \(scratch.path): \(ErrorDetail(error).text)") }
+            }
         }
         var settings = settings
         settings.outputFolder = scratch.path(percentEncoded: false)

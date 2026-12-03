@@ -63,14 +63,12 @@ import Testing
         let outcome = await measure(manifest(cameraFile: true), cameras: [osmo()])
         #expect(outcome.rows.map(\.result) == [.noPictureRecorded])
         #expect(outcome.errors.count == 1 && outcome.errors[0].hasPrefix("t Camera 1 - Osmo.mov could not be read: "), "\(outcome.errors)")
-        #expect(!outcome.everyCameraMeasured)
     }
 
     @Test func aRecordedCameraWithoutAFileIsARowAndNotMeasured() async throws {
         let outcome = await measure(manifest(), cameras: [osmo()])
         #expect(outcome.rows.map(\.result) == [.noPictureRecorded])
         #expect(outcome.errors == ["Osmo: no file was recorded"])
-        #expect(!outcome.everyCameraMeasured)
         let notRecorded = await measure(manifest(), cameras: [osmo(.notRecorded)])
         #expect(notRecorded.rows.isEmpty)
     }
@@ -116,6 +114,13 @@ import Testing
         #expect(outcome.rows.map(\.result) == [.noSoundRecorded, .noSoundRecorded])
         #expect(outcome.errors.contains { $0.hasPrefix("t Audio 0 - System.mov could not be read: ") }, "\(outcome.errors)")
         #expect(outcome.errors.contains { $0.hasPrefix("t Audio 1 - Razer.mov could not be read: ") }, "\(outcome.errors)")
+    }
+
+    @Test func aMicrophonesDetailIsEachTonesAimedAndFoundTimeAndMatch() async throws {
+        try await writeReadableFile(named: "t Audio 1 - Razer.mov")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outcome = await measure(manifest(microphoneFile: true), cameras: [])
+        #expect(outcome.details == [1, 2, 3].map { "t Audio 1 - Razer.mov: tone at \($0).000 s: not found, match 0.00" }, "\(outcome.details)")
     }
 
     @Test func aRecordedMicrophoneWithoutAFileIsARowAndAnErrorLine() async throws {

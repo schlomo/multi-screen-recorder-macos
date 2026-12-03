@@ -16,6 +16,8 @@ public enum CalibrationAnalysis {
     /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
     /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
     public static let toneMatchNeeded: Float = 0.3
+    /// A camera's brightness must range at least this far (0 to 1) to show flashes at all.
+    public static let minimumFlashRange = 0.04
 
     /// The calibration tone (D94): a sweep rising from `toneLowest` to `toneHighest` Hz in `toneLength` seconds, at
     /// `toneLevel` of full scale, with soft edges of `toneEdge` seconds so the speaker does not crackle.
@@ -39,9 +41,49 @@ public enum CalibrationAnalysis {
 
     /// The time of each frame whose brightness rose by at least half the series' range, a range of at least
     /// `minimumRange` (0 to 1); a camera that does not see a screen has none.
-    public static func flashes(times: [Double], lumas: [Double], minimumRange: Double = 0.04) -> [Double] {
+    public static func flashes(times: [Double], lumas: [Double], minimumRange: Double = minimumFlashRange) -> [Double] {
         guard let low = lumas.min(), let high = lumas.max(), high - low >= minimumRange else { return [] }
         return lumas.indices.dropFirst().filter { lumas[$0] - lumas[$0 - 1] >= (high - low) / 2 }.map { times[$0] }
+    }
+
+    /// What was looked for at one aimed time and what was found, for `--debug`.
+    public struct SignalDetail: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable { case flash, tone }
+        public var kind: Kind
+        public var aimed: Double
+        /// Where the signal was found; nil when none.
+        public var found: Double?
+        /// A flash: the largest brightness rise (0 to 1) in the search window; a tone: the best match (0 to 1).
+        public var measure: Double
+
+        public init(kind: Kind, aimed: Double, found: Double?, measure: Double) {
+            self.kind = kind
+            self.aimed = aimed
+            self.found = found
+            self.measure = measure
+        }
+
+        /// One line: `flash at 2.000 s: found at 2.185 s (+0.185 s), brightness rise 0.60`, or `not found`.
+        public var text: String {
+            let what = kind == .flash ? "flash" : "tone"
+            let measured = kind == .flash ? "brightness rise" : "match"
+            let seen = found.map { String(format: "found at %.3f s (%+.3f s)", $0, $0 - aimed) }
+            return String(format: "%@ at %.3f s: %@, %@ %.2f", what, aimed, seen ?? "not found", measured, measure)
+        }
+    }
+
+    /// For each aimed flash, where the camera's frames show it and the largest brightness rise in its search window.
+    public static func flashDetails(
+        times: [Double], lumas: [Double], aimed: [Double], minimumRange: Double = minimumFlashRange
+    ) -> [SignalDetail] {
+        let found = flashes(times: times, lumas: lumas, minimumRange: minimumRange)
+        return aimed.map { time in
+            let window = lumas.indices.dropFirst().filter { times[$0] >= time - earliest && times[$0] <= time + longestDelay }
+            return SignalDetail(
+                kind: .flash, aimed: time,
+                found: found.filter { $0 >= time - earliest && $0 <= time + longestDelay }.min(),
+                measure: window.map { lumas[$0] - lumas[$0 - 1] }.max() ?? 0)
+        }
     }
 
     /// For each aimed flash, the earliest frame any screen file shows it in, within the search window after it: the
@@ -53,12 +95,17 @@ public enum CalibrationAnalysis {
     /// For each aimed time, where the calibration tone starts in the sound shortly after it: the best match of the
     /// tone's shape, when it matches at least `toneMatchNeeded`. A cough, a key press or an echo has another shape.
     public static func tones(samples: [Float], start: Double, sampleRate: Double, aimed: [Double]) -> [Double] {
+        toneDetails(samples: samples, start: start, sampleRate: sampleRate, aimed: aimed).compactMap(\.found)
+    }
+
+    /// `tones` with, for each aimed time, the best match found, also when it is too weak to be the tone.
+    public static func toneDetails(samples: [Float], start: Double, sampleRate: Double, aimed: [Double]) -> [SignalDetail] {
         let tone = tone(sampleRate: sampleRate)
         let toneEnergy = tone.reduce(0.0) { $0 + Double($1) * Double($1) }
-        return aimed.compactMap { time in
+        return aimed.map { time in
             let first = max(0, Int(((time - earliest - start) * sampleRate).rounded()))
             let end = min(samples.count, Int(((time + longestDelay - start) * sampleRate).rounded()) + tone.count)
-            guard end - first > tone.count else { return nil }
+            guard end - first > tone.count else { return SignalDetail(kind: .tone, aimed: time, found: nil, measure: 0) }
             let window = Array(samples[first..<end])
             let lags = window.count - tone.count + 1
             var products = [Float](repeating: 0, count: lags)
@@ -74,8 +121,9 @@ public enum CalibrationAnalysis {
                 let match = Float(Double(products[lag]) / (toneEnergy * energy).squareRoot())
                 if match > best.match, match <= 1.001 { best = (lag, match) }
             }
-            guard best.match >= toneMatchNeeded else { return nil }
-            return start + Double(first + best.lag) / sampleRate
+            let isTone = best.match >= toneMatchNeeded
+            return SignalDetail(
+                kind: .tone, aimed: time, found: isTone ? start + Double(first + best.lag) / sampleRate : nil, measure: Double(best.match))
         }
     }
 

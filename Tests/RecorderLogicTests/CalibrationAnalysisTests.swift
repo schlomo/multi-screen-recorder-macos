@@ -136,4 +136,44 @@ import Testing
         #expect(CalibrationAnalysis.screenFlashes([dell, builtIn], aimed: [2.0, 3.4, 4.9, 6.2]) == [2.0333, 3.4, 4.9333])
         #expect(CalibrationAnalysis.screenFlashes([], aimed: [2.0]).isEmpty)
     }
+
+    @Test func aSeenFlashHasItsTimeAndItsBrightnessRise() throws {
+        let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
+        let details = CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed)
+        #expect(details.count == 10)
+        let first = try #require(details.first)
+        #expect(first.kind == .flash && first.aimed == 2.0)
+        #expect(abs((first.found ?? 0) - 2.185) < 1.0 / 30)
+        #expect(abs(first.measure - 0.6) < 1e-9)
+        #expect(first.text == "flash at 2.000 s: found at 2.200 s (+0.200 s), brightness rise 0.60")
+    }
+
+    @Test func aFlashNotSeenHasNoTimeButTheLargestRiseInItsWindow() throws {
+        let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.01)
+        let first = try #require(CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed).first)
+        #expect(first.found == nil)
+        #expect(abs(first.measure - 0.01) < 1e-9)
+        #expect(first.text == "flash at 2.000 s: not found, brightness rise 0.01", "\(first.text)")
+    }
+
+    @Test func aToneHeardHasItsTimeAndMatchAndOneNotHeardHasItsBestMatch() throws {
+        let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
+        let heard = CalibrationAnalysis.toneDetails(
+            samples: microphoneHearing([(tone, 0.558, 1.5)]), start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        #expect(heard.count == 10)
+        let first = try #require(heard.first)
+        #expect(first.kind == .tone && abs((first.found ?? 0) - 2.558) < 0.0005 && first.measure > 0.5)
+        #expect(first.text.hasPrefix("tone at 2.000 s: found at 2.558 s (+0.558 s), match "))
+        let silent = CalibrationAnalysis.toneDetails(
+            samples: microphoneHearing([], noise: 0.1), start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        #expect(silent.allSatisfy { $0.found == nil && $0.measure < Double(CalibrationAnalysis.toneMatchNeeded) })
+        #expect(silent[0].text.hasPrefix("tone at 2.000 s: not found, match 0."))
+    }
+
+    @Test func tonesAreTheFoundTimesOfTheDetails() {
+        let tone = CalibrationAnalysis.tone(sampleRate: Self.rate)
+        let samples = microphoneHearing([(tone, 0.558, 1.5)])
+        let details = CalibrationAnalysis.toneDetails(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
+        #expect(CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed) == details.compactMap(\.found))
+    }
 }

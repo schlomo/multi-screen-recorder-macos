@@ -13,7 +13,9 @@ extension CommandLineInterface {
                 + "white for about 20 seconds, with a calibration tone from the speaker each time, while it records into a throwaway folder. "
                 + "It prints a table of each camera, audio input and the system audio with its delay, how many signals agreed and the result. "
                 + "What it measured goes into the calibration file beside the settings. A camera without a value is recorded as it comes. "
-                + "Exits 0 when every camera was measured, 1 when not ready, 3 when a camera was not measured or the run failed.")
+                + "Exits 0 when the run completed and saved what it measured, whichever sources were measured (the calibration file has the detail), "
+                + "1 when not ready, 3 when the run failed (it could not record or could not save). "
+                + "With --debug it keeps the throwaway recording folder, prints its path and, per source, what it looked for and found.")
 
         @OptionGroup var flags: SettingsFlags
 
@@ -72,12 +74,16 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             _ = await Task.detached { readLine() }.value
         }
         printError("Calibrating…\n")
+        let run = CalibrationRun(keepsFolder: command.debugFlag.debug) { printError($0 + "\n") }
+        defer {
+            if let folder = run.keptFolder { printError("The calibration run's recording is kept at \(folder.path(percentEncoded: false))\n") }
+        }
         do {
-            let outcome = try await CalibrationRun { printError($0 + "\n") }
-                .run(settings: settings, homeFolder: home, readyCheckFacts: facts)
+            let outcome = try await run.run(settings: settings, homeFolder: home, readyCheckFacts: facts)
             tellCalibrationNotes(try CalibrationFile(homeFolder: home).save(merging: outcome.calibration))
             printError(CalibrationResultRow.text(outcome.rows) + outcome.errors.map { $0 + "\n" }.joined())
-            return outcome.everyCameraMeasured ? 0 : recordingEndedWithErrorExitCode
+            if command.debugFlag.debug { printError(outcome.details.map { $0 + "\n" }.joined()) }
+            return 0
         } catch {
             printError("Error: \(ErrorDetail(error).text)\n")
             return recordingEndedWithErrorExitCode
