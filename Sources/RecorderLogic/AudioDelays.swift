@@ -21,6 +21,8 @@ public struct AudioDelays: Sendable {
         case synced(Double, carriedOver: Bool)
         /// How much earlier the mix places the anchor's own file, its audio delay 0 by definition.
         case anchor(Double)
+        /// How much earlier the mix places a calibrated input's file: its audio input delay applied (D94).
+        case calibrated(Double)
     }
 
     /// An audio file's audio delay as `recording.json` lists it: the value alone, how it came about is for
@@ -392,8 +394,10 @@ public struct AudioDelays: Sendable {
             return file.unclear >= RecorderValues.audioDelayUnclearMeasurements ? .noClearSoundToSync : .notInTheGuideTrackYet
         }
         // The anchor's file, measured after a move of the reference, shows its own 0 until its first counted window.
-        return file.applied.isCarriedOver || file.applied.isMeasured
-            ? .synced(placed, carriedOver: file.applied.isCarriedOver) : .anchor(placed)
+        if file.applied.isCarriedOver || file.applied.isMeasured {
+            return calibrated.contains(file.uid) ? .calibrated(placed) : .synced(placed, carriedOver: file.applied.isCarriedOver)
+        }
+        return .anchor(placed)
     }
 
     /// The device of the reference in use: it stays the reference while its file is written (D85).

@@ -1149,9 +1149,9 @@ extension GlobalRecordingLog {
             let m = try #require(files.first { $0.audioSource == "Mic M" }?.delays.map(\.delay))
             #expect(abs((m.first ?? 0) + 0.558) < 0.002)
             #expect(abs((m.last ?? 0) + 0.470) < 0.002)
-            #expect(recorder.status().rows.dropLast().last?.clockDrift.hasSuffix("synced 470 ms") == true)
+            #expect(recorder.status().rows.dropLast().last?.details.contains("Placed 470 ms earlier") == true)
             // The earliest input, the mix's zero, shows its sync too (D86).
-            #expect(recorder.status().rows.filter { $0.clockDrift.hasSuffix("synced 0 ms") }.count == 1)
+            #expect(recorder.status().rows.filter { $0.sync == "in sync" && $0.details.contains("not moved") }.count == 1)
             _ = await stop()
         }
 
@@ -1183,8 +1183,8 @@ extension GlobalRecordingLog {
             _ = try await startTwoInputs()
             try feedDelayedNoise(["R": 0, "A": -0.5])
             await recorder.measureAudioDelays()
-            func referenceRow() -> String? { recorder.status().rows.dropLast().last?.clockDrift }
-            try await wait("R placed later") { referenceRow()?.hasSuffix("synced 500 ms") == true }
+            func referenceRow() -> String? { recorder.status().rows.dropLast().last?.details }
+            try await wait("R placed later") { referenceRow()?.contains("Placed 500 ms earlier") == true }
             // The anchor's audio delay is 0; its mouse-over tells the placement, nothing about how it came about.
             #expect(recorder.status().rows.dropLast().last?.details.hasSuffix(
                 "\nPlaced 500 ms earlier in the guide track, in line with the earliest microphone") == true)
@@ -1192,7 +1192,7 @@ extension GlobalRecordingLog {
                 / samplesPerBuffer
             try sendNext(0, buffers: buffersOfNoAudio + 10, to: sources.last(of: "A"))
             try await wait("A's file's end") { (try? manifestOnDisk().audioFiles.first { $0.audioSource == "Mic A" }?.end) != nil }
-            #expect(referenceRow()?.hasSuffix("synced 500 ms") == true)
+            #expect(referenceRow()?.contains("Placed 500 ms earlier") == true)
             _ = await stop()
         }
 
@@ -1239,7 +1239,7 @@ extension GlobalRecordingLog {
             try sendNext(0.1, buffers: 3, to: sources.last(of: "A"))
             try await Task.sleep(for: .milliseconds(50))
             #expect(!isInTheGuideTrack(a))
-            #expect(rowText(of: "A")?.hasSuffix("not in the guide track, 900 ms from the others") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "out of sync by 900 ms", "\(String(describing: rowText(of: "A")))")
             #expect(recorder.problemLines().isEmpty)
             _ = await stop()
         }
@@ -1250,14 +1250,14 @@ extension GlobalRecordingLog {
             let (r, a) = try await startTwoInputs()
             #expect(isInTheGuideTrack(r))
             #expect(!isInTheGuideTrack(a))
-            #expect(recorder.status().rows.map(\.clockDrift).last?.hasSuffix("not synced yet") == true)
+            #expect(recorder.status().rows.map(\.sync).last == "syncing…")
             try feedDelayedNoise(["R": 0, "A": 0.5])
             await recorder.measureAudioDelays()
             try await wait("A in the guide track") {
                 try? sendNext(0.1, buffers: 1, to: sources.last(of: "A"))
                 return isInTheGuideTrack(a)
             }
-            #expect(recorder.status().rows.map(\.clockDrift).last?.hasSuffix("synced 500 ms") == true)
+            #expect(recorder.status().rows.last?.details.contains("Placed 500 ms earlier") == true)
             let delays = try #require(try manifestOnDisk().audioFiles.first { $0.audioSource == "Mic A" }?.delays)
             #expect(delays.count == 1)
             #expect(abs((delays.first?.delay ?? 0) - 0.5) < 0.002)
@@ -1267,9 +1267,9 @@ extension GlobalRecordingLog {
 
         private func isInTheGuideTrack(_ label: String) -> Bool { recorder.guides.isMixed(source: label, in: .audioInputs) }
 
-        /// The status window's audio delay cell, after the clock drift, of the input `uid`.
+        /// The status window's Sync cell, of the input `uid`.
         private func rowText(of uid: String) -> String? {
-            recorder.status().rows.first { $0.audioSource == .input(uid) }?.clockDrift
+            recorder.status().rows.first { $0.audioSource == .input(uid) }?.sync
         }
 
         /// An input whose first counted window puts it 0.9 s after the reference is not mixed in the "Audio inputs"
@@ -1284,7 +1284,7 @@ extension GlobalRecordingLog {
             try await Task.sleep(for: .milliseconds(50))
             #expect(!isInTheGuideTrack(a))
             #expect(isInTheGuideTrack(r))
-            #expect(rowText(of: "A")?.hasSuffix("not in the guide track, 900 ms from the others") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "out of sync by 900 ms", "\(String(describing: rowText(of: "A")))")
             #expect(try manifestOnDisk().events.filter { $0.event == .audioInputLeftTheGuideTrack }.isEmpty)
             #expect(recorder.problemLines().isEmpty)
             #expect(try manifestOnDisk().problems.isEmpty)
@@ -1301,7 +1301,7 @@ extension GlobalRecordingLog {
             try sendNext(0.1, buffers: 3, to: sources.last(of: "A"))
             try await Task.sleep(for: .milliseconds(50))
             #expect(!isInTheGuideTrack(a))
-            #expect(rowText(of: "A")?.hasSuffix("not in the guide track, 900 ms from the others") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "out of sync by 900 ms", "\(String(describing: rowText(of: "A")))")
             #expect(recorder.problemLines().isEmpty)
             _ = await stop()
             let log = try recordingLog()
@@ -1320,7 +1320,7 @@ extension GlobalRecordingLog {
                 try? sendNext(0.1, buffers: 1, to: sources.last(of: "A"))
                 return isInTheGuideTrack(a)
             }
-            #expect(rowText(of: "A")?.hasSuffix("synced 0 ms") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "in sync", "\(String(describing: rowText(of: "A")))")
             try feedDelayedNoise(["R": 0, "A": 0.9])
             for _ in 0..<3 { await recorder.measureAudioDelays() }
             try await wait("A out of the guide track again") {
