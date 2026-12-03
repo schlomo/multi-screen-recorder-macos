@@ -3837,7 +3837,7 @@ architect's reading.
   at least halfway up. Replayed on the owner's `msr --debug calibrate`
   run of 2026-12-03 14:52 (Europe/Berlin), whose files the run kept:
   BRIO 10 of 10 at 47 to 74 ms, Osmo 10 of 10 at 165 to 214 ms, with
-  the window below too (the old rule, live: 0 and 2). The committed
+  the window below too (the old rule, live: 0 and 4 found). The committed
   BRIO fixture, a run at 14:39 with flashes rising as little as 0.02,
   gives 8 of 10 found, 7 agreeing, 70 ms.
   The flash search window opens at most a frame before the aimed time,
