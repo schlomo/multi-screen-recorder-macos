@@ -167,8 +167,8 @@ D28).
   only under "all inputs" or as the default microphone; a Mac without
   a microphone records screens and system audio; auto mode records
   every real camera (D74). The settings file is
-  only read, never refused or repaired, and written only by the window
-  and by `msr settings` with flags. Our own files (settings, state,
+  never refused, and written only by the window and by `msr settings`
+  with flags, or replaced when it cannot be read (D95). Our own files (settings, state,
   calibration) never stop a person: a bad entry is dropped and named
   once, the original set aside as `<name>.set-aside-<date>-<time>`
   before a cleaned or new file replaces it (D95). A recording follows a change of

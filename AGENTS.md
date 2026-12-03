@@ -100,7 +100,8 @@ it becomes a mechanical check (lint, CI gate) once one exists.
 - Stop on any missing precondition with an explicit error; never skip,
   default or swallow, except our own files (below). **hard** [Fail early and loudly](docs/principles/engineering.md#fail-early-and-loudly)
 - Our own files (settings, state, calibration) keep what we
-  understand; a damaged one is set aside and told once; nothing asks a
+  understand; a damaged one is set aside and told once (a settings key
+  not understood is only named); nothing asks a
   person to edit or delete a file. [Our own files](docs/principles/engineering.md#our-own-files-never-stop-a-person)
 - Call tools by bare name, require them up front, never probe or fall
   back. **hard** [Trust the PATH](docs/principles/engineering.md#trust-the-path)
