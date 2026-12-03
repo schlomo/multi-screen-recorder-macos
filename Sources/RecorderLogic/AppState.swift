@@ -64,18 +64,31 @@ public struct AppState: Codable, Equatable, Sendable {
         func keep<Value>(_ entry: LossyEntry<Value>?, _ what: String) -> Value? {
             guard let entry else { return nil }
             if entry.value == nil {
-                notes.append("The app's memory of \(what) could not be read and was dropped (\(entry.reason ?? "unknown")).")
+                notes.append("The app's memory of \(what) could not be read and was dropped (\(entry.reason ?? "it cannot be read")).")
             }
             return entry.value
         }
         let crashReport = keep(stored.lastOfferedCrashReport, "the last crash report offered")
         let recording = keep(stored.lastRecording, "the last recording")
+        // They leave with a cleaned file, so then they are named; one alone leaves the file as it is.
+        if !notes.isEmpty { notes += stored.unknownKeys.map { "Unknown entry \($0) dropped from the state file." } }
         return Read(state: AppState(lastOfferedCrashReport: crashReport, lastRecording: recording), notes: notes)
     }
 
     private struct Stored: Decodable {
         var lastOfferedCrashReport: LossyEntry<String>?
         var lastRecording: LossyEntry<LastRecording>?
+        var unknownKeys: [String] = []
+
+        private enum CodingKeys: String, CodingKey { case lastOfferedCrashReport, lastRecording }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            lastOfferedCrashReport = try container.decodeIfPresent(LossyEntry<String>.self, forKey: .lastOfferedCrashReport)
+            lastRecording = try container.decodeIfPresent(LossyEntry<LastRecording>.self, forKey: .lastRecording)
+            unknownKeys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+                .filter { CodingKeys(rawValue: $0) == nil }.sorted()
+        }
     }
 
     /// The state with `crashReportName` marked as offered.

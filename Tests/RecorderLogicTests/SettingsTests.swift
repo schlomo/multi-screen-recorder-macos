@@ -265,6 +265,12 @@ import Testing
             settings: .defaults, ignored: [IgnoredSetting(key: "the whole file", reason: "not valid JSON")]))
     }
 
+    /// Only a file set aside is told in the window; a key not understood is only named on standard error (D44, D95).
+    @Test func onlyAWholeFileIgnoredHasASetAsideNote() {
+        #expect(read(#"{"agc": true}"#).setAsideNote == nil)
+        #expect(read("{ not json").setAsideNote == "The settings file could not be used (not valid JSON); the defaults are used.")
+    }
+
     @Test func aJSONArrayIsIgnoredAsAWhole() {
         #expect(read("[]") == SettingsRead(
             settings: .defaults, ignored: [IgnoredSetting(key: "the whole file", reason: "not a JSON object")]))

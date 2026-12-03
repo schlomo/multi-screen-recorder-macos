@@ -25,19 +25,23 @@ final class RecordingSession: RecorderObserver {
     /// Why the state file does not remember this recording, if it does not.
     private(set) var notRemembered: StateFileError?
 
-    /// Starts the recording, the ready check's facts for its recording log; `output` for `msr record`.
+    /// Starts the recording, the ready check's facts for its recording log; `output` for `msr record`. `toldNotes`
+    /// are notes about our own files told already (the start window's, the settings file's): the recording log gets them too.
     init(
-        settings: Settings, homeFolder: URL, readyCheckFacts: ReadyCheckFacts, output: RecordOutput?
+        settings: Settings, homeFolder: URL, readyCheckFacts: ReadyCheckFacts, output: RecordOutput?, toldNotes: [String] = []
     ) throws(RecorderStartError) {
         self.output = output
         self.homeFolder = homeFolder
         let calibrationRead = CalibrationFile(homeFolder: homeFolder).load()
         // Read now, so a damaged state file is told at the start, in the recording log, not at Stop.
         let stateRead = StateFile(homeFolder: homeFolder).load()
+        // Before the recorder, so a start that fails has told them.
+        let notes = calibrationRead.notes + stateRead.notes
+        tellFileNotes(notes, category: "recorder", output: output)
         recorder = try Recorder(
             settings: settings, homeFolder: homeFolder, app: "Multi Screen Recorder \(runningVersion)",
             readyCheckFacts: readyCheckFacts, observer: self, calibration: calibrationRead.calibration)
-        tellFileNotes(calibrationRead.notes + stateRead.notes, category: "recorder", output: output)
+        for note in toldNotes + notes { RecorderLog.fileNote(note, category: "recorder") }
         startCues = StartCueWindows(recorded: recorder?.recordedDisplayIDs ?? [])
         updateBadge()
         badgeTask = Task { [weak self] in

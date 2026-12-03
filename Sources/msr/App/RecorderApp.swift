@@ -55,7 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let model, model.canStart, let facts = model.readyCheckFacts else { return }
         do {
             session = try RecordingSession(
-                settings: model.settings, homeFolder: model.homeFolder, readyCheckFacts: facts, output: nil)
+                settings: model.settings, homeFolder: model.homeFolder, readyCheckFacts: facts, output: nil,
+                toldNotes: model.fileNotes)
         } catch {
             showAlert("Cannot start the recording", ErrorDetail(error).text)
             return

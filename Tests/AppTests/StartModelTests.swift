@@ -193,6 +193,19 @@ import Testing
         let aside = try #require(FileManager.default.contentsOfDirectory(at: file.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
             .first { $0.lastPathComponent.hasPrefix("settings.json.set-aside-") })
         #expect(try String(contentsOf: aside, encoding: .utf8) == "garbage")
+        #expect(model.fileNotes.count == 1)
+        #expect(model.fileNotes.first?.contains("was set aside as") == true)
+    }
+
+    @Test func aSettingsKeyNotUnderstoodIsNotInTheStartAlert() async throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = SettingsFile.standard(homeFolder: home)
+        try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"agc": true}"#.utf8).write(to: file.url)
+        let model = makeModel()
+        model.load()
+        await waitUntil { model.readyCheck != nil }
+        #expect(model.fileNotes.isEmpty)
     }
 
     @Test func aDamagedCalibrationEntryIsNamedInTheCalibrationDetailsAndTheRestIsKept() async throws {
@@ -204,6 +217,9 @@ import Testing
         model.load()
         await waitUntil { model.readyCheck != nil }
         #expect(model.calibrationDetails.contains("Calibration of Razer dropped"))
+        #expect(model.fileNotes.count == 2)
+        #expect(model.fileNotes.first?.contains("Calibration of Razer dropped") == true)
+        #expect(model.fileNotes.last?.contains("as it was is kept as") == true)
     }
 
     @Test func aSaveThatFailsIsSaidAndTheChoiceStillApplies() async throws {

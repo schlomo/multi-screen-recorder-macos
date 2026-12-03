@@ -74,8 +74,11 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
         if record.debug { RecorderLog.enableDebug() }
         let settings: Settings
         let home: URL
+        let settingsNotes: [String]
         do {
-            settings = try record.flags.effectiveSettings(from: standardSettingsFile())
+            let read = readSettings(from: try standardSettingsFile())
+            settingsNotes = [read.note].compactMap(\.self)
+            settings = try record.flags.effectiveSettings(of: read)
             home = try homeFolderOrExit()
         } catch {
             exitStatus = CommandLineInterface.exitCode(for: error).rawValue
@@ -93,7 +96,8 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
             return
         }
         do {
-            session = try RecordingSession(settings: settings, homeFolder: home, readyCheckFacts: facts, output: output)
+            session = try RecordingSession(
+                settings: settings, homeFolder: home, readyCheckFacts: facts, output: output, toldNotes: settingsNotes)
         } catch {
             output.tell(.error, "Error: \(ErrorDetail(error).text)\n")
             exitStatus = recordingEndedWithErrorExitCode

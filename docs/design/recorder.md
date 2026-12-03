@@ -248,13 +248,18 @@ saves, so a fresh Mac has none and the defaults apply:
   default); a file that exists and cannot be read at all (it cannot be opened, is
   no JSON or no JSON object) is renamed aside (`settings.json.set-aside-<yyyy-MM-dd-HHmmss>`,
   never deleted) and gives the defaults. The rule is the same for the
-  calibration and the state file (a set-aside file). One line on standard error, from every command
+  calibration and the state file (a set-aside file); a key not understood
+  is only named, the file is not set aside for it (D44). One line on standard error, from every command
   that reads the settings and by the app at its start, names what was ignored: `Settings file:
   ignored agc (unknown key), audioMode (invalid value, expected one of
   none, default-microphone, wired, all-inputs); using defaults for
-  those.` Nothing else is rewritten on read, and the window says nothing
-  about it. The line says where a renamed file went: `ignored the whole
-  file (not valid JSON, was set aside as <path>)` (D95). A file written before auto
+  those.` The same line goes to the unified log, and `msr record` writes it to
+  the recording log. Nothing else is rewritten on read. The start window's
+  one alert tells only a settings file that was set aside (`The settings
+  file could not be used (not valid JSON, was set aside as <path>); the
+  defaults are used.`), never a key not understood. The line says where a
+  renamed file went: `ignored the whole file (not valid JSON, was set aside
+  as <path>)` (D95). A file written before auto
   mode (`resolution: native`, `audioMode: default-microphone`) stays
   valid.
 - **Written only when a person saves:** a choice changed in the window,
@@ -408,19 +413,29 @@ file means nothing is calibrated. It is read per entry (D95): a camera,
 microphone or system audio entry that does not decode, or holds a value
 outside what a calibration run keeps (a picture delay 0 to 400 ms, an
 audio input delay -20 to 800 ms, a system audio delay -100 to 200 ms),
-is dropped and the rest applied; each dropped entry is named once per
-read in plain words, `Calibration of Osmo dropped: its picture delay 2.0
-s is not 0 to 400 ms; calibrate again`, on standard error by `msr list`,
-`msr check` and `msr calibrate`, in the recording log by a recording and
-in the start window's calibration button's mouse-over. A file that is no
+is dropped and the rest applied. A file with dropped entries is renamed
+to `calibration.json.set-aside-<yyyy-MM-dd-HHmmss>` (as it was, with the
+raw entries; `-2`, `-3`… when that name is taken) after being copied, and the
+cleaned file is written over the live one, so the damage is named once in
+total, by whichever reads first (`msr list`, `msr check`, `msr calibrate`,
+`msr record`, the app's start or a recording). Each dropped entry is named in
+plain words, `Calibration of Osmo dropped: its picture delay 2.0 s is not 0
+to 400 ms; calibrate again` (or `its pictureDelay has the wrong type`,
+`its uid is missing`, `it is not an object`), followed by `The calibration
+file as it was is kept as <path>.`; an unknown entry of the file is named
+too (`Unknown entry future dropped from the calibration file.`) when the file
+is cleaned. The note goes on standard error (every command, and `msr
+record`'s before the recording starts), to the unified log, to the recording
+log of a recording (`msr record` and the app) and, in the app, into the start
+window's one alert "Multi Screen Recorder's files" and the calibration
+button's mouse-over. A file that is no
 calibration object at all, or cannot be opened, is renamed to `calibration.json.set-aside-<yyyy-MM-dd-HHmmss>`
 beside it (`-2`, `-3`… when that name is taken), never deleted, counts as no
-calibration, and is told the same way with where it went. A file with
-dropped entries is renamed the same way, with the entries as written, and the
-cleaned file written in its place, so each damage is told once. A list of the
-wrong type (`"cameras": 3`) drops that list only. Each note says why an entry
-did not decode. A calibration run never refuses for the
-file: its merge writes the replacements of the dropped entries.
+calibration, and is told the same way with where it went; a file that is
+missing (also between the check and the read) is no file, not a damage. A
+list of the wrong type (`"cameras": 3`) drops that list only. A calibration
+run never refuses for the file: its merge writes the replacements of the
+dropped entries, and prints the notes of its own read.
 It holds a camera's
 picture delay per camera (its unique ID) and format, and a microphone's
 audio input delay per device (its UID), each with the day measured; the

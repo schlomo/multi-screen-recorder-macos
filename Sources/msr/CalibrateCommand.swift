@@ -64,7 +64,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
         if !CalibrationSignals.outputIsWired {
             printError("The speaker is not built in or wired (Bluetooth, AirPlay, virtual), so its delay is not known: the microphones are not measured.\n")
         }
-        tellCalibrationNotes(CalibrationFile(homeFolder: home).load())
+        tellCalibrationNotes(CalibrationFile(homeFolder: home).load().notes)
         if !command.unattended {
             printError("Turn each camera so it can see a screen (a laptop's own camera: brightness up, a sheet of paper in front of you), then press Return.\n")
             _ = await Task.detached { readLine() }.value
@@ -73,7 +73,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
         do {
             let outcome = try await CalibrationRun { printError($0 + "\n") }
                 .run(settings: settings, homeFolder: home, readyCheckFacts: facts)
-            try CalibrationFile(homeFolder: home).save(merging: outcome.calibration)
+            tellCalibrationNotes(try CalibrationFile(homeFolder: home).save(merging: outcome.calibration))
             printError(CalibrationResultRow.text(outcome.rows) + outcome.errors.map { $0 + "\n" }.joined())
             return outcome.everyCameraMeasured ? 0 : recordingEndedWithErrorExitCode
         } catch {

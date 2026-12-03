@@ -56,7 +56,7 @@ import RecorderLogic
         #expect(first.state == AppState(lastOfferedCrashReport: "a.ips"))
         let aside = try #require(FileManager.default.contentsOfDirectory(at: file.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
             .first { $0.lastPathComponent.hasPrefix("state.json.set-aside-") })
-        #expect(first.notes.first == "The app's memory of the last recording could not be read and was dropped (Expected to decode Dictionary<String, Any> but found number instead.).")
+        #expect(first.notes.first == "The app's memory of the last recording could not be read and was dropped (it is not an object).")
         #expect(first.notes.last == "The state file as it was is kept as \(file.url.deletingLastPathComponent().appending(path: aside.lastPathComponent).path(percentEncoded: false)).")
         #expect(try String(contentsOf: aside, encoding: .utf8) == #"{"lastOfferedCrashReport": "a.ips", "lastRecording": 7}"#)
         #expect(file.load() == .init(state: AppState(lastOfferedCrashReport: "a.ips"), notes: []))

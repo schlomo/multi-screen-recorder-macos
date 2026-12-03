@@ -88,10 +88,21 @@ import Testing
         let read = try Calibration.read(json: Data(json.utf8))
         #expect(read.calibration == Calibration())
         #expect(read.notes == [
-            "Calibration of Webcam dropped: its entry cannot be read (pictureDelay: Expected to decode Double but found a string instead.); calibrate again",
-            "Calibration of a camera dropped: its entry cannot be read (Expected to decode Dictionary<String, Any> but found number instead.); calibrate again",
-            "Calibration of Razer dropped: its entry cannot be read (uid is missing); calibrate again",
-            "Calibration of the system audio dropped: its entry cannot be read (delay: Expected to decode Double but found a string instead.); calibrate again",
+            "Calibration of Webcam dropped: its pictureDelay has the wrong type; calibrate again",
+            "Calibration of a camera dropped: it is not an object; calibrate again",
+            "Calibration of Razer dropped: its uid is missing; calibrate again",
+            "Calibration of the system audio dropped: its delay has the wrong type; calibrate again",
+        ])
+    }
+
+    /// Unknown entries leave with a cleaned file and are named then; a file with nothing damaged is not touched for them.
+    @Test func anUnknownEntryIsNamedOnlyWhenTheFileIsCleaned() throws {
+        let clean = try Calibration.read(json: Data(#"{"future": 1}"#.utf8))
+        #expect(clean == .init(calibration: Calibration(), notes: []))
+        let damaged = try Calibration.read(json: Data(#"{"future": 1, "cameras": [5]}"#.utf8))
+        #expect(damaged.notes == [
+            "Calibration of a camera dropped: it is not an object; calibrate again",
+            "Unknown entry future dropped from the calibration file.",
         ])
     }
 
@@ -105,7 +116,7 @@ import Testing
         let json = #"{"cameras": 3, "microphones": [{"uid": "Razer", "name": "Razer Seiren V3 Mini", "audioInputDelay": 0.004, "measured": "2026-12-02"}]}"#
         let read = try Calibration.read(json: Data(json.utf8))
         #expect(read.calibration == Calibration(microphones: [Self.razer]))
-        #expect(read.notes == ["Calibration of the cameras dropped: its list cannot be read (Expected to decode Array<Any> but found number instead.); calibrate again"])
+        #expect(read.notes == ["Calibration of the cameras dropped: it is not a list; calibrate again"])
     }
 
     @Test func valuesAtTheRangesEdgesAreRead() throws {

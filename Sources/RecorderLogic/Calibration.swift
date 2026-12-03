@@ -111,7 +111,7 @@ public struct Calibration: Codable, Equatable, Sendable {
         ) -> Entry? {
             let called = entry.name ?? kind
             guard let value = entry.value else {
-                notes.append("Calibration of \(called) dropped: its entry cannot be read (\(entry.reason ?? "unknown")); calibrate again")
+                notes.append("Calibration of \(called) dropped: \(entry.reason ?? "it cannot be read"); calibrate again")
                 return nil
             }
             guard !range.contains(value[keyPath: delay]) else { return value }
@@ -123,7 +123,7 @@ public struct Calibration: Codable, Equatable, Sendable {
         func entries<Entry>(_ list: LossyEntry<[LossyEntry<Entry>]>?, called: String) -> [LossyEntry<Entry>] {
             guard let list else { return [] }
             guard let value = list.value else {
-                notes.append("Calibration of \(called) dropped: its list cannot be read (\(list.reason ?? "unknown")); calibrate again")
+                notes.append("Calibration of \(called) dropped: \(list.reason ?? "it cannot be read"); calibrate again")
                 return []
             }
             return value
@@ -137,6 +137,8 @@ public struct Calibration: Codable, Equatable, Sendable {
         let systemAudio = stored.systemAudio.flatMap {
             keep($0, kind: "the system audio", delay: \SystemAudio.delay, what: "system audio delay", range: systemAudioDelays)
         }
+        // They leave with a cleaned file, so then they are named; one alone leaves the file as it is.
+        if !notes.isEmpty { notes += stored.unknownKeys.map { "Unknown entry \($0) dropped from the calibration file." } }
         return Read(calibration: Calibration(cameras: cameras, microphones: microphones, systemAudio: systemAudio), notes: notes)
     }
 
@@ -191,5 +193,17 @@ public struct Calibration: Codable, Equatable, Sendable {
         var cameras: LossyEntry<[LossyEntry<Camera>]>?
         var microphones: LossyEntry<[LossyEntry<Microphone>]>?
         var systemAudio: LossyEntry<SystemAudio>?
+        var unknownKeys: [String] = []
+
+        private enum CodingKeys: String, CodingKey { case cameras, microphones, systemAudio }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            cameras = try container.decodeIfPresent(LossyEntry<[LossyEntry<Camera>]>.self, forKey: .cameras)
+            microphones = try container.decodeIfPresent(LossyEntry<[LossyEntry<Microphone>]>.self, forKey: .microphones)
+            systemAudio = try container.decodeIfPresent(LossyEntry<SystemAudio>.self, forKey: .systemAudio)
+            unknownKeys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+                .filter { CodingKeys(rawValue: $0) == nil }.sorted()
+        }
     }
 }

@@ -608,9 +608,11 @@ once; a file with a dropped entry, or one that cannot be read, is set aside (see
 A file of ours (settings, state, calibration) that cannot be read, or
 holds an entry that cannot, renamed beside itself to
 `<name>.set-aside-<yyyy-MM-dd-HHmmss>` (`-2`, `-3`… when that name is
-taken), never deleted: a file with a dropped entry is replaced by the
-cleaned one, an unreadable one by a fresh start, and the program says once
-where the old file is (D95).
+taken), never deleted: a file with a dropped entry is copied aside and
+replaced by the cleaned one, an unreadable one is renamed and replaced by a
+fresh start, and the program says once where the old file is (D95). A
+settings key not understood is only named: the settings file is not set
+aside for it (D44).
 
 ## Recording resolution
 

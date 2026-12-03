@@ -60,15 +60,21 @@ import Testing
         #expect(destination(kind, quiet: true) == .nowhere)
     }
 
-    /// A failure that is an event and a problem is printed once, as its event line (D65).
     /// What our own files dropped or set aside is told on standard error, one line a note, by every command that reads them (D95).
     @Test func theCalibrationNotesAreToldOneLineEachOnStandardError() {
         let err = Collected()
         let writer = StandardErrorWriter(isTerminal: false, width: { 80 }, sink: { err.add($0) })
-        tellCalibrationNotes(Calibration.Read(calibration: Calibration(), notes: ["one", "two"]), to: writer)
+        tellCalibrationNotes(["one", "two"], to: writer)
         #expect(err.all == ["one\n", "two\n"])
     }
 
+    @Test func theFileNotesAreToldOneLineEachEvenWhenQuiet() {
+        let (output, _, err) = output(quiet: true, isTerminal: false)
+        tellFileNotes(["one", "two"], category: "recorder", output: output)
+        #expect(err.all == ["one\n", "two\n"])
+    }
+
+    /// A failure that is an event and a problem is printed once, as its event line (D65).
     @Test func aProblemOfAnEventIsNeverPrinted() {
         #expect(destination(.problemOfAnEvent, quiet: true) == .nowhere)
         #expect(destination(.problemOfAnEvent, quiet: false) == .nowhere)

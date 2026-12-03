@@ -44,10 +44,19 @@ import Testing
         let crash = try AppState.read(json: Data(#"{"lastOfferedCrashReport": 3, "lastRecording": {"folder": "/r", "result": "ok", "noticeShown": true}}"#.utf8))
         #expect(crash.state.lastOfferedCrashReport == nil)
         #expect(crash.state.lastRecording == AppState.LastRecording(folder: "/r", result: .ok, noticeWanted: false, noticeShown: true))
-        #expect(crash.notes == ["The app's memory of the last crash report offered could not be read and was dropped (Expected to decode String but found number instead.)."])
+        #expect(crash.notes == ["The app's memory of the last crash report offered could not be read and was dropped (it has the wrong type)."])
         let recording = try AppState.read(json: Data(#"{"lastOfferedCrashReport": "a.ips", "lastRecording": {"folder": "/r"}}"#.utf8))
         #expect(recording.state == AppState(lastOfferedCrashReport: "a.ips"))
-        #expect(recording.notes == ["The app's memory of the last recording could not be read and was dropped (result is missing)."])
+        #expect(recording.notes == ["The app's memory of the last recording could not be read and was dropped (its result is missing)."])
+    }
+
+    @Test func anUnknownEntryIsNamedOnlyWhenTheFileIsCleaned() throws {
+        #expect(try AppState.read(json: Data(#"{"future": 1}"#.utf8)).notes.isEmpty)
+        let damaged = try AppState.read(json: Data(#"{"future": 1, "lastRecording": 7}"#.utf8))
+        #expect(damaged.notes == [
+            "The app's memory of the last recording could not be read and was dropped (it is not an object).",
+            "Unknown entry future dropped from the state file.",
+        ])
     }
 
     @Test func theLastRecordingIsKeptInTheFile() throws {

@@ -21,11 +21,11 @@ public struct StateFile: Sendable {
     /// aside and the app starts fresh; one with a damaged entry is set aside, replaced by one without the entry, and
     /// the entry is named in the notes.
     public func load() -> AppState.Read {
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
-            return AppState.Read(state: .empty, notes: [])
-        }
         let read: AppState.Read
-        do { read = try AppState.read(json: Data(contentsOf: url)) } catch {
+        do {
+            guard let data = try SetAsideFile.contents(of: url) else { return AppState.Read(state: .empty, notes: []) }
+            read = try AppState.read(json: data)
+        } catch {
             return AppState.Read(
                 state: .empty,
                 notes: ["The app's memory of past recordings could not be read and \(SetAsideFile.saying(url))."])
@@ -35,7 +35,7 @@ public struct StateFile: Sendable {
         do {
             told.notes.append(SetAsideFile.replacing(url, with: try read.state.jsonData(), what: "The state file"))
         } catch {
-            told.notes.append("The state file could not be replaced by a cleaned one (\(ErrorDetail(error).text)).")
+            told.notes.append("The state file could not be cleaned (\(ErrorDetail(error).text)).")
         }
         return told
     }

@@ -38,6 +38,12 @@ public enum RecorderLog {
         logger(category).error("\(message, privacy: .public)")
     }
 
+    /// A note about one of our own files (D95), to the running recording's recording log only: it was told on standard
+    /// error and in the unified log already.
+    public static func fileNote(_ message: String, category: String) {
+        recordingLog.withLock { $0 }?.detail(message, category: category)
+    }
+
     /// Detail: to the recording log while a recording runs; with `--debug`
     /// also `.debug` in the unified log and a line on standard error.
     public static func detail(_ message: @autoclosure () -> String, category: String) {

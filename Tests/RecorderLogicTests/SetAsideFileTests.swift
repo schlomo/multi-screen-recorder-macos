@@ -57,4 +57,26 @@ import Testing
         #expect(try String(contentsOf: aside, encoding: .utf8) == "original")
         #expect(sentence == "The state file as it was is kept as \(folder.appending(path: aside.lastPathComponent).path(percentEncoded: false)).")
     }
+
+    /// The original is copied aside before the cleaned file goes over the live one; a failed write leaves the live file.
+    @Test func aFailedWriteLeavesTheLiveFileAndNamesTheCopy() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        struct Refused: Error {}
+        let url = try written("original")
+        let sentence = SetAsideFile.replacing(url, with: Data("cleaned".utf8), what: "The state file") { _, _ in throw Refused() }
+        #expect(try String(contentsOf: url, encoding: .utf8) == "original")
+        let aside = try #require(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("state.json.set-aside-") })
+        #expect(try String(contentsOf: aside, encoding: .utf8) == "original")
+        #expect(sentence.contains("could not be replaced by a cleaned one"))
+        #expect(sentence.contains(folder.appending(path: aside.lastPathComponent).path(percentEncoded: false)))
+    }
+
+    @Test func aMissingFileReadsAsNoFileAndAnOpenFailureThrows() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(try SetAsideFile.contents(of: folder.appending(path: "nothing.json")) == nil)
+        try FileManager.default.createDirectory(at: folder.appending(path: "dir.json"), withIntermediateDirectories: true)
+        #expect(throws: (any Error).self) { try SetAsideFile.contents(of: folder.appending(path: "dir.json")) }
+        #expect(try SetAsideFile.contents(of: try written("x")) == Data("x".utf8))
+    }
 }

@@ -297,6 +297,13 @@ public struct SettingsRead: Equatable, Sendable {
         let named = ignored.map { "\($0.key) (\($0.reason))" }.joined(separator: ", ")
         return "Settings file: ignored \(named); using defaults for those."
     }
+
+    /// The sentence for the start window's alert, nil unless the whole file was set aside: a key not understood is
+    /// only named on standard error (D44).
+    public var setAsideNote: String? {
+        guard let whole = ignored.first(where: { $0.key == IgnoredSetting.wholeFile }) else { return nil }
+        return "The settings file could not be used (\(whole.reason)); the defaults are used."
+    }
 }
 
 extension Settings {
@@ -457,11 +464,11 @@ public struct SettingsFile: Sendable {
     /// written, and for one that cannot be read or is no JSON object, which
     /// is set aside first (D95).
     public func load() -> SettingsRead {
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
-            return SettingsRead(settings: .defaults, ignored: [])
-        }
         let data: Data
-        do { data = try Data(contentsOf: url) } catch {
+        do {
+            guard let contents = try SetAsideFile.contents(of: url) else { return SettingsRead(settings: .defaults, ignored: []) }
+            data = contents
+        } catch {
             return SettingsRead(
                 settings: .defaults,
                 ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile,

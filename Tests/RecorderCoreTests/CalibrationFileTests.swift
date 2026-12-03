@@ -66,9 +66,9 @@ import RecorderLogic
         let razer = Calibration.Microphone(uid: "Razer", name: "Razer", audioInputDelay: 0.004, measured: "2026-12-02")
         let bad = Calibration.Camera(uniqueID: "Osmo", name: "Osmo", format: "f", pictureDelay: 2, measured: "d")
         try file.save(merging: Calibration(cameras: [bad], microphones: [razer]))
-        #expect(file.load().notes.count == 2)
         let osmo = Calibration.Camera(uniqueID: "Osmo", name: "Osmo", format: "f", pictureDelay: 0.185, measured: "2026-12-03")
-        try file.save(merging: Calibration(cameras: [osmo]))
+        let notes = try file.save(merging: Calibration(cameras: [osmo]))
+        #expect(notes.count == 2)
         #expect(file.load() == .init(calibration: Calibration(cameras: [osmo], microphones: [razer]), notes: []))
     }
 

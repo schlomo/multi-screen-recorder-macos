@@ -401,7 +401,6 @@ public struct ManifestCheck {
         }
     }
 
-    /// Seconds to a tenth, for failure lines.
     /// What a gap event gives; a time or length it lacks is unknown, never 0.
     private static func gapText(_ gap: JSONValue) -> String {
         let at = gap["at"]?.number.map { "at \($0) s" } ?? "at an unknown time"
@@ -409,6 +408,7 @@ public struct ManifestCheck {
         return "\(at), length \(length)"
     }
 
+    /// Seconds to a tenth, for failure lines.
     static func seconds(_ value: Double) -> String { String(format: "%.1f", value) }
 
     /// No event ends a file by a failure: they are what `result` counts.

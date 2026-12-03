@@ -28,7 +28,7 @@ final class StartModel {
     private(set) var calibration = Calibration()
     /// What the calibration file dropped or set aside at the newest read, in plain words.
     private(set) var calibrationNotes: [String] = []
-    /// What the settings file and the calibration file ignored, dropped or set aside at the start, for the start's one alert (D95).
+    /// What the settings file and the calibration file set aside at the start, for the start's one alert (D95).
     private(set) var fileNotes: [String] = []
     /// While a calibration run runs, Start waits.
     private(set) var isCalibrating = false
@@ -57,13 +57,13 @@ final class StartModel {
     }
 
     /// Reads the settings file, which is never refused; what it ignores goes
-    /// to standard error, as for the commands, and is not shown in the window.
+    /// to standard error and the unified log, as for the commands. The window
+    /// tells only what was set aside (`fileNotes`).
     func load() {
-        let read = settingsFile.load()
-        if let note = read.note { StandardErrorWriter.shared.write("\(note)\n") }
+        let read = readSettings(from: settingsFile)
         settings = read.settings
         loadCalibration()
-        fileNotes = [read.note].compactMap(\.self) + calibrationNotes
+        fileNotes = [read.setAsideNote].compactMap(\.self) + calibrationNotes
         checkAgain()
     }
 
@@ -97,9 +97,9 @@ final class StartModel {
         do {
             let outcome = try await CalibrationRun { problems.append($0) }
                 .run(settings: settings, homeFolder: homeFolder, readyCheckFacts: facts)
-            try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
+            let savedNotes = try CalibrationFile(homeFolder: homeFolder).save(merging: outcome.calibration)
             loadCalibration()
-            return CalibrationWizardResult(rows: outcome.rows, lines: problems + outcome.errors)
+            return CalibrationWizardResult(rows: outcome.rows, lines: problems + outcome.errors + savedNotes)
         } catch {
             return .init(lines: [ErrorDetail(error).text])
         }
