@@ -26,7 +26,7 @@ struct SampleRecording {
             var entry = file(name, start: start, end: end, timecode: timecode).merging([
                 "audioSource": source, "channels": channels,
                 "clockDriftCorrection": killed ? NSNull() : 0.0, "clockDriftPpm": NSNull(), "delays": [Any](),
-                uid == nil ? "systemAudioDelay" : "audioInputDelay": NSNull(),
+                uid == nil ? "systemAudioDelay" : "audioInputDelay": NSNull(), "calibration": "basic",
             ]) { first, _ in first }
             if let uid {
                 entry["audioSourceUID"] = uid
@@ -181,6 +181,18 @@ struct SampleRecording {
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the keys are") })
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: the keys are") })
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 0 - System.mov: the keys are") })
+    }
+
+    /// An audio file's calibration level is one of the two (basic, full); a screen file has none, as screens are not calibrated.
+    @Test func anAudioFileHasItsCalibrationLevelAndAScreenFileNone() {
+        var sample = SampleRecording()
+        sample.files[1]["calibration"] = "full"
+        #expect(sample.check().failures.isEmpty)
+        sample.files[2]["calibration"] = nil
+        sample.files[0]["calibration"] = "basic"
+        let failures = sample.check().failures
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: the keys are") })
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the keys are") })
     }
 
     @Test func aWrongTimecodeFails() {

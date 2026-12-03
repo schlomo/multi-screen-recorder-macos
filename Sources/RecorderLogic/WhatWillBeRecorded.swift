@@ -70,6 +70,8 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
         /// Why the channels cannot be read; `text` shows it after "cannot be read".
         public var readError: String? = nil
         public var details = ""
+        /// The input's Core Audio UID, by which the calibration file knows it; nil for the system audio.
+        public var uid: String? = nil
     }
 
     /// The total GB/h max, and what the required recording hours need.
@@ -216,11 +218,12 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
                   gigabytesPerHour: isRecorded ? unknown : notRecorded, readError: ErrorDetail(error).text)
         }
         audio.details = SourceDetails.audioInput(label: source.text, input)
+        audio.uid = input.uid
         return audio
     }
 
     /// A camera not recorded has no number and `-` for Records at and GB/h max; after its name it says
-    /// why, where its own rule leaves it out: "OBS Virtual Camera (virtual)", "(Continuity Camera)", "(no format)", "(suspended)", and one the
+    /// why, where its own rule leaves it out: "OBS Virtual Camera (virtual)", "(Continuity Camera)", "(no format)", "(lid closed)", "(suspended)", and one the
     /// camera mode records "(no Camera permission)".
     private static func camera(_ camera: CameraInfo, number: Int?, settings: Settings) -> Camera {
         guard let number, let frameSize = camera.frameSize(resolution: settings.effectiveResolution, limited: settings.limitCameras) else {
@@ -232,6 +235,8 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
                 "virtual"
             } else if camera.isContinuity && leavesOutVirtual {
                 "Continuity Camera"
+            } else if camera.isLidClosed && settings.cameraModeIncludes(camera) && settings.effectiveResolution.recordsScreens {
+                "lid closed"
             } else if camera.isSuspended && settings.cameraModeIncludes(camera) && settings.effectiveResolution.recordsScreens {
                 "suspended"
             } else { nil }
@@ -247,28 +252,33 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
             format: camera.chosenFormat(resolution: settings.effectiveResolution, limited: settings.limitCameras))
     }
 
-    /// Each recorded camera's calibration for the format it is recorded in (D94), with its label.
-    public func calibrationStates(_ calibration: Calibration) -> [(label: String, state: Calibration.CameraState)] {
-        cameras.compactMap { camera in
+    /// Each recorded camera's, the system audio's and each recorded audio input's calibration (D94), with its label.
+    /// A calibration run measures each, the system audio only against a recorded screen.
+    public func calibrationStates(_ calibration: Calibration) -> [(label: String, state: Calibration.State)] {
+        let cameraStates = cameras.compactMap { camera in
             camera.format.map { (camera.source.text, calibration.state(uniqueID: camera.uniqueID, format: $0)) }
         }
+        let hasRecordedScreen = screens.contains { $0.number != nil }
+        let audioStates = audio.filter(\.isRecorded).compactMap { audio -> (label: String, state: Calibration.State)? in
+            if audio.source.kind == .systemAudio { return hasRecordedScreen ? (audio.source.text, calibration.systemAudioState) : nil }
+            return audio.uid.map { (audio.source.text, calibration.state(inputUID: $0)) }
+        }
+        return cameraStates + audioStates
     }
 
-    /// What `msr list` and `msr check` print after the table: each recorded camera's calibration; empty without one.
+    /// What `msr list` and `msr check` print after the table: the summary of each recorded source's calibration
+    /// (basic or full) and a line each; empty without a recorded camera, audio input or system audio.
     public func calibrationText(_ calibration: Calibration) -> String {
         let states = calibrationStates(calibration)
         guard !states.isEmpty else { return "" }
-        let lines = states.map { label, state in
-            switch state {
-            case .calibrated(let camera):
-                "  \(label): picture \(Int((camera.pictureDelay * 1000).rounded())) ms late, measured \(camera.measured)"
-            case .setupChanged(let camera):
-                "  \(label): calibrated in \(camera.format), calibrate again"
-            case .never:
-                "  \(label): not calibrated"
-            }
+        let basic = states.filter { !$0.state.isFull }
+        let summary = switch basic.count {
+        case 0: "Calibration: full"
+        case states.count: "Calibration: basic; full calibration recommended: msr calibrate"
+        default: "Calibration: full for \(states.count - basic.count) of \(states.count) sources "
+            + "(basic: \(basic.map(\.label).joined(separator: ", "))); recommended: msr calibrate"
         }
-        return (["Calibration"] + lines).joined(separator: "\n") + "\n"
+        return ([summary] + states.map { "  \($0.label): \($0.state.text)" }).joined(separator: "\n") + "\n"
     }
 
     /// At the recording resolution None a screen not recorded: no number, `-` for Records at and GB/h max.

@@ -14,7 +14,8 @@ private func cameraDevices() -> [AVCaptureDevice] {
 /// The cameras AVFoundation lists now, with their formats; listing them asks
 /// for no permission and opens none. The default camera is
 /// `AVCaptureDevice.default(for: .video)`.
-public func currentCameras() -> [CameraInfo] {
+public func currentCameras(lid: any LidSensor = SystemLid()) -> [CameraInfo] {
+    let lidClosed = lid.isClosed
     let defaultID = AVCaptureDevice.default(for: .video)?.uniqueID
     let running = camerasRunningSomewhere()
     let devices = cameraDevices()
@@ -29,7 +30,8 @@ public func currentCameras() -> [CameraInfo] {
             isSuspended: device.isSuspended, activeFormat: cameraFormat(of: device.activeFormat),
             isRunningElsewhere: running.contains(device.uniqueID), transport: transport,
             offeredFormats: CameraFormat.offered(device.formats.map(cameraFormat)), activeFrameRates: activeFrameRates(of: device),
-            usbSpeed: transport == .usb ? USBSpeed.locationID(ofUniqueID: device.uniqueID).flatMap { speeds[$0] } : nil)
+            usbSpeed: transport == .usb ? USBSpeed.locationID(ofUniqueID: device.uniqueID).flatMap { speeds[$0] } : nil,
+            isLidClosed: lidClosed && transport.isBehindLid)
     }
 }
 

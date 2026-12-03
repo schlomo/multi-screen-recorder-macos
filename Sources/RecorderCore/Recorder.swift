@@ -59,7 +59,7 @@ struct RecorderDevices: Sendable {
         audioInputs: { try currentAudioInputs() },
         audioInputSource: { MicrophoneSource(uid: $0) },
         inputVolume: { CoreAudioInputVolume(uid: $0, name: $1) },
-        cameras: currentCameras,
+        cameras: { currentCameras() },
         cameraSource: { CameraSource(uniqueID: $0, format: $1, frameSize: $2) },
         cameraPermission: readCameraPermission,
         requestCameraPermission: askForCameraPermission)
@@ -127,6 +127,7 @@ public final class Recorder {
     private var activity: (any NSObjectProtocol)?
     private var notificationTokens: [any NSObjectProtocol] = []
     private var cameraWatch: CameraWatch?
+    private var lidWatch: LidWatch?
     private var isLowOnDisk = false
     private var isStopped = false
     /// The moment the recording stopped, on the shared clock: where every audio file ends (D94).
@@ -555,6 +556,11 @@ public final class Recorder {
         ]
         if readsCameras { cameraWatch = CameraWatch { [weak self] in self?.camerasChanged() } }
         do {
+            lidWatch = try LidWatch { [weak self] in self?.lidChanged() }
+        } catch {
+            RecorderLog.error("Changes of the lid cannot be followed, the built-in camera and microphone stay as read at the start: \(ErrorDetail(error).text)", category: "recorder")
+        }
+        do {
             audioWatch = try devices.watchAudioInputs { [weak self] in self?.audioInputsChanged() }
         } catch {
             tell("Changes of the audio inputs cannot be followed", error: ErrorDetail(error), kind: .audioInputChangesNotFollowed)
@@ -568,6 +574,8 @@ public final class Recorder {
         for token in notificationTokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
         notificationTokens = []
         cameraWatch?.cancel()
+        lidWatch?.cancel()
+        lidWatch = nil
         audioWatch?.cancel()
         audioWatch = nil
     }
@@ -844,6 +852,12 @@ public final class Recorder {
                  kind: .cameraPermissionMissing)
             return []
         }
+    }
+
+    /// The lid opened or closed: the built-in camera and microphone leave or join the recording as read now.
+    func lidChanged() {
+        camerasChanged()
+        audioInputsChanged()
     }
 
     /// AVFoundation reported a camera connected, disconnected, suspended or resumed, or the Camera permission was answered.
@@ -1525,7 +1539,7 @@ public final class Recorder {
             let start = try RecordingLogStart.lines(
                 app: app, recordingFolder: folder.lastPathComponent,
                 macOS: ProcessInfo.processInfo.operatingSystemVersionString, macModel: macModel(), settings: settings,
-                facts: readyCheckFacts)
+                facts: readyCheckFacts, calibration: calibration)
             for line in start { recordingLog?.detail(line.message, category: line.category) }
         } catch {
             recordingLogWriting(ErrorDetail(message: "the starting situation cannot be written", underlying: error))

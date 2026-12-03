@@ -148,6 +148,11 @@ import Testing
         #expect(DeviceTransport.allCases.count == 15)
     }
 
+    /// Only the built-in camera and microphone sit behind the lid.
+    @Test func onlyTheBuiltInTransportIsBehindTheLid() {
+        #expect(DeviceTransport.allCases.filter(\.isBehindLid) == [.builtIn])
+    }
+
     @Test(arguments: DeviceTransport.allCases)
     func theDefaultMicrophoneIsRecordedInEveryModeButNone(transport: DeviceTransport) {
         for mode in AudioMode.allCases where mode != .none {

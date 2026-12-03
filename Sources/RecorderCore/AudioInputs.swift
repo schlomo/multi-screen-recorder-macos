@@ -12,14 +12,15 @@ enum InputChannels: Equatable {
 
 /// The audio inputs in Core Audio's order, the default one marked. Listing
 /// needs no permission and creates no capture object.
-public func currentAudioInputs() throws(DeviceReadError) -> [AudioInputInfo] {
+public func currentAudioInputs(lid: any LidSensor = SystemLid()) throws(DeviceReadError) -> [AudioInputInfo] {
     try audioInputs(
         devices: try audioDeviceIDs(), inputChannels: inputChannels, name: audioDeviceName,
         transport: { deviceTransport(coreAudioValue: audioDeviceTransportType($0)) },
         uid: audioDeviceUID, defaultInput: defaultInputDeviceID, sampleRate: audioDeviceSampleRate,
         inputVolume: { id in
             CoreAudioInputVolume(device: id, name: "").map { InputVolumeReading(value: $0.read(), isSettable: $0.isSettable) }
-        })
+        },
+        lidClosed: lid.isClosed)
 }
 
 /// A device without input channels is asked nothing more, so it cannot fail
@@ -27,7 +28,7 @@ public func currentAudioInputs() throws(DeviceReadError) -> [AudioInputInfo] {
 /// as it may be an audio input. `name` gives nil for a device that
 /// disappeared; `transport` says how an input is connected. Without an audio input the default is not asked for: what
 /// Core Audio answers then has not been observed. `sampleRate` and
-/// `inputVolume` are what the window's mouse-over shows.
+/// `inputVolume` are what the window's mouse-over shows; `lidClosed`: a built-in input is then left out.
 func audioInputs(
     devices: [AudioObjectID],
     inputChannels: (AudioObjectID) -> InputChannels,
@@ -36,7 +37,8 @@ func audioInputs(
     uid: (AudioObjectID) -> String?,
     defaultInput: () throws(DeviceReadError) -> AudioObjectID,
     sampleRate: (AudioObjectID) -> Double? = { _ in nil },
-    inputVolume: (AudioObjectID) -> InputVolumeReading? = { _ in nil }
+    inputVolume: (AudioObjectID) -> InputVolumeReading? = { _ in nil },
+    lidClosed: Bool = false
 ) throws(DeviceReadError) -> [AudioInputInfo] {
     var inputs: [(id: AudioObjectID, name: String, channelCount: Result<Int, DeviceReadError>)] = []
     for id in devices {
@@ -56,9 +58,11 @@ func audioInputs(
     guard !inputs.isEmpty else { return [] }
     let defaultID = try defaultInput()
     return inputs.map {
-        AudioInputInfo(
-            name: $0.name, channelCount: $0.channelCount, isDefault: $0.id == defaultID, transport: transport($0.id),
-            uid: uid($0.id), sampleRate: sampleRate($0.id), inputVolume: inputVolume($0.id))
+        let transport = transport($0.id)
+        return AudioInputInfo(
+            name: $0.name, channelCount: $0.channelCount, isDefault: $0.id == defaultID, transport: transport,
+            uid: uid($0.id), sampleRate: sampleRate($0.id), inputVolume: inputVolume($0.id),
+            isLidClosed: lidClosed && transport.isBehindLid)
     }
 }
 

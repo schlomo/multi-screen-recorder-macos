@@ -392,23 +392,57 @@ import Testing
     }
 
     /// Each recorded camera's calibration follows the table (D94); the worst one colours the start window's button.
-    @Test func eachRecordedCameraShowsItsCalibration() throws {
+    @Test func eachRecordedSourceShowsItsCalibrationLevel() throws {
         let shown = WhatWillBeRecorded(
-            settings: .defaults, screens: .success(DesignExample.screens), audioInputs: .success(DesignExample.audioInputs),
+            settings: .defaults, screens: .success(DesignExample.screens), audioInputs: .success(Self.inputs),
             cameras: [Self.obs, Self.brio, Self.builtInCamera], outputFolder: nil)
         let format = try #require(Self.builtInCamera.chosenFormat(resolution: Settings.defaults.effectiveResolution))
-        let calibration = Calibration(cameras: [
-            .init(uniqueID: "A", name: "FaceTime HD Camera", format: format.description, pictureDelay: 0.042, measured: "2026-12-02"),
-            .init(uniqueID: "B", name: "Logitech BRIO", format: "1280×720 at 30 fps", pictureDelay: 0.04, measured: "2026-12-01"),
-        ])
+        let calibration = Calibration(
+            cameras: [
+                .init(uniqueID: "A", name: "FaceTime HD Camera", format: format.description, pictureDelay: 0.042, measured: "2026-12-02"),
+                .init(uniqueID: "B", name: "Logitech BRIO", format: "1280×720 at 30 fps", pictureDelay: 0.04, measured: "2026-12-01"),
+            ],
+            microphones: [.init(uid: "mic", name: "MacBook Pro Microphone", audioInputDelay: 0.012, measured: "2026-12-03")])
         #expect(shown.calibrationText(calibration) == """
-            Calibration
-              Camera 1 - FaceTime HD Camera (default): picture 42 ms late, measured 2026-12-02
-              Camera 2 - Logitech BRIO: calibrated in 1280×720 at 30 fps, calibrate again
+            Calibration: full for 2 of 4 sources (basic: Camera 2 - Logitech BRIO, Audio 0 - System); recommended: msr calibrate
+              Camera 1 - FaceTime HD Camera (default): full calibration (picture delay 42 ms, measured 2026-12-02)
+              Camera 2 - Logitech BRIO: basic calibration (measured in 1280×720 at 30 fps, calibrate again)
+              Audio 0 - System: basic calibration
+              Audio 1 - MacBook Pro Microphone (default): full calibration (audio input delay 12 ms, measured 2026-12-03)
 
             """)
-        #expect(Calibration.Urgency(of: shown.calibrationStates(calibration).map(\.state)) == .recommended)
-        #expect(Calibration.Urgency(of: shown.calibrationStates(Calibration()).map(\.state)) == .needed)
+        #expect(shown.calibrationText(Calibration()).hasPrefix(
+            "Calibration: basic; full calibration recommended: msr calibrate\n  Camera 1 - FaceTime HD Camera (default): basic calibration\n"))
+        let everything = calibration.merging(Calibration(
+            cameras: [.init(uniqueID: "B", name: "Logitech BRIO", format: try #require(Self.brio.chosenFormat(
+                resolution: Settings.defaults.effectiveResolution, limited: Settings.defaults.limitCameras)).description,
+                            pictureDelay: 0.04, measured: "2026-12-03")],
+            systemAudio: .init(delay: -0.03, measured: "2026-12-03")))
+        #expect(shown.calibrationText(everything).hasPrefix("Calibration: full\n"))
+        #expect(shown.calibrationText(everything).contains("  Audio 0 - System: full calibration (system audio delay -30 ms, measured 2026-12-03)\n"))
+    }
+
+    private static let inputs = [AudioInputInfo(name: "MacBook Pro Microphone", channelCount: 1, isDefault: true, uid: "mic")]
+
+    /// Without a recorded camera, audio input or system audio there is nothing to calibrate; the system audio of a
+    /// recording without a screen cannot be measured against one.
+    @Test func theCalibrationCoversTheRecordedSourcesOnly() {
+        func states(_ edit: (inout Settings) -> Void, screens: [ScreenInfo] = DesignExample.screens) -> [String] {
+            var settings = Settings.defaults
+            edit(&settings)
+            return WhatWillBeRecorded(
+                settings: settings, screens: .success(screens), audioInputs: .success(Self.inputs), cameras: [Self.builtInCamera],
+                outputFolder: nil).calibrationStates(Calibration()).map(\.label)
+        }
+        #expect(states { _ in } == ["Camera 1 - FaceTime HD Camera (default)", "Audio 0 - System", "Audio 1 - MacBook Pro Microphone (default)"])
+        #expect(states({ $0.auto = false; $0.cameraMode = .none; $0.audioMode = .none; $0.systemAudio = false }).isEmpty)
+        #expect(states({ $0.auto = false; $0.cameraMode = .none; $0.audioMode = .none }) == ["Audio 0 - System"])
+        #expect(states({ $0.auto = false; $0.cameraMode = .none; $0.systemAudio = false }) == ["Audio 1 - MacBook Pro Microphone (default)"])
+        #expect(states({ $0.auto = false; $0.audioMode = .none; $0.systemAudio = false }) == ["Camera 1 - FaceTime HD Camera (default)"])
+        #expect(!states({ _ in }, screens: []).contains("Audio 0 - System"))
+        #expect(WhatWillBeRecorded(
+            settings: .defaults, screens: .success([]), audioInputs: .success([]), cameras: [], outputFolder: nil)
+            .calibrationText(Calibration()) == "")
     }
 
     /// Only the recorded cameras colour the calibration button, the built-in camera like any other (D94): one left
@@ -418,29 +452,53 @@ import Testing
         let builtInCalibrated = Calibration(cameras: [
             .init(uniqueID: "A", name: "FaceTime HD Camera", format: format.description, pictureDelay: 0.05, measured: "2026-12-03"),
         ])
-        func urgency(_ calibration: Calibration, _ edit: (inout Settings) -> Void = { _ in },
-                     cameraPermissionDenied: Bool = false) -> Calibration.Urgency? {
+        func level(_ calibration: Calibration, _ edit: (inout Settings) -> Void = { _ in },
+                   cameraPermissionDenied: Bool = false) -> Calibration.Level? {
             var settings = Settings.defaults
             edit(&settings)
+            settings.audioMode = .none
+            settings.systemAudio = false
+            settings.auto = false
             let shown = WhatWillBeRecorded(
                 settings: settings, screens: .success(DesignExample.screens), audioInputs: .success(DesignExample.audioInputs),
                 cameras: [Self.obs, Self.brio, Self.builtInCamera], cameraPermissionDenied: cameraPermissionDenied, outputFolder: nil)
-            return Calibration.Urgency(of: shown.calibrationStates(calibration).map(\.state))
+            return Calibration.Level(of: shown.calibrationStates(calibration).map(\.state))
         }
-        let defaultCameraOnly: (inout Settings) -> Void = { $0.auto = false; $0.cameraMode = .defaultCamera }
-        #expect(urgency(builtInCalibrated, defaultCameraOnly) == .calibrated)
-        #expect(urgency(Calibration(), defaultCameraOnly) == .needed)
+        let defaultCameraOnly: (inout Settings) -> Void = { $0.cameraMode = .defaultCamera }
+        #expect(level(builtInCalibrated, defaultCameraOnly) == .full)
+        #expect(level(Calibration(), defaultCameraOnly) == .basic)
         // The virtual camera, left out by the camera mode All real, is never calibrated and changes nothing.
-        #expect(urgency(builtInCalibrated) == .needed)
+        #expect(level(builtInCalibrated, { $0.cameraMode = .real }) == .partlyFull)
         let brioCalibrated = builtInCalibrated.merging(Calibration(cameras: [
             .init(uniqueID: "B", name: "Logitech BRIO", format: try #require(Self.brio.chosenFormat(
                 resolution: Settings.defaults.effectiveResolution, limited: Settings.defaults.limitCameras)).description,
                   pictureDelay: 0.04, measured: "2026-12-03"),
         ]))
-        #expect(urgency(brioCalibrated) == .calibrated)
-        #expect(urgency(Calibration()) { $0.auto = false; $0.cameraMode = CameraMode.none } == nil)
-        #expect(urgency(Calibration()) { $0.auto = false; $0.resolution = RecordingResolution.none } == nil)
-        #expect(urgency(Calibration(), cameraPermissionDenied: true) == nil)
+        #expect(level(brioCalibrated, { $0.cameraMode = .real }) == .full)
+        #expect(level(Calibration()) { $0.cameraMode = CameraMode.none } == nil)
+        #expect(level(Calibration()) { $0.resolution = RecordingResolution.none } == nil)
+        #expect(level(Calibration(), cameraPermissionDenied: true) == nil)
+    }
+
+    private static let lidInput = AudioInputInfo(
+        name: "MacBook Pro Microphone", channelCount: .success(1), isDefault: true, transport: .builtIn, uid: "mic", isLidClosed: true)
+    private static let lidCamera = CameraInfo(
+        uniqueID: "A", name: "FaceTime HD Camera", isDefault: true, isVirtual: false,
+        formats: [CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30)], transport: .builtIn, isLidClosed: true)
+
+    /// With the lid closed the built-in camera and microphone are left out, shown "lid closed", with no calibration row.
+    @Test func withTheLidClosedTheBuiltInCameraAndMicrophoneAreLeftOutAndNoProblem() {
+        var settings = Settings.defaults
+        settings.systemAudio = false
+        let shown = WhatWillBeRecorded(
+            settings: settings, screens: .success(DesignExample.screens), audioInputs: .success([Self.lidInput]), cameras: [Self.lidCamera],
+            outputFolder: nil)
+        #expect(shown.text.contains("FaceTime HD Camera (default) (lid closed)"))
+        #expect(shown.text.contains("MacBook Pro Microphone (default) (lid closed)"))
+        #expect(shown.cameras.allSatisfy { !$0.isRecorded } && shown.audio.allSatisfy { !$0.isRecorded })
+        #expect(shown.calibrationStates(Calibration()).isEmpty)
+        #expect(shown.calibrationText(Calibration()) == "")
+        #expect(unreadableRecordedInputs([Self.lidInput], settings: settings).isEmpty)
     }
 
     @Test func underAllTheVirtualCameraIsRecordedAndAtTheResolutionNoneNoCamera() {
@@ -650,7 +708,8 @@ import Testing
     }
 }
 
-/// The table's data without the mouse-over texts, which `SourceDetailsTests` checks.
+/// The table's data without the mouse-over texts, which `SourceDetailsTests` checks, and the audio inputs' UIDs, which
+/// the calibration states test.
 extension WhatWillBeRecorded {
     var withoutDetails: Self {
         var shown = self
@@ -662,7 +721,7 @@ extension WhatWillBeRecorded {
 }
 
 extension WhatWillBeRecorded.Audio {
-    var withoutDetails: Self { var audio = self; audio.details = ""; return audio }
+    var withoutDetails: Self { var audio = self; audio.details = ""; audio.uid = nil; return audio }
 }
 
 extension WhatWillBeRecorded.Row {
