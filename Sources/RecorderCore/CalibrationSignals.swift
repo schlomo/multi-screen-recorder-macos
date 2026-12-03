@@ -24,7 +24,6 @@ public final class CalibrationSignals {
 
     /// About one flash a second, never more than 3 (photosensitivity), apart by more than the longest delay looked for.
     public static let flashCount = 10
-    static let flashLength = 0.1
     static let toneSampleRate = 48_000.0
     static let spacing = 1.2...1.6
 
@@ -149,7 +148,7 @@ public final class CalibrationSignals {
         let flash = nextFlash[key, default: 0]
         if flash < targets.count, at >= targets[flash] - link.duration / 2 {
             shown[targets[flash], default: []].append(at)
-            whiteUntil[key] = at + Self.flashLength
+            whiteUntil[key] = at + CalibrationAnalysis.flashLength
             nextFlash[key] = flash + 1
         }
         windows[index].backgroundColor = at < (whiteUntil[key] ?? 0) ? .white : .black

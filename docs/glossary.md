@@ -18,7 +18,7 @@ banner, the recording log and the error detail (D64), the timeline file
 camera files and the camera mode (D74), the orientation (D76), the audio
 delay and the lag (D77, D80), recovered (D78), the picture delay, the
 audio input delay, the system audio delay, the calibration run, the
-region, the quiet rise, the calibration file and the start gate (D94), the start cues, and the end-to-end
+region, the following delay, the quiet rise, the calibration file and the start gate (D94), the start cues, and the end-to-end
 tests' first named scenarios, with the restore file, virtual screens and
 the test tone (D63).
 
@@ -697,29 +697,40 @@ A camera needs a flash to rise 4 times its quiet rise, at least 0.01: a
 still picture shows a flash of a few brightness levels, a restless one
 (a BRIO's auto-exposure, a moving page) needs more (D94).
 
+## Following delay
+
+The delay at which a camera's brightness (a region's, the whole
+picture's) follows a calibration run's flashes, used to choose the
+regions its flashes are timed in, never kept itself: the earliest delay
+at which at least 6 of the 10 rise at least the rise needed (see flash)
+within 3 frames, halfway up within 2, to a top as far above the
+brightness just before the search window, with no frame between more
+than a quarter of the rise needed below it, and fall at least halfway
+back within 4 frames, as a flash of 0.1 s does, while at no delay more
+than 3 frames away any rises a quarter as far: where someone moves or a
+lamp flickers, the brightness rises at other delays too, an auto-
+exposure's rebound climbs out of a dip, and a person reacting stays
+brighter longer. The delay kept, the picture delay, is the one the
+flashes found in the chosen brightness agree on (D94).
+
 ## Region
 
 One of the 16 by 9 parts a calibration run reads a camera file's picture
 in, numbered row by row from the top left; its brightness is the mean of
 every 8th pixel of every 8th row within it. A camera facing a person
 sees a screen in a few regions only, so its flashes rise far there but
-little in the whole picture. A region follows the flashes at the
-earliest delay at which at least 6 of the 10 rise at least its rise
-needed (see flash) within 3 frames, halfway up within 2, to a top as far
-above the brightness just before the search window, with no frame
-between more than a quarter of the rise needed below it, while at no
-delay more than 3 frames away any does: where someone moves or a lamp
-flickers, the region rises at other delays too, and an auto-exposure's
-rebound climbs out of a dip. Of the regions following first, within a
-frame of the earliest, the camera's flashes are found in the mean
-brightness of those whose strength, their median rise at the flashes
-over their own rise needed, is at least half the strongest one's, or in
-the whole picture when it follows them as early and shows them at least
-as strongly, ties included. The camera is refused when no part of the
-picture follows the flashes (it saw no flash), when a part follows them
-more than 2 frames earlier with half its rise needed, or when regions
-following later show them more strongly: a reaction or a rebound may be
-what follows first (D94).
+little in the whole picture. A region follows the flashes at its
+following delay. Of the regions following first, within a frame of the
+earliest, the camera's flashes are found in the mean brightness of those
+whose strength, their median rise at the flashes over their own rise
+needed, is at least half the strongest one's, or in the whole picture
+when it follows them as early and shows them at least as strongly. The
+camera is refused when no part of the picture follows the flashes (it
+saw no flash), when the mean of the regions kept does not follow them
+(it saw them unevenly), or when a part follows them more than 2 frames
+earlier with half its rise needed, or regions following later show them
+more strongly (it saw them at two delays): a reaction or a rebound may
+be what follows first (D94).
 
 ## Calibration tone
 

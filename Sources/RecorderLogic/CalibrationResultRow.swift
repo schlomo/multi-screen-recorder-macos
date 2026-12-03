@@ -13,6 +13,10 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case noSignal
         /// Fewer than `CalibrationAnalysis.signalsNeeded` agree.
         case disagree
+        /// A camera's picture follows the flashes at two delays (see `CalibrationAnalysis.flashSignal`).
+        case flashesAtTwoDelays
+        /// The regions of a camera's picture following the flashes first do not follow them together.
+        case flashesUneven
         /// The signals agree on this delay, outside what a calibration run keeps.
         case notPlausible(Double)
         /// No calibration tone was played: the sound output is not built in or wired.
@@ -80,6 +84,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noSignal where source.kind == .systemAudio: "heard no calibration tone"
         case .noSignal: "heard no calibration tone: is it on and can it hear the speaker?"
         case .disagree: isCamera ? "saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again" : "the calibration tones disagree: calibrate again"
+        case .flashesAtTwoDelays: "saw the flashes at two delays (a second screen or a reflection?): point it at one screen and calibrate again"
+        case .flashesUneven: "saw the flashes unevenly: keep still and calibrate again"
         case .notPlausible(let delay): "not plausible (\(Self.ms(delay)) ms): calibrate again"
         case .noTonePlayed: "no calibration tone played: the sound output is not built in or wired"
         case .noPictureRecorded: "no picture recorded: calibrate again"

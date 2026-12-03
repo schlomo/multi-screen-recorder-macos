@@ -53,20 +53,20 @@ public enum CalibrationMeasurement {
             }
             let shifted = times.map { $0 + file.start }
             var agreement: CalibrationAnalysis.Agreement?
-            let (signal, why) = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes)
-            if let signal {
-                agreement = signal.agreement(times: shifted, aimed: flashes)
+            let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes)
+            if refusal != nil { outcome.details.append("\(file.name): \(why)") }
+            if let shown = signal ?? refusal?.seen {
+                agreement = shown.agreement(times: shifted, aimed: flashes)
                 outcome.details.append(String(
-                    format: "%@: brightness of %@, from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, why,
-                    signal.lumas.min() ?? 0, signal.lumas.max() ?? 0, signal.needed, signal.quiet))
-                outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: signal.lumas, aimed: flashes, needed: signal.needed)
+                    format: "%@: brightness of %@, from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, shown.following,
+                    shown.lumas.min() ?? 0, shown.lumas.max() ?? 0, shown.needed, shown.quiet))
+                outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: shown.lumas, aimed: flashes, needed: shown.needed)
                     .map { "\(file.name): \($0.text)" }
-            } else {
-                outcome.details.append("\(file.name): \(why)")
             }
-            let row = CalibrationResultRow(
+            var row = CalibrationResultRow(
                 source: source, agreement: agreement, signals: flashes.count,
                 range: Calibration.pictureDelays)
+            if let refusal { row.result = refusal.result }
             if let delay = row.keptDelay {
                 outcome.calibration.cameras.append(Calibration.Camera(
                     uniqueID: file.cameraUniqueID, name: file.camera, format: format.description, pictureDelay: delay, measured: day))

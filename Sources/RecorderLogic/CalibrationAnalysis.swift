@@ -42,10 +42,25 @@ public enum CalibrationAnalysis {
     /// share of the rise needed below the frame before the window: an auto-exposure's rebound climbs out of a dip.
     public static let noDipShare = 0.25
     /// A fainter follower: a brightness following the flashes when a rise of this share of its rise needed counts.
-    /// The camera is refused when one follows clearly earlier than the regions chosen, which may be a reaction.
+    /// The camera is refused when one follows more than `fainterFollowerLead` frames earlier than the brightness
+    /// chosen: that may be a faint flash, and the brightness chosen a reaction to it.
     public static let faintFollowerShare = 0.5
+    public static let fainterFollowerLead = 2
     /// ... within this many frames: a camera's auto-exposure spreads a flash over 2 to 3 frames, a drift is slower.
     public static let flashRiseFrames = 3
+    /// A rise following a flash is halfway up within this many frames of its start: a flash's rise is steep.
+    public static let flashHalfwayFrames = 2
+    /// How long each flash keeps the screens white, in seconds.
+    public static let flashLength = 0.1
+    /// A rise following a flash falls at least halfway back within this many frames of its halfway frame: the screens
+    /// are white for `flashLength` (3 frames), and a camera's fall lags them by up to a frame (the owner's BRIO and
+    /// Osmo, 70 flashes on 2026-12-03: 1 to 4 frames, 3 most often). A person reacting or moving, or a light switched
+    /// on, stays up longer.
+    public static let flashFallFrames = Int((flashLength * Double(RecorderValues.framesPerSecond)).rounded()) + 1
+    /// A brightness only follows the flashes at a delay when at the delays more than `flashRiseFrames` frames from it
+    /// no flash rises this share of the flashes' median rise at that delay: movement or flicker rises at many delays,
+    /// a single brightening of the picture (a sheet of paper moved) far less than the flashes.
+    public static let otherDelayShare = 0.25
 
     /// The calibration tone (D94): a sweep rising from `toneLowest` to `toneHighest` Hz in `toneLength` seconds, at
     /// `toneLevel` of full scale, with soft edges of `toneEdge` seconds so the speaker does not crackle.
@@ -210,15 +225,16 @@ public enum CalibrationAnalysis {
     public static let regionStrengthShare = 0.5
 
     /// The brightness per frame (0 to 1) a camera's flashes are found in: the mean of `regionsUsed` of the picture's
-    /// `regionsInPicture` regions, with its quiet rise, the rise a flash needs in it (see `riseNeeded`) and the delay
-    /// it follows the flashes at (see `followingDelay`).
+    /// `regionsInPicture` regions, with its quiet rise, the rise a flash needs in it (see `riseNeeded`) and its
+    /// following delay, the delay it follows the flashes at (see `followingDelay`): not the delay its flashes agree on,
+    /// which is the one kept (see `agreement`).
     public struct FlashSignal: Equatable, Sendable {
         public var lumas: [Double]
         public var regionsUsed: Int
         public var regionsInPicture: Int
         public var quiet: Double
         public var needed: Double
-        public var delay: Double
+        public var followingDelay: Double
 
         /// How strongly it shows the flashes: its median rise at them (see `flashRise`) over its rise needed.
         func strength(times: [Double], aimed: [Double]) -> Double {
@@ -227,17 +243,25 @@ public enum CalibrationAnalysis {
             return (rises[(rises.count - 1) / 2] + rises[rises.count / 2]) / 2 / needed
         }
 
-        /// The delay its flashes (see `flashes`) agree on (see `delay`), within one frame of the recording either way
-        /// of the delay it follows them at: rises elsewhere in the search windows, as where it is restless too, may
-        /// agree on another delay, but that is not where it follows the flashes.
+        /// The delay its flashes (see `flashes`) agree on (see `delay`).
         public func agreement(times: [Double], aimed: [Double]) -> Agreement? {
             CalibrationAnalysis.delay(
                 of: CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: aimed, needed: needed), aimed: aimed,
-                within: agreementOfFrameTimes, near: delay)
+                within: agreementOfFrameTimes)
         }
 
         /// `6 of 144 regions`, or `the whole picture` when it is the mean of all.
         public var text: String { regionsUsed == regionsInPicture ? "the whole picture" : "\(regionsUsed) of \(regionsInPicture) regions" }
+
+        /// `6 of 144 regions, following the flashes at +0.188 s`.
+        public var following: String { String(format: "%@, following the flashes at %+.3f s", text, followingDelay) }
+    }
+
+    /// Why a camera's flashes are not timed (see `flashSignal`): the result its row shows, and the brightness that
+    /// followed the flashes, when one did, for how many of them agree.
+    public struct Refusal: Equatable, Sendable {
+        public var result: CalibrationResultRow.Result
+        public var seen: FlashSignal?
     }
 
     /// Each frame's mean brightness over all its regions.
@@ -260,56 +284,69 @@ public enum CalibrationAnalysis {
 
     /// The delay a brightness follows the flashes at, nil when it follows none. It follows them at the earliest delay
     /// (see `flashFrames`) at which at least `followingFlashesNeeded` of them rise at least `needed` within
-    /// `flashRiseFrames` frames from the frame at that delay, halfway up within its next 2 frames, to a top as far above
-    /// the frame before the search window, with no frame between more than `noDipShare` of it below that frame, while
-    /// at most other delays more than `flashRiseFrames` frames away none does: movement or flicker rises at any delay,
-    /// an auto-exposure's rebound climbs out of a dip. The delay is the median of those flashes' first frames at least
-    /// halfway up less their aimed times, as the flashes found are timed.
+    /// `flashRiseFrames` frames from the frame at that delay, halfway up within `flashHalfwayFrames` frames, to a top as
+    /// far above the frame before the search window, with no frame between more than `noDipShare` of it below that
+    /// frame, and fall at least halfway back within `flashFallFrames` frames, while at the delays more than
+    /// `flashRiseFrames` frames away none rises `otherDelayShare` of their median rise: movement or flicker rises at
+    /// many delays, an auto-exposure's rebound climbs out of a dip, a reaction stays up. The delay is the median of
+    /// those flashes' first frames at least halfway up less their aimed times, as the flashes found are timed.
     static func followingDelay(times: [Double], lumas: [Double], needed: Double, frames: [[(aimed: Double, before: Int, at: Int)]]) -> Double? {
         let delays = frames.map { flashes in
-            flashes.compactMap { flash -> Double? in
+            flashes.compactMap { flash -> (delay: Double, rise: Double)? in
                 let before = lumas[flash.before]
                 let start = lumas[flash.at]
                 let top = lumas[(flash.at + 1)...(flash.at + flashRiseFrames)].max()!
                 let lowest = flash.before <= flash.at ? lumas[flash.before...flash.at].min()! : start
+                let halfwayUp = start + (top - start) / 2
                 guard top - start >= needed, top - before >= needed, before - lowest <= noDipShare * needed,
-                      let halfway = (flash.at + 1...flash.at + 2).first(where: { lumas[$0] >= start + (top - start) / 2 })
+                      let halfway = (flash.at + 1...flash.at + flashHalfwayFrames).first(where: { lumas[$0] >= halfwayUp }),
+                      halfway + flashFallFrames < lumas.count,
+                      lumas[(halfway + 1)...(halfway + flashFallFrames)].contains(where: { $0 <= halfwayUp })
                 else { return nil }
-                return times[halfway] - flash.aimed
+                return (times[halfway] - flash.aimed, top - start)
             }
         }
         guard let first = delays.firstIndex(where: { $0.count >= followingFlashesNeeded }) else { return nil }
+        let found = delays[first].map(\.delay).sorted()
+        let rises = delays[first].map(\.rise).sorted()
+        let rise = (rises[(rises.count - 1) / 2] + rises[rises.count / 2]) / 2
         let others = delays.indices.filter { abs($0 - first) > flashRiseFrames }
-        guard others.allSatisfy({ delays[$0].isEmpty }) else { return nil }
-        let found = delays[first].sorted()
+        guard others.allSatisfy({ delays[$0].allSatisfy { $0.rise < otherDelayShare * rise } }) else { return nil }
         return (found[(found.count - 1) / 2] + found[found.count / 2]) / 2
     }
 
-    /// The signal a camera's flashes are found in, from each frame's regions (each frame the same regions), and why,
-    /// for `--debug`: of the regions that follow the flashes (see `followingDelay`), those following first, within a
-    /// frame of the recording of the earliest, are a screen's light; reactions, rebounds and lagging screens come
-    /// later. The signal is the mean of those at least `regionStrengthShare` as strong as their strongest, or the
-    /// whole picture when it follows the flashes as early and shows them at least as strongly; nil when nothing
-    /// follows them, when a part of the picture follows them more than 2 frames earlier with `faintFollowerShare` of
-    /// its rise needed (a faint flash before a reaction to it), or when regions following later show them more
-    /// strongly, as the earlier ones are then doubtful.
-    public static func flashSignal(times: [Double], regions frames: [[Double]], aimed: [Double]) -> (signal: FlashSignal?, why: String) {
+    /// The signal a camera's flashes are found in, from each frame's regions (each frame the same regions), or why
+    /// they are not timed, and either way a text for `--debug`: of the regions that follow the flashes (see
+    /// `followingDelay`), those following first, within a frame of the recording of the earliest, are a screen's light;
+    /// reactions, rebounds and lagging screens come later. The signal is the mean of those at least
+    /// `regionStrengthShare` as strong as their strongest, or the whole picture when it follows the flashes as early and
+    /// shows them at least as strongly. Refused when nothing follows the flashes (`noSignal`), when the mean of those
+    /// regions does not follow them (`flashesUneven`), or when a part of the picture follows them more than
+    /// `fainterFollowerLead` frames earlier with `faintFollowerShare` of its rise needed (a faint flash before a
+    /// reaction to it) or regions following later show them more strongly (`flashesAtTwoDelays`).
+    public static func flashSignal(
+        times: [Double], regions frames: [[Double]], aimed: [Double]
+    ) -> (signal: FlashSignal?, refusal: Refusal?, why: String) {
         let regionCount = frames.first?.count ?? 0
         let flashFrames = flashFrames(times: times, aimed: aimed)
         func following(_ lumas: [Double], regionsUsed: Int) -> FlashSignal? {
             let quiet = quietRise(times: times, lumas: lumas, aimed: aimed)
             let needed = riseNeeded(quiet: quiet)
             guard let delay = followingDelay(times: times, lumas: lumas, needed: needed, frames: flashFrames) else { return nil }
-            return FlashSignal(lumas: lumas, regionsUsed: regionsUsed, regionsInPicture: regionCount, quiet: quiet, needed: needed, delay: delay)
+            return FlashSignal(
+                lumas: lumas, regionsUsed: regionsUsed, regionsInPicture: regionCount, quiet: quiet, needed: needed, followingDelay: delay)
+        }
+        func refused(_ result: CalibrationResultRow.Result, _ seen: FlashSignal?, _ why: String) -> (FlashSignal?, Refusal?, String) {
+            (nil, Refusal(result: result, seen: seen), why)
         }
         let whole = following(wholePicture(frames), regionsUsed: regionCount)
         let regions = (0..<regionCount).compactMap { region in
             following(frames.map { $0[region] }, regionsUsed: 1).map { (region: region, signal: $0, strength: $0.strength(times: times, aimed: aimed)) }
         }
-        guard let earliest = (regions.map(\.signal.delay) + [whole?.delay].compactMap(\.self)).min() else {
-            return (nil, "no part of its picture follows the flashes")
+        guard let earliest = (regions.map(\.signal.followingDelay) + [whole?.followingDelay].compactMap(\.self)).min() else {
+            return refused(.noSignal, nil, "no part of its picture follows the flashes")
         }
-        let isFirst = { (signal: FlashSignal) in signal.delay <= earliest + agreementOfFrameTimes }
+        let isFirst = { (signal: FlashSignal) in signal.followingDelay <= earliest + agreementOfFrameTimes }
         let first = regions.filter { isFirst($0.signal) }
         let wholeFirst = whole.flatMap { isFirst($0) ? $0 : nil }
         var chosen: FlashSignal?
@@ -321,19 +358,23 @@ public enum CalibrationAnalysis {
         if let wholeFirst, chosen.map({ wholeFirst.strength(times: times, aimed: aimed) >= $0.strength(times: times, aimed: aimed) }) ?? true {
             chosen = wholeFirst
         }
-        guard let chosen else { return (nil, "the regions following the flashes first do not follow them together") }
+        guard let chosen else {
+            return refused(.flashesUneven, first.max { $0.strength < $1.strength }?.signal,
+                           "the regions following the flashes first do not follow them together")
+        }
         let faintest = ([wholePicture(frames)] + (0..<regionCount).map { region in frames.map { $0[region] } }).compactMap { lumas in
             followingDelay(times: times, lumas: lumas, needed: faintFollowerShare * riseNeeded(quiet: quietRise(times: times, lumas: lumas, aimed: aimed)), frames: flashFrames)
         }.min()
-        if let faintest, faintest < chosen.delay - 2 * agreementOfFrameTimes {
-            return (nil, String(format: "a fainter part of its picture follows the flashes earlier, at %+.3f s, than the regions at %+.3f s", faintest, chosen.delay))
+        if let faintest, faintest < chosen.followingDelay - Double(fainterFollowerLead) * agreementOfFrameTimes {
+            return refused(.flashesAtTwoDelays, chosen, String(
+                format: "a fainter part of its picture follows the flashes earlier, at %+.3f s, than %@", faintest, chosen.following))
         }
         let strength = chosen.strength(times: times, aimed: aimed)
         if let later = regions.filter({ !isFirst($0.signal) && $0.strength > strength }).max(by: { $0.strength < $1.strength }) {
-            return (nil, String(
-                format: "regions following the flashes at %+.3f s show them more strongly than those at %+.3f s", later.signal.delay, chosen.delay))
+            return refused(.flashesAtTwoDelays, chosen, String(
+                format: "regions following the flashes at %+.3f s show them more strongly than %@", later.signal.followingDelay, chosen.following))
         }
-        return (chosen, String(format: "%@, following the flashes at %+.3f s", chosen.text, chosen.delay))
+        return (chosen, nil, chosen.following)
     }
 
     /// For each aimed flash, the earliest frame any screen file shows it in, within the search window after it: the
@@ -395,13 +436,11 @@ public enum CalibrationAnalysis {
     /// Each signal paired with the aimed time it comes after within the search window; the largest group within
     /// `agreement` either way of one of them, nil without signals. The caller picks `agreement` by what times its
     /// signals: `agreementOfFrameTimes` or `agreementOfSampleTimes`.
-    /// With `near`, only groups around a signal within `agreement` of it count.
-    public static func delay(of signals: [Double], aimed: [Double], within agreement: Double, near: Double? = nil) -> Agreement? {
+    public static func delay(of signals: [Double], aimed: [Double], within agreement: Double) -> Agreement? {
         let delays = aimed.compactMap { time in
             signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
         }.sorted()
-        let centers = delays.filter { center in near.map { abs(center - $0) <= agreement } ?? true }
-        let groups = centers.map { center in delays.filter { abs($0 - center) <= agreement } }
+        let groups = delays.map { center in delays.filter { abs($0 - center) <= agreement } }
         guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
         return Agreement(delay: group[group.count / 2], agreeing: group.count)
     }
