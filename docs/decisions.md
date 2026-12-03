@@ -3690,3 +3690,28 @@ architect's reading.
   - Postponed by the owner: end-to-end tests with cameras (no VM
     framework offers a camera; a camera extension inside the VM is the
     likely route).
+- **Amended after review (2026-12-03), the architect's rulings, not
+  the owner's:**
+  - A screen file starts with the frame held from before the common
+    start, so its first 0.1 to 0.2 s show the starting sign: recorded
+    as is, by the owner's "maximum coverage wins".
+  - Every audio file is padded to the stop moment only when its last
+    sound is within the no-audio time (10 s) of it, in pieces of at
+    most `RecorderValues.stopPaddingChunk` (1 s); a longer gap was
+    already told by a "no audio" event, and the file ends at its last
+    sound, so a capture silent for an hour cannot cost gigabytes at
+    Stop.
+  - An input left out of the mix because its calibration no longer fits
+    has its own Sync state, "calibrate again", not "out of sync".
+  - A calibrated input taking over the reference leaves an uncalibrated
+    anchor out of the guide track until it is measured against the new
+    one (about 20 s): keeping it in would assume its delay. Its own
+    file is not affected.
+  - The system audio file's `recording.json` entry carries its delay as
+    `systemAudioDelay`, audio inputs as `audioInputDelay`: one word per
+    concept.
+  - A calibration run prints failure lines and the error of a file it
+    cannot read below the table; a recorded camera with no file gets a
+    row and the run exits 3; a screen file that cannot be read affects
+    only the system audio row ("a screen file could not be read:
+    calibrate again").
