@@ -131,9 +131,9 @@ public struct Calibration: Codable, Equatable, Sendable {
     /// The first line of the start window's calibration button's mouse-over.
     public static let buttonHelp = "Basic sync is on. Full calibration lines up audio and video for optimum lip sync."
 
-    /// What the start window's button and the summary line of `msr check` say about the sources recorded.
+    /// What the start window's button and the summary line of `msr list` and `msr check` say about the sources recorded.
     public enum Summary: Equatable, Sendable {
-        /// No source is on full calibration, or one never was and none changed its setup.
+        /// No source is on full calibration and at least one never was, or every source heard nothing.
         case basic
         /// Some are, some never were.
         case partlyFull
@@ -145,12 +145,12 @@ public struct Calibration: Codable, Equatable, Sendable {
         /// Nil when no source is recorded. A source that heard nothing is not counted, unless nothing else is recorded.
         public init?(of levels: [Level]) {
             guard !levels.isEmpty else { return nil }
-            let states = levels.filter { $0 != .heardNothing }
-            guard !states.isEmpty else { self = .basic; return }
-            let full = states.filter(\.isFull).count
-            if full == states.count {
+            let counted = levels.filter { $0 != .heardNothing }
+            guard !counted.isEmpty else { self = .basic; return }
+            let full = counted.filter(\.isFull).count
+            if full == counted.count {
                 self = .full
-            } else if states.contains(.basic) {
+            } else if counted.contains(.basic) {
                 self = full == 0 ? .basic : .partlyFull
             } else {
                 self = .setupChanged
@@ -282,12 +282,16 @@ public struct Calibration: Codable, Equatable, Sendable {
 
     private static func milliseconds(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
 
-    /// This calibration with a newer run's values replacing those of the same camera format or microphone.
+    /// This calibration with a newer run's values replacing those of the same camera format or microphone; a newer
+    /// microphone that is not measurable never replaces one with an audio input delay.
     public func merging(_ newer: Calibration) -> Calibration {
-        Calibration(
+        let replacing = newer.microphones.filter { new in
+            new.measurable || !microphones.contains { $0.uid == new.uid && $0.measurable }
+        }
+        return Calibration(
             cameras: cameras.filter { old in !newer.cameras.contains { $0.uniqueID == old.uniqueID && $0.format == old.format } }
                 + newer.cameras,
-            microphones: microphones.filter { old in !newer.microphones.contains { $0.uid == old.uid } } + newer.microphones,
+            microphones: microphones.filter { old in !replacing.contains { $0.uid == old.uid } } + replacing,
             systemAudio: newer.systemAudio ?? systemAudio)
     }
 

@@ -176,7 +176,7 @@ public struct Settings: Equatable, Sendable, Encodable {
     /// Why the audio input is not recorded, as the table of what will be recorded says it after its
     /// name: nil when it is recorded, and under the audio modes None and Default microphone, whose
     /// settings line gives the reason. Under Wired it is the input's connection; with any mode that
-    /// includes it, it is a closed lid (a built-in input) or a missing Core Audio ID.
+    /// includes it, it is a closed lid (the internal microphone) or a missing Core Audio ID.
     public func reasonNotRecorded(_ input: AudioInputInfo) -> String? {
         guard !AudioTracker.records(input, settings: self) else { return nil }
         if audioModeIncludes(input) { return input.isLidClosed ? "lid closed" : "no device ID" }
@@ -285,13 +285,10 @@ public struct IgnoredSetting: Equatable, Sendable {
 public struct SettingsRead: Equatable, Sendable {
     public var settings: Settings
     public var ignored: [IgnoredSetting]
-    /// The file on disk still holds what could not be read: it could not be set aside, so it must not be overwritten.
-    public var damagedOriginalRemains: Bool
 
-    public init(settings: Settings, ignored: [IgnoredSetting], damagedOriginalRemains: Bool = false) {
+    public init(settings: Settings, ignored: [IgnoredSetting]) {
         self.settings = settings
         self.ignored = ignored
-        self.damagedOriginalRemains = damagedOriginalRemains
     }
 
     /// The line for standard error, nil when nothing was ignored.
@@ -475,15 +472,13 @@ public struct SettingsFile: Sendable {
             let said = SetAsideFile.saying(url)
             return SettingsRead(
                 settings: .defaults,
-                ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile, reason: "cannot be read: \(ErrorDetail(error).text), \(said.sentence)")],
-                damagedOriginalRemains: !said.succeeded)
+                ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile, reason: "cannot be read: \(ErrorDetail(error).text), \(said.sentence)")])
         }
         var read = Settings.read(json: data)
         // The next save must not overwrite what cannot be read at all (D95).
         if let whole = read.ignored.firstIndex(where: { $0.key == IgnoredSetting.wholeFile }) {
             let said = SetAsideFile.saying(url)
             read.ignored[whole].reason += ", \(said.sentence)"
-            read.damagedOriginalRemains = !said.succeeded
         }
         return read
     }
@@ -500,7 +495,7 @@ public struct SettingsFile: Sendable {
 
     public func save(_ settings: Settings) throws(SettingsFileError) {
         guard !holdsAFileThatCannotBeRead else {
-            throw SettingsFileError(fileURL: url, reason: "the file as it is could not be set aside, so it is not overwritten")
+            throw SettingsFileError(fileURL: url, reason: "the file holds what cannot be read and is not set aside, so it is not overwritten")
         }
         do {
             try FileManager.default.createDirectory(

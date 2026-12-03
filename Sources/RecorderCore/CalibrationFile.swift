@@ -56,7 +56,7 @@ public struct CalibrationFile: Sendable {
     public func save(merging newer: Calibration) throws(CalibrationFileError) -> [String] {
         let read = load()
         guard !read.damagedOriginalRemains else {
-            throw CalibrationFileError(fileURL: url, problem: "its damaged original could not be set aside, so it is not overwritten")
+            throw CalibrationFileError(fileURL: url, problem: "its damaged original remains, so it is not overwritten")
         }
         let merged = read.calibration.merging(newer)
         do {

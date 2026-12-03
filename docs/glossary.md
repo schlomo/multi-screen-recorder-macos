@@ -569,13 +569,16 @@ applied, else on basic sync. "Calibrated" always means on full
 calibration; the file entry says `"calibration": "full"`, and the start
 window's "Full calibration…" button runs it (D94).
 
-## Level
+## Calibration level
 
-A recorded source's state of calibration: full calibration, or basic
-sync (a camera calibrated in another format, and an audio input the last
-calibration run heard no calibration tone from, are on basic sync and say
-why). Per source; the button's and the summary line's state over all
-sources is the calibration summary.
+A recorded source's state of calibration, one of four: full calibration
+(its value is in the calibration file and applied), setup changed (a
+camera calibrated in another format: basic sync, the earlier value not
+applied), basic sync (never calibrated), or heard nothing (an audio
+input the last calibration run heard no calibration tone from: basic
+sync, not measurable). Per source; the button's and the summary line's
+state over all sources is the calibration summary. Not the loudness
+level.
 
 ## Calibration summary
 
@@ -586,7 +589,10 @@ calibration, partly full or basic when one never was, setup changed when a
 camera was calibrated in another format and every other source is on full
 calibration. An audio input that heard no calibration tone at the last run
 is not measurable (`"measurable": false` in the calibration file, with no
-delay) and is not counted; a later run that measures it replaces that.
+delay) and is not counted; a later run that measures it replaces that. A run
+writes that only when another audio input of the same run was calibrated,
+which proves the tones were audible; a not-measurable entry never replaces
+one with a delay.
 
 ## Lid closed
 
@@ -598,8 +604,6 @@ headset jack's input is built in too and stays) are then
 left out of the recording like a suspended camera, shown `(lid closed)`,
 with no problem; they join when the lid opens, as a plugged-in device
 would. The lid closing or opening during a recording is the event
-`lid closed` or `lid opened`, informational: not a problem and not a
-failure. The lid closing or opening during a recording is the event
 `lid closed` or `lid opened`, informational: not a problem and not a
 failure.
 

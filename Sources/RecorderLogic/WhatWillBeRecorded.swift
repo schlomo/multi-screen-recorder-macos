@@ -53,6 +53,8 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
         public var uniqueID = ""
         /// The format it is recorded in; nil when it is not recorded.
         public var format: CameraFormat?
+        /// The recording opens it as it is, without setting its format (`CameraInfo.keepsFormat`).
+        public var keepsFormat = false
         public var isRecorded: Bool { source.number != nil }
     }
 
@@ -249,21 +251,22 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
             source: source, recordsAt: "\(frameSize)",
             gigabytesPerHour: DiskEstimate.gigabytesPerHour(DiskEstimate.videoFileBytesPerHour(frameSize: frameSize, settings: settings)),
             details: SourceDetails.camera(label: source.text, camera, settings: settings), uniqueID: camera.uniqueID,
-            format: camera.chosenFormat(resolution: settings.effectiveResolution, limited: settings.limitCameras))
+            format: camera.chosenFormat(resolution: settings.effectiveResolution, limited: settings.limitCameras),
+            keepsFormat: camera.keepsFormat)
     }
 
     /// Each recorded camera's, the system audio's and each recorded audio input's calibration (D94), with its label.
     /// A calibration run measures each, the system audio only against a recorded screen.
     public func calibrationLevels(_ calibration: Calibration) -> [(label: String, level: Calibration.Level)] {
-        let cameraStates = cameras.compactMap { camera in
+        let cameraLevels = cameras.compactMap { camera in
             camera.format.map { (camera.source.text, calibration.level(uniqueID: camera.uniqueID, format: $0)) }
         }
         let hasRecordedScreen = screens.contains { $0.number != nil }
-        let audioStates = audio.filter(\.isRecorded).compactMap { audio -> (label: String, level: Calibration.Level)? in
+        let audioLevels = audio.filter(\.isRecorded).compactMap { audio -> (label: String, level: Calibration.Level)? in
             if audio.source.kind == .systemAudio { return hasRecordedScreen ? (audio.source.text, calibration.systemAudioLevel) : nil }
             return audio.uid.map { (audio.source.text, calibration.level(inputUID: $0)) }
         }
-        return cameraStates + audioStates
+        return cameraLevels + audioLevels
     }
 
     /// The start window's calibration button's mouse-over: `Calibration.buttonHelp`, then one short line per source (no
@@ -283,18 +286,21 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
     }
 
     /// What `msr list` and `msr check` print after the table: the summary of each recorded source's calibration
-    /// (basic sync or full) and a line each; empty without a recorded camera, audio input or system audio. A source
+    /// (per `Calibration.Summary`) and a line each; empty without a recorded camera, audio input or system audio. A source
     /// the last run heard nothing from is listed but not counted.
     public func calibrationText(_ calibration: Calibration) -> String {
         let levels = calibrationLevels(calibration)
-        guard !levels.isEmpty else { return "" }
+        guard let kind = Calibration.Summary(of: levels.map(\.level)) else { return "" }
         let counted = levels.filter { $0.level != .heardNothing }
         let basic = counted.filter { !$0.level.isFull }
-        let summary = switch basic.count {
-        case 0 where !counted.isEmpty: "Calibration: full"
-        case counted.count: "Calibration: basic sync; full calibration recommended: msr calibrate"
-        default: "Calibration: full for \(counted.count - basic.count) of \(counted.count) sources "
-            + "(basic sync: \(basic.map(\.label).joined(separator: ", "))); recommended: msr calibrate"
+        let basicSync = "Calibration: basic sync; full calibration recommended: msr calibrate"
+        let summary = switch kind {
+        case .full: "Calibration: full"
+        case .basic: basicSync
+        case .partlyFull, .setupChanged:
+            basic.count == counted.count ? basicSync
+                : "Calibration: full for \(counted.count - basic.count) of \(counted.count) sources "
+                + "(basic sync: \(basic.map(\.label).joined(separator: ", "))); recommended: msr calibrate"
         }
         return ([summary] + levels.map { "  \($0.label): \($0.level.text)" }).joined(separator: "\n") + "\n"
     }

@@ -40,7 +40,7 @@ import Testing
         #expect(Calibration.Level.heardNothing.text == "basic sync (the last calibration heard nothing from it)")
     }
 
-    @Test func aStateSaysItsLevelShortForTheTooltip() {
+    @Test func aLevelSaysItselfShortForTheTooltip() {
         #expect(Calibration.Level.full(value: "picture delay 184 ms", measured: "2026-12-03").shortText == "full, 184 ms")
         #expect(Calibration.Level.full(value: "system audio delay -34 ms", measured: "2026-12-03").shortText == "full, -34 ms")
         #expect(Calibration.Level.setupChanged(format: "1920×1080 at 30 fps").shortText == "basic sync, format changed")
@@ -84,6 +84,14 @@ import Testing
         #expect(calibration.level(inputUID: "Razer") == .full(value: "audio input delay 4 ms", measured: "2026-12-02"))
         let measured = Calibration.Microphone(uid: "Dock", name: "CalDigit Line In", audioInputDelay: 0.03, measured: "2026-12-04")
         #expect(calibration.merging(Calibration(microphones: [measured])).microphones == [Self.razer, measured])
+    }
+
+    @Test func aNotMeasurableEntryNeverReplacesAMeasuredOne() {
+        let silent = Calibration.Microphone.notMeasurable(uid: "Razer", name: "Razer", measured: "2026-12-04")
+        let merged = Calibration(microphones: [Self.razer]).merging(Calibration(microphones: [silent]))
+        #expect(merged.microphones == [Self.razer])
+        let other = Calibration.Microphone.notMeasurable(uid: "Dock", name: "Dock", measured: "2026-12-04")
+        #expect(Calibration(microphones: [Self.razer]).merging(Calibration(microphones: [other])).microphones == [Self.razer, other])
     }
 
     /// The entry says `"measurable": false` and has no delay; one written before has no such key and is measurable (D95).

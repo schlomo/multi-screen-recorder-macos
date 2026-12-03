@@ -290,6 +290,9 @@ public struct CameraInfo: Equatable, Sendable {
         self.isLidClosed = isLidClosed
     }
 
+    /// Another app uses the camera: a capture opens it without setting its format or frame duration.
+    public var keepsFormat: Bool { isRunningElsewhere }
+
     /// The format a recording at `resolution` records the camera in (D74).
     /// One another app uses keeps its active format, never changed. Else,
     /// as for screens: each format that delivers the tick grid's frame rate,
@@ -302,7 +305,7 @@ public struct CameraInfo: Equatable, Sendable {
     /// camera with no format at that rate delivers its fastest, the largest
     /// of those. Nil for a camera that lists no format.
     public func chosenFormat(resolution: RecordingResolution, limited: Bool = true) -> CameraFormat? {
-        if isRunningElsewhere, let activeFormat { return activeFormat }
+        if keepsFormat, let activeFormat { return activeFormat }
         let fastEnough = formats.filter(\.deliversTheTickRate)
         guard !fastEnough.isEmpty else {
             return formats.max { ($0.maxFramesPerSecond.rounded(), $0.size.pixelCount) < ($1.maxFramesPerSecond.rounded(), $1.size.pixelCount) }

@@ -55,7 +55,7 @@ public enum RecorderValues {
     public static let commonStartMaximum = Duration.seconds(10)
     /// How often a recording asks the start gate whether the common start has passed, for the start cues.
     public static let commonStartPollInterval = Duration.milliseconds(100)
-    /// How long after its picture of the stop moment a fully calibrated camera still records, for that picture to arrive.
+    /// How long after its picture of the stop moment a camera on full calibration still records, for that picture to arrive.
     public static let cameraEndMargin = Duration.milliseconds(200)
     /// The Core Audio UID of a laptop's internal microphone: the only audio input a closed lid leaves out (the
     /// headset jack's input, `BuiltInHeadphoneInputDevice`, still works with the lid closed).

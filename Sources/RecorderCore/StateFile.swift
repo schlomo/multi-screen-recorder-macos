@@ -61,7 +61,7 @@ public struct StateFile: Sendable {
 
     public func save(_ state: AppState) throws(StateFileError) {
         guard !holdsADamagedOriginal else {
-            throw StateFileError(fileURL: url, problem: "its damaged original could not be set aside, so it is not overwritten")
+            throw StateFileError(fileURL: url, problem: "it holds a damaged original that is not set aside, so it is not overwritten")
         }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -75,9 +75,6 @@ public struct StateFile: Sendable {
     @discardableResult
     public func update(_ change: (AppState) -> AppState) throws(StateFileError) -> [String] {
         let read = load()
-        guard !read.damagedOriginalRemains else {
-            throw StateFileError(fileURL: url, problem: "its damaged original could not be set aside, so it is not overwritten")
-        }
         try save(change(read.state))
         return read.notes
     }

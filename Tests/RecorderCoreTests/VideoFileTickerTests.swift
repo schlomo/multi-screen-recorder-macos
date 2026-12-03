@@ -405,6 +405,19 @@ import Testing
         #expect(end.file.end == 37.9)
     }
 
+    /// A file whose first frame came after the stop moment ends at its start, one frame long, never before it (the probe:
+    /// first frame 40 ms after the stop moment, one tick written before the ticker is told of the stop).
+    @Test func aFileWhoseFirstFrameCameAfterTheStopMomentEndsAtItsStart() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: stopMoment + 40_000_000, arrivedAt: stopMoment + 40_000_000)
+        _ = ticker.tick(now: stopMoment + 80_000_000)
+        let firstTick = try #require(writer()?.written.first)
+        ticker.ending(at: stopMoment)
+        let end = try #require(await ticker.finish(now: stopMoment + 120_000_000, writeWaitingTicks: true))
+        #expect(writer()?.finishedAt == .some(firstTick))
+        #expect(end.file.end == grid.seconds(ofTick: firstTick + 1))
+    }
+
     @Test func aStillScreensFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
         let (ticker, writer) = ticker()
         _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)

@@ -8,6 +8,8 @@ import Testing
 @Suite struct CalibrationMeasurementTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "calibration-measurement-\(UUID().uuidString)", directoryHint: .isDirectory)
 
+    private static let tones = (0..<10).map { 0.2 + 0.3 * Double($0) }
+
     private func manifest(cameraFile: Bool = false, screenFile: Bool = false, microphoneFile: Bool = false, systemAudioFile: Bool = false) -> RecordingManifest {
         var manifest = RecordingManifest(app: "x", started: Date(), timeZone: .current, settings: .defaults)
         if cameraFile {
@@ -31,16 +33,22 @@ import Testing
         return manifest
     }
 
-    /// A readable file with a second of silence, to stand in for a file that is there.
-    private func writeReadableFile(named name: String) async throws {
+    /// A readable file of 4 seconds of silence, to stand in for a file that is there, with the calibration tone at each
+    /// of `tones` seconds.
+    private func writeReadableFile(named name: String, tonesAt tones: [Double] = []) async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let description = AudioFileDescription(source: .systemAudio, recordingStarted: "2026-12-03T10:00:00.000+01:00", app: "tests")
         let writer = try AudioFileWriter(
             url: folder.appending(path: name), description: description, firstTick: 0,
             timecode: Timecode(start: Date(), timeZone: .current))
         let rate = RecorderValues.audioSampleRate
-        while try !writer.appendSilence(Int64(rate), at: 0) { try await Task.sleep(for: .milliseconds(1)) }
-        try await writer.finish(endPosition: Int64(rate))
+        let seconds = Double(rate)
+        var samples = [Float](repeating: 0, count: 4 * rate)
+        for time in tones {
+            for (index, sample) in CalibrationAnalysis.tone(sampleRate: seconds).enumerated() { samples[Int(time * seconds) + index] = sample }
+        }
+        while try !writer.append([samples, samples], at: 0) { try await Task.sleep(for: .milliseconds(1)) }
+        try await writer.finish(endPosition: Int64(samples.count))
     }
 
     private func osmo(_ state: CameraTracker.Source.State = .recording(FrameSize(width: 2, height: 2))) -> CameraTracker.Source {
@@ -52,10 +60,10 @@ import Testing
     }
 
     private func measure(
-        _ manifest: RecordingManifest, cameras: [CameraTracker.Source], audioSources: [AudioTracker.Source] = []
+        _ manifest: RecordingManifest, cameras: [CameraTracker.Source], audioSources: [AudioTracker.Source] = [], tones: [Double] = [1, 2, 3]
     ) async -> CalibrationOutcome {
         await CalibrationMeasurement.measure(
-            folder: folder, manifest: manifest, cameras: cameras, audioSources: audioSources, flashes: [1, 2, 3], tones: [1, 2, 3],
+            folder: folder, manifest: manifest, cameras: cameras, audioSources: audioSources, flashes: [1, 2, 3], tones: tones,
             formats: ["t Camera 1 - Osmo.mov": CameraFormat(size: FrameSize(width: 2, height: 2), maxFramesPerSecond: 30)], day: "2026-12-03")
     }
 
@@ -123,14 +131,25 @@ import Testing
         #expect(outcome.details == [1, 2, 3].map { "t Audio 1 - Razer.mov: tone at \($0).000 s: not found, match 0.00" }, "\(outcome.details)")
     }
 
-    /// A microphone that hears no calibration tone at all is kept as not measurable, with the day; one whose file
-    /// cannot be read is not (`aMicrophoneFileThatCannotBeReadGivesItsRowAndTheOtherRowsStay`).
-    @Test func aMicrophoneThatHearsNoCalibrationToneAtAllIsKeptAsNotMeasurable() async throws {
+    /// A microphone that hears no calibration tone is kept as not measurable only when another audio input of the run
+    /// heard the tones: with every input silent the speaker may be muted, so nothing is written
+    /// (`aMicrophoneFileThatCannotBeReadGivesItsRowAndTheOtherRowsStay`: one whose file cannot be read is never kept).
+    @Test func aMicrophoneThatHearsNoToneIsKeptAsNotMeasurableOnlyWhenAnotherInputHeardThem() async throws {
         try await writeReadableFile(named: "t Audio 1 - Razer.mov")
+        try await writeReadableFile(named: "t Audio 2 - Dock.mov", tonesAt: Self.tones.map { $0 + 0.1 })
         defer { try? FileManager.default.removeItem(at: folder) }
-        let outcome = await measure(manifest(microphoneFile: true), cameras: [])
-        #expect(outcome.rows.map(\.result) == [.noSignal])
-        #expect(outcome.calibration.microphones == [.notMeasurable(uid: "R", name: "Razer", measured: "2026-12-03")])
+        var manifest = manifest(microphoneFile: true)
+        manifest.audioFiles.append(.init(
+            name: "t Audio 2 - Dock.mov", audioSource: "Dock", audioSourceUID: "D", channels: .mono(1), start: 0, timecode: "00:00:00:00"))
+        let heard = await measure(manifest, cameras: [], tones: Self.tones)
+        #expect(heard.rows.map(\.result) == [.noSignal, .calibrated], "\(heard.rows)")
+        #expect(heard.calibration.microphones.map(\.uid) == ["D", "R"], "\(heard.calibration.microphones)")
+        #expect(heard.calibration.microphones.last == .notMeasurable(uid: "R", name: "Razer", measured: "2026-12-03"))
+
+        manifest.audioFiles.removeLast()
+        let silent = await measure(manifest, cameras: [], tones: Self.tones)
+        #expect(silent.rows.map(\.result) == [.noSignal])
+        #expect(silent.calibration.microphones.isEmpty)
     }
 
     @Test func aRecordedMicrophoneWithoutAFileIsARowAndAnErrorLine() async throws {

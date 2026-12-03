@@ -114,7 +114,7 @@ public struct AudioTracker: Sendable {
 
     /// Whether a recording records `input`, the one rule wherever an input
     /// counts as recorded: the audio mode includes it, it has a Core
-    /// Audio UID to open it by and it is not a built-in input with the lid closed.
+    /// Audio UID to open it by and it is not the internal microphone with the lid closed (the headset jack's input stays).
     public static func records(_ input: AudioInputInfo, settings: Settings) -> Bool {
         settings.audioModeIncludes(input) && input.uid != nil && !input.isLidClosed
     }
