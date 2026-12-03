@@ -18,7 +18,8 @@ extension GlobalRecordingLog {
         private static let systemAudioFile = "t Audio 0 - System.mov"
         private static let screenFile = "t Screen 1 - LG.mov"
 
-        private func frame(luma: UInt8) throws -> CVPixelBuffer {
+        /// A frame of `luma`, its top left 40 by 40 pixels, 4 of the 144 regions, at `corner` when given.
+        private func frame(luma: UInt8, corner: UInt8? = nil) throws -> CVPixelBuffer {
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(
                 nil, Self.frameSize.width, Self.frameSize.height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
@@ -29,15 +30,20 @@ extension GlobalRecordingLog {
                 let bytes = CVPixelBufferGetBytesPerRowOfPlane(picture, plane) * CVPixelBufferGetHeightOfPlane(picture, plane)
                 memset(CVPixelBufferGetBaseAddressOfPlane(picture, plane)!, Int32(plane == 0 ? luma : 128), bytes)
             }
+            if let corner {
+                let row = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
+                for line in 0..<40 { memset(CVPixelBufferGetBaseAddressOfPlane(picture, 0)! + line * row, Int32(corner), 40) }
+            }
             CVPixelBufferUnlockBaseAddress(picture, [])
             return picture
         }
 
         /// A camera file up to 9 s into the recording: dark, white for 3 frames from 0.1 s after each flash.
-        private func writeCameraFile(flashes: [Double] = flashes) async throws {
+        /// With `onlyInTheCorner`, only the top left 40 by 40 pixels turn white.
+        private func writeCameraFile(flashes: [Double] = flashes, onlyInTheCorner: Bool = false) async throws {
             try await writeVideoFile(
                 Self.cameraFile, source: .camera(uniqueID: "C1", number: 1, name: "Osmo"), firstTick: Self.cameraFirstTick, litAfter: 0.09,
-                flashes: flashes)
+                flashes: flashes, lit: onlyInTheCorner ? try frame(luma: 40, corner: 220) : nil)
         }
 
         /// A screen file from the recording's start up to 9 s: white for 3 frames from each flash on.
@@ -45,14 +51,14 @@ extension GlobalRecordingLog {
             try await writeVideoFile(Self.screenFile, source: .screen(uuid: "S1", number: 1, name: "LG"), firstTick: 0, litAfter: 0)
         }
 
-        private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, litAfter: Double, flashes: [Double] = flashes) async throws {
+        private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, litAfter: Double, flashes: [Double] = flashes, lit: CVPixelBuffer? = nil) async throws {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let writer = try VideoFileWriter(
                 url: folder.appending(path: name), frameSize: Self.frameSize, firstTick: firstTick,
                 timecode: Timecode(start: Date(), timeZone: .current),
                 metadata: VideoFileMetadata(
                     source: source, frameSize: Self.frameSize, recordingStarted: "2026-12-03T10:00:00.000+01:00", app: "tests"))
-            let dark = try frame(luma: 40), white = try frame(luma: 220)
+            let dark = try frame(luma: 40), white = try lit ?? frame(luma: 220)
             let lastTick: Int64 = 270
             for tick in firstTick...lastTick {
                 let time = TickGrid.recording.seconds(ofTick: tick)
@@ -181,7 +187,25 @@ extension GlobalRecordingLog {
             let first = try #require(stretch.times.first)
             #expect(abs(first - 2) < 1.0 / 30, "\(first)")
             #expect(Array(whole.times.suffix(stretch.times.count)) == stretch.times)
-            #expect(Array(whole.lumas.suffix(stretch.lumas.count)) == stretch.lumas)
+            #expect(Array(whole.regions.suffix(stretch.regions.count)) == stretch.regions)
+        }
+
+        /// A camera seeing the flashes in 4 of its 144 regions: the whole picture rises about 0.02, too little; those
+        /// regions are used.
+        @Test func aCameraSeeingTheFlashesInACornerIsCalibratedByItsRegions() async throws {
+            try await writeCameraFile(onlyInTheCorner: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let read = try await CalibrationReader.brightness(of: folder.appending(path: Self.cameraFile), from: 0)
+            let brightest = try #require(read.regions.max { $0[0] < $1[0] })
+            #expect(brightest.count == 144)
+            let corner: Set = [0, 1, 16, 17]
+            #expect(brightest.indices.allSatisfy { corner.contains($0) == (brightest[$0] > 0.5) }, "\(brightest)")
+            var manifest = manifest
+            manifest.files = []
+            manifest.audioFiles = []
+            let outcome = await measure(manifest, from: 0)
+            #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
+            #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions from ") == true, "\(outcome.details)")
         }
 
         @Test func anAudioFileIsReadOnlyFromTheCountdownOn() async throws {
