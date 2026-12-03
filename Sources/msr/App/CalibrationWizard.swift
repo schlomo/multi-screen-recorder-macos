@@ -60,14 +60,13 @@ struct CalibrationWizard: View {
                 if !result.rows.isEmpty { CalibrationResultTable(rows: result.rows) }
                 lines(result.lines)
                 if let folder = result.keptFolder {
-                    HStack(spacing: 4) {
-                        Text(CalibrationRun.keptFolderText)
-                        Button(folder.path(percentEncoded: false)) { openInFinder(folder, named: "the calibration run's folder") }
-                            .buttonStyle(.link)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help("Open in Finder")
-                    }
+                    Text(keptFolderLine(folder))
+                        .environment(\.openURL, OpenURLAction { _ in
+                            openInFinder(folder, named: "the calibration run's folder")
+                            return .handled
+                        })
+                        .help("Open in Finder")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack {
@@ -99,6 +98,12 @@ struct CalibrationWizard: View {
         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
             Text(line).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func keptFolderLine(_ folder: URL) -> AttributedString {
+        var path = AttributedString(folder.path(percentEncoded: false))
+        path.link = folder
+        return AttributedString("\(CalibrationRun.keptFolderText) ") + path
     }
 }
 
