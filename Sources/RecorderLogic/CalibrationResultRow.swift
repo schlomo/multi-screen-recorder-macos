@@ -23,6 +23,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case noScreenRecorded
         /// A screen file could not be read, so the system audio has nothing to compare with.
         case screenFileUnreadable
+        /// An audio file is missing or cannot be read.
+        case noSoundRecorded
     }
 
     public var source: SourceCell
@@ -81,6 +83,7 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noPictureRecorded: "no picture recorded: calibrate again"
         case .noScreenRecorded: "no screen recorded to compare with"
         case .screenFileUnreadable: "a screen file could not be read: calibrate again"
+        case .noSoundRecorded: "no sound recorded: calibrate again"
         }
     }
 

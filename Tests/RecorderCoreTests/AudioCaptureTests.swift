@@ -170,7 +170,7 @@ import Testing
 
     private func capture(
         _ id: AudioTracker.SourceID = .input("Razer"), drainTimeout: Duration = .seconds(2),
-        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, audioInputDelay: Double? = nil
+        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, calibratedDelay: Double? = nil
     ) -> AudioCapture {
         let context = RecordingContext(
             folder: FileManager.default.temporaryDirectory, started: Date(), timeZone: TimeZone(identifier: "Europe/Berlin")!,
@@ -180,7 +180,7 @@ import Testing
         let capture = AudioCapture(
             id: id, number: id == .systemAudio ? 0 : 2, name: id == .systemAudio ? "System audio" : "Razer Seiren V3 Mini", source: source, context: context,
             guides: GuideTrackFeed(tracks: [], now: { 0 }), reports: reported.reports, drainTimeout: drainTimeout,
-            now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume, audioInputDelay: audioInputDelay,
+            now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume, calibratedDelay: calibratedDelay,
             makeWriter: { _, _, firstTick in
                 writer.firstTick.withLock { $0 = $0 ?? firstTick }
                 return writer
@@ -675,7 +675,7 @@ import Testing
 
     /// Sound up to 0.9 s, a pause until 1.5 s, sound up to 3 s; the common start at 1 s.
     private func soundWithAPauseAtTheCommonStart(audioInputDelay: Double) throws -> AudioCapture {
-        let capture = capture(startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), audioInputDelay: audioInputDelay)
+        let capture = capture(startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), calibratedDelay: audioInputDelay)
         try send(0.25, buffers: 0..<27)
         try send(0, buffers: 27..<45)
         try send(0.25, buffers: 45..<90)
@@ -704,7 +704,7 @@ import Testing
 
     /// The system audio, calibrated, is placed earlier by its delay as an audio input is, and lists it (D94).
     @Test func aCalibratedSystemAudiosFileStartsWithTheSoundOfTheCommonStart() async throws {
-        let capture = capture(.systemAudio, startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), audioInputDelay: 0.5)
+        let capture = capture(.systemAudio, startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), calibratedDelay: 0.5)
         try send(0.25, buffers: 0..<27, channels: 2)
         try send(0, buffers: 27..<45, channels: 2)
         try send(0.25, buffers: 45..<90, channels: 2)
@@ -778,8 +778,8 @@ import Testing
         #expect(writer.samples + writer.silence == Int64(5 * RecorderValues.audioSampleRate))
     }
 
-    /// A file whose audio ended longer before the stop moment than the no audio time is not padded: the no audio event
-    /// told the gap, and the file ends at its audio.
+    /// A file whose capture delivered nothing for longer than the no audio time before the stop moment is not padded; the
+    /// file ends at its last sound and an `audio input gap` event at Stop tells how long the sound was missing.
     @Test func aGapLongerThanTheNoAudioTimeIsNotPaddedToTheStopMoment() async throws {
         let capture = capture()
         try send(0.25, buffers: 0..<30)
@@ -787,6 +787,10 @@ import Testing
         await capture.stop(endAt: time(ofBuffer: 30) + gap)
         #expect(writer.silence == 0)
         #expect(writer.samples == Int64(30 * samplesPerBuffer))
+        let gaps = reported.events.filter { $0.event == .audioInputGap }
+        #expect(gaps.count == 1)
+        let told = try #require(gaps.first?.length)
+        #expect(abs(told - (Double(gap) / 1e9)) < 0.05, "\(told)")
     }
 
     /// No audio found at or after the stop moment, nor its end, is told: the recording ended before it (D94).
@@ -804,7 +808,7 @@ import Testing
 
     /// A microphone calibrated at exactly 0 is listed as calibrated (D94).
     @Test func anInputCalibratedAtZeroListsItsAudioInputDelay() async throws {
-        let capture = capture(audioInputDelay: 0)
+        let capture = capture(calibratedDelay: 0)
         try send(0.25, buffers: 0..<10)
         await capture.stop()
         #expect(try #require(reported.ended.first?.file).audioInputDelay == 0)

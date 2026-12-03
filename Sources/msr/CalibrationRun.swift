@@ -57,11 +57,11 @@ final class CalibrationRun: RecorderObserver {
     func recorder(_ recorder: Recorder, lowDiskSpace: Bool) {}
     func recorder(_ recorder: Recorder, screenShowsAnotherScreensPicture screen: String) {}
     func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {
-        if !ofAnEvent { tell(problem.problem) }
+        CalibrationLines.told(problem: problem, ofAnEvent: ofAnEvent).map(tell)
     }
     /// A failure's line is told, as the problems of the failures are not (`ofAnEvent`); the other event lines are not.
     func recorder(_ recorder: Recorder, eventLine: String, isFailure: Bool) {
-        if isFailure { tell(eventLine) }
+        CalibrationLines.told(eventLine: eventLine, isFailure: isFailure).map(tell)
     }
 }
 

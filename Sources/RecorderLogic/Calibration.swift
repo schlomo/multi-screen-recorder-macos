@@ -135,7 +135,7 @@ public struct Calibration: Codable, Equatable, Sendable {
     }
 
     /// How much earlier an audio source's sound is placed: an audio input's audio input delay, the system audio delay.
-    public func audioInputDelay(of id: AudioTracker.SourceID) -> Double? {
+    public func delay(of id: AudioTracker.SourceID) -> Double? {
         switch id {
         case .input(let uid): audioInputDelay(uid: uid)
         case .systemAudio: systemAudio?.delay

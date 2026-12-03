@@ -297,8 +297,9 @@ The moment from which a recording's screen files, camera files and
 audio files start, each at its first tick at or after it, so that they
 start together: the first moment every source expected before it has
 delivered (an audio input's silence counts) or ended, and 3 s have
-passed, at the latest 10 s after t0. Nothing a source delivers before
-it is recorded; a source that delivers only later starts its file at
+passed, at the latest 10 s after t0. Until then video keeps its newest
+frame and audio its last second, so a screen file starts with the frame
+held; a source that delivers only later starts its file at
 its own first tick, and an audio input without sound starts its file
 with its sound (D69). Not the recording's start, t0 (D94).
 
@@ -315,7 +316,7 @@ green dot (`StartCues`).
 ## Starting sign
 
 "Starting the recording…" centred on every recorded screen from Start
-until the common start; a screen file holds it in its first 0.1 to 0.2 s,
+until the common start; a screen file holds it for up to about 0.2 s,
 as it starts with the frame held from before the common start. Not the banner, which `msr
 check` and `msr record` print.
 
@@ -456,8 +457,9 @@ The status window's column for an audio input's audio delay (the system
 audio has none): `reference` for the anchor's file, `in sync` for one
 whose audio delay is measured or carried over, `calibrated` for an input
 with a calibration in the guide track, `syncing…` before it has one, `no
-clear sound`, or `out of sync by 950 ms` when it is not in the guide
-track. The placement in ms is in the row's mouse-over. Clock drift is
+clear sound`, `calibrate again` for a calibrated input whose calibration
+no longer fits the mix (not in the guide track), or `out of sync by 950
+ms` for a synced input beyond the limit (not in the guide track). The placement in ms is in the row's mouse-over. Clock drift is
 its own column: the drift, with the clock drift correction so far in the
 mouse-over.
 

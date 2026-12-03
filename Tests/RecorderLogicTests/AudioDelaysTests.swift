@@ -87,7 +87,7 @@ import Testing
     }
 
     /// The lowest-numbered calibrated input is the reference (D94): its sound is on the host clock. One that delivers
-    /// after another became the reference takes it over while no window has counted yet, as nothing synced is lost;
+    /// after another became the reference takes it over while no window has counted yet;
     /// after that the reference in use stays (D85, D90). An input with an audio delay still goes before one without when
     /// the reference is lost, a calibrated one first.
     @Test func aCalibratedInputIsPreferredAsTheReference() {

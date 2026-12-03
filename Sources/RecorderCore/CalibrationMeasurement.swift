@@ -60,6 +60,7 @@ public enum CalibrationMeasurement {
             outcome.errors.append("\(camera.name): no file was recorded")
             outcome.rows.append(CalibrationResultRow(source: .camera(number, name: camera.name), result: .noPictureRecorded))
         }
+        outcome.rows.sort { ($0.source.number ?? .max) < ($1.source.number ?? .max) }
         if let file = manifest.audioFiles.first(where: { $0.audioSourceUID == nil }) {
             let source = SourceCell.systemAudio(isRecorded: true)
             if manifest.files.isEmpty {
@@ -67,6 +68,7 @@ public enum CalibrationMeasurement {
             } else if tones.isEmpty {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
             } else {
+                let heard = await heard(file, in: folder, aimed: tones, errors: &outcome.errors)
                 var screens: [[Double]] = []
                 var isUnreadable = false
                 for screen in manifest.files {
@@ -78,13 +80,15 @@ public enum CalibrationMeasurement {
                         isUnreadable = true
                     }
                 }
-                if isUnreadable {
+                if heard == nil {
+                    outcome.rows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
+                } else if isUnreadable {
                     outcome.rows.append(CalibrationResultRow(source: source, result: .screenFileUnreadable))
                 } else {
                     let row = CalibrationResultRow(
                         source: source,
                         agreement: CalibrationAnalysis.delay(
-                            of: try await heard(file, in: folder, aimed: tones),
+                            of: heard ?? [],
                             aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes)),
                         signals: tones.count, range: Calibration.systemAudioDelays)
                     if let delay = row.keptDelay { outcome.calibration.systemAudio = Calibration.SystemAudio(delay: delay, measured: day) }
@@ -99,8 +103,12 @@ public enum CalibrationMeasurement {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
                 continue
             }
+            guard let heard = await heard(file, in: folder, aimed: tones, errors: &outcome.errors) else {
+                outcome.rows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
+                continue
+            }
             let row = CalibrationResultRow(
-                source: source, agreement: CalibrationAnalysis.delay(of: try await heard(file, in: folder, aimed: tones), aimed: tones),
+                source: source, agreement: CalibrationAnalysis.delay(of: heard, aimed: tones),
                 signals: tones.count, range: Calibration.audioInputDelays)
             if let delay = row.keptDelay {
                 outcome.calibration.microphones.append(Calibration.Microphone(
@@ -111,9 +119,17 @@ public enum CalibrationMeasurement {
         return outcome
     }
 
-    /// Where the calibration tones start in an audio file, on the shared clock.
-    private static func heard(_ file: RecordingManifest.AudioFile, in folder: URL, aimed tones: [Double]) async throws -> [Double] {
-        let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
-        return CalibrationAnalysis.tones(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
+    /// Where the calibration tones start in an audio file, on the shared clock; nil, with the error told, when the
+    /// file cannot be read.
+    private static func heard(
+        _ file: RecordingManifest.AudioFile, in folder: URL, aimed tones: [Double], errors: inout [String]
+    ) async -> [Double]? {
+        do {
+            let (samples, sampleRate) = try await CalibrationReader.sound(of: folder.appending(path: file.name))
+            return CalibrationAnalysis.tones(samples: samples, start: file.start, sampleRate: sampleRate, aimed: tones)
+        } catch {
+            errors.append("\(file.name) could not be read: \(ErrorDetail(error).text)")
+            return nil
+        }
     }
 }

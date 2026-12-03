@@ -1088,7 +1088,7 @@ public final class Recorder {
         }
         let capture = AudioCapture(
             id: id, number: sourceNumber, name: name, source: source, context: context, guides: guides, reports: reports,
-            inputVolume: { [control] in control?.read() }, audioInputDelay: calibration.audioInputDelay(of: id), delays: audioDelayFeed)
+            inputVolume: { [control] in control?.read() }, calibratedDelay: calibration.delay(of: id), delays: audioDelayFeed)
         audioCaptures[id] = (number, capture)
         capture.start()
     }
