@@ -3903,7 +3903,8 @@ architect's reading.
     space; quitting the app ends a run and deletes its folder.
   - A run cancelled after its last flash writes nothing; Ctrl-C in
     `msr calibrate` exits 130 (SIGTERM and SIGHUP too) and prints only
-    "Stopping…", as `msr record` does.
+    "Stopping the recording and finalizing the files…", as `msr record`
+    does.
   - `--version` is a global flag beside `--debug` (the owner expected
     it); a flag after the command says it goes before it. With debug on,
     the wizard's kept folder is a link that opens Finder (the owner).
@@ -3915,5 +3916,22 @@ architect's reading.
   the flashes, and the votes split. A flash is now the first rise of at
   least 0.04 within 3 frames in its search window (else, for the debug
   line, the largest); the run's luma series is a test fixture. The
-  same 10 flashes now agree 10 of 10, within 20 ms of 83 ms (pinned by
-  the fixture's test).
+  same 10 flashes now agree on 73 ms (pinned to 1 ms by the fixture's
+  test; 9 of 10 with the guard below).
+- **Tightened after review (2026-12-03), the architect's:**
+  - The one-frame-either-way agreement holds only for measurements on
+    the recording's frame grid: camera flashes, and the system audio,
+    whose tones are measured against the screen files' flashes. A
+    microphone's calibration tones are found to the sample and keep half
+    a frame either way, so a microphone spread over 60 ms is refused.
+  - A rise is a flash only if its top is at least 0.04 above the
+    brightness just before the search window: a camera's auto-exposure
+    rebound only climbs back and never counts (a flash whose own rise
+    is 30% weaker than its rebound was otherwise timed at the rebound,
+    190 ms wrong). On the 19:41 fixture one marginal flash is now
+    refused (its top 0.039 above): 9 of 10 at 73 ms. A rise is taken as
+    far as it climbs within 3 frames from its start.
+  - The 10-minute limit is the wait limit: in the wizard the preview
+    stops; at `msr calibrate`'s prompt it says "Stopped after 10 minutes
+    at the prompt." A quit sent to `msr calibrate` (at logout) ends its
+    run as Ctrl-C does.
