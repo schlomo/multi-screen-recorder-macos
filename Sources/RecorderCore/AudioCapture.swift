@@ -618,6 +618,7 @@ final class AudioCapture: @unchecked Sendable {
         let name = name
         let folder = context.folder
         // A file still being written at the stop moment ends there, whatever came after it.
+        let endAt = endAt
         let endsAt = endAt.map { Int64(((Double($0) / 1e9 - file.entry.start) * Double(RecorderValues.audioSampleRate)).rounded()) }
         finishing.append(Task {
             // No longer open: only this task uses the writer from here on.

@@ -66,7 +66,7 @@ public enum CalibrationMeasurement {
         let recorded = audioSources.filter { $0.state != .notRecorded }
         if recorded.contains(where: { $0.id == .systemAudio }), !manifest.audioFiles.contains(where: { $0.audioSourceUID == nil }) {
             outcome.errors.append("System audio: no file was recorded")
-            outcome.rows.append(CalibrationResultRow(source: .systemAudio(isRecorded: true), result: .noSoundRecorded))
+            outcome.rows.append(CalibrationResultRow(source: .systemAudio(isRecorded: true), result: .noSoundCame))
         }
         if let file = manifest.audioFiles.first(where: { $0.audioSourceUID == nil }) {
             let source = SourceCell.systemAudio(isRecorded: true)
@@ -127,7 +127,7 @@ public enum CalibrationMeasurement {
         for source in recorded {
             guard case .input(let uid) = source.id, !seen.contains(uid) else { continue }
             outcome.errors.append("\(source.name): no file was recorded")
-            inputRows.append(CalibrationResultRow(source: .audioInput(source.number, name: source.name), result: .noSoundRecorded))
+            inputRows.append(CalibrationResultRow(source: .audioInput(source.number, name: source.name), result: .noSoundCame))
         }
         outcome.rows += inputRows.sorted { ($0.source.number ?? .max) < ($1.source.number ?? .max) }
         return outcome

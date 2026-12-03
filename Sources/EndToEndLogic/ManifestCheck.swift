@@ -382,7 +382,7 @@ public struct ManifestCheck {
         let gapsOfTheSystemAudio = (events?.array ?? []).filter {
             $0["event"]?.string == "audio input gap" && $0["audioSource"]?.string == Self.systemAudioSource
         }
-        if !gapsOfTheSystemAudio.isEmpty { fail("the system audio has an audio input gap, expected none") }
+        if !gapsOfTheSystemAudio.isEmpty { fail("the system audio has an audio input gap, expected none: \(gapsOfTheSystemAudio.map { "at \($0["at"]?.number ?? 0) s, length \($0["length"]?.number ?? 0) s" }.joined(separator: "; "))") }
         let named = Set((events?.array ?? []).filter { !gapsOfTheSystemAudio.contains($0) }
             .flatMap { [$0["screen"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
         let latestStart = expectation.latestCommonStart + expectation.timeTolerance

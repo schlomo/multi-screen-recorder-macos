@@ -314,7 +314,9 @@ and `cpu` for how it stopped, each file's name, label, number, state,
 start, end and timecode from `started` and its start (within half a
 millisecond of a half frame, either neighbouring frame, as `started` is
 written to the millisecond after the timecode is taken), the guide
-tracks, no failure event, the played audio input and the system audio
+tracks, no failure event, no `audio input gap` of the system audio (it fails, and
+does not exempt the system audio's file from ending at the stop),
+the played audio input and the system audio
 once; the recording ran from `started` to `ended` as long as the
 driver let it, and each file of a source no event names, the played
 audio input among them, starts by the latest common start, 10 s, and

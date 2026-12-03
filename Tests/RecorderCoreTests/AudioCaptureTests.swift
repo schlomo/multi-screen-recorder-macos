@@ -795,6 +795,17 @@ import Testing
         #expect(abs(try #require(gap.length) - 1.5) < 0.05, "\(String(describing: gap.length))")
     }
 
+    /// A shortfall just above the gap tolerance is told as a gap and padded.
+    @Test func aShortfallJustAboveTheGapToleranceIsPaddedAndTold() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        let endAt = time(ofBuffer: 30) + 40_000_000
+        await stop(capture, endAt: endAt)
+        #expect(writer.silence > 0)
+        #expect(gapsAtStop.count == 1)
+        #expect(abs(try #require(gapsAtStop.first?.length) - 0.04) < 0.002)
+    }
+
     /// A shortfall within the gap tolerance is padded and not told: no mid-recording gap that small is either.
     @Test func aShortfallWithinTheGapToleranceIsPaddedAndNotTold() async throws {
         let capture = capture()

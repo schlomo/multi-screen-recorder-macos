@@ -457,9 +457,9 @@ public struct AudioTracker: Sendable {
             case .waitingToRestart where !tracked.isPresent: .disconnected
             case .waitingToRestart: .failedRetrying
             case .waitingForRoom: .diskFull
-            case .idle where isAsleep: .asleep
             case .idle where !tracked.isPresent: .disconnected
             case .idle where !tracked.isWanted: .notRecorded
+            case .idle where isAsleep: .asleep
             case .idle: .waiting
             }
             return Source(id: id, number: tracked.number, name: tracked.name, state: state)

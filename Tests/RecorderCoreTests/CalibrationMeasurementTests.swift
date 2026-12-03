@@ -120,7 +120,7 @@ import Testing
 
     @Test func aRecordedMicrophoneWithoutAFileIsARowAndAnErrorLine() async throws {
         let outcome = await measure(manifest(), cameras: [], audioSources: [razer()])
-        #expect(outcome.rows.map(\.result) == [.noSoundRecorded])
+        #expect(outcome.rows.map(\.result) == [.noSoundCame])
         #expect(outcome.rows.map(\.source.number) == [1])
         #expect(outcome.errors == ["Razer: no file was recorded"])
         #expect(await measure(manifest(), cameras: [], audioSources: [razer(state: .notRecorded)]).rows.isEmpty)
@@ -129,7 +129,7 @@ import Testing
     @Test func theRecordedSystemAudioWithoutAFileIsARowAndAnErrorLine() async throws {
         let system = AudioTracker.Source(id: .systemAudio, number: 0, name: "System audio", state: .recording)
         let outcome = await measure(manifest(), cameras: [], audioSources: [system])
-        #expect(outcome.rows.map(\.result) == [.noSoundRecorded])
+        #expect(outcome.rows.map(\.result) == [.noSoundCame])
         #expect(outcome.rows.map(\.source.kind) == [.systemAudio])
         #expect(outcome.errors == ["System audio: no file was recorded"])
     }

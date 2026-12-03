@@ -349,4 +349,23 @@ import Testing
         tracker.noAudio(.input("Razer"), true)
         #expect(state() != .noAudio)
     }
+
+    /// After Stop a source no longer wanted reads `notRecorded`, one still wanted `asleep`: a calibration run leaves out
+    /// the first.
+    @Test func afterStopAllASourceNoLongerWantedIsNotRecordedAndOneStillWantedIsAsleep() {
+        var tracker = AudioTracker(settings: settings(.defaultMicrophone))
+        _ = tracker.begin(inputs: [builtIn, usb], mainDisplayID: 1, screens: [1], at: 0)
+        _ = tracker.fileStarted(.input("BuiltIn"), at: 0)
+        let state = { (uid: String) in tracker.sourcesShown.first { $0.id == .input(uid) }?.state }
+        _ = tracker.stopAll()
+        #expect(state("BuiltIn") == .asleep)
+        var other = AudioTracker(settings: settings(.defaultMicrophone))
+        _ = other.begin(inputs: [builtIn, usb], mainDisplayID: 1, screens: [1], at: 0)
+        _ = other.fileStarted(.input("BuiltIn"), at: 0)
+        let switched = AudioInputInfo(name: builtIn.name, channelCount: 1, isDefault: false, transport: .builtIn, uid: "BuiltIn")
+        let newDefault = AudioInputInfo(name: usb.name, channelCount: 1, isDefault: true, transport: .usb, uid: "Razer")
+        _ = other.observe([switched, newDefault], at: second)
+        _ = other.stopAll()
+        #expect(other.sourcesShown.first { $0.id == .input("BuiltIn") }?.state == .notRecorded)
+    }
 }
