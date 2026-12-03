@@ -3785,3 +3785,13 @@ architect's reading.
   top-level entries of the state or calibration file are named only when
   the file is cleaned for another reason, and a save writes only what
   this version understands.
+- **The shown time (2026-12-03), the owner's ruling** ("yes, time from
+  common start"): the recording time shown to a person (the status
+  line, the status window, "Recorded N s", the state file's summary)
+  counts from the common start, 0 before it, taken at the stop request
+  for the summary, as `--duration` does. `recording.json`, the
+  recording log's offsets and the timeline file stay on the clock from
+  Start; the timeline marker's recording length too, as the timeline
+  places the files on that clock. The starting sign is on a solid dark
+  panel: the translucent one was nearly invisible on the owner's
+  screens.
