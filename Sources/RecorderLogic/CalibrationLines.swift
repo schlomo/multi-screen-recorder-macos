@@ -6,6 +6,6 @@ public enum CalibrationLines {
     }
 
     public static func told(problem: RecordingProblem, ofAnEvent: Bool) -> String? {
-        ofAnEvent ? nil : problem.problem
+        ofAnEvent ? nil : problem.text
     }
 }

@@ -378,7 +378,13 @@ public struct ManifestCheck {
     /// by the latest common start (D94) and, when finalized, ends at the
     /// stop. The played audio inputs are such sources.
     private mutating func checkSpan(_ events: JSONValue?) {
-        let named = Set((events?.array ?? []).flatMap { [$0["screen"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
+        // The system audio has no gaps in a played recording; one fails, and does not exempt its file from the span.
+        let gapsOfTheSystemAudio = (events?.array ?? []).filter {
+            $0["event"]?.string == "audio input gap" && $0["audioSource"]?.string == Self.systemAudioSource
+        }
+        if !gapsOfTheSystemAudio.isEmpty { fail("the system audio has an audio input gap, expected none") }
+        let named = Set((events?.array ?? []).filter { !gapsOfTheSystemAudio.contains($0) }
+            .flatMap { [$0["screen"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
         let latestStart = expectation.latestCommonStart + expectation.timeTolerance
         // An audio input's file starts with its sound (D69), so only screens and the system audio start at the common start.
         let starts = files.filter { !named.contains($0.sourceName) && !$0.source.isAudioInput }.map(\.start)
