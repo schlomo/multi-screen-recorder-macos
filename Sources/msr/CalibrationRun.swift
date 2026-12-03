@@ -44,8 +44,8 @@ final class CalibrationRun: RecorderObserver {
             throw error
         }
         let summary = await recorder.stop()
-        return try await CalibrationMeasurement.measure(
-            folder: recorder.folder, manifest: summary.manifest, cameras: recorder.cameras,
+        return await CalibrationMeasurement.measure(
+            folder: recorder.folder, manifest: summary.manifest, cameras: recorder.cameras, audioSources: recorder.audioSources,
             flashes: times.flashes.map(recorder.seconds(sinceStartOfHost:)),
             tones: times.tones.map(recorder.seconds(sinceStartOfHost:)),
             formats: recorder.cameraFileFormats, day: Date.now.formatted(.iso8601.year().month().day()))

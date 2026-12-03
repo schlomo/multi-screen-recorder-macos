@@ -360,6 +360,18 @@ struct SampleRecording {
         #expect(failures.contains { $0.hasPrefix("a failure event:") })
     }
 
+    /// An `audio input gap` naming the system audio fails and does not exempt its file from ending at the stop.
+    @Test func aGapOfTheSystemAudioFailsAndDoesNotExemptItsFileFromEndingAtTheStop() {
+        var sample = SampleRecording()
+        var events = sample.manifest["events"] as! [[String: Any]]
+        events.append(["at": 5.0, "event": "audio input gap", "audioSource": "System audio", "length": 0.25])
+        sample.manifest["events"] = events
+        sample.files[1]["end"] = 12.0
+        let failures = sample.check().failures
+        #expect(failures.contains { $0.hasPrefix("the system audio has an audio input gap") }, "\(failures)")
+        #expect(failures.contains { $0.contains("Audio 0 - System.mov: ends at 12.0 s") }, "\(failures)")
+    }
+
     @Test func thePlayedInputAndTheSystemAudioAreThereOnce() {
         var sample = SampleRecording()
         sample.files[2]["channels"] = 1

@@ -47,32 +47,38 @@ import Testing
         CameraTracker.Source(uniqueID: "C1", number: 1, name: "Osmo", state: state)
     }
 
-    private func measure(_ manifest: RecordingManifest, cameras: [CameraTracker.Source]) async throws -> CalibrationOutcome {
-        try await CalibrationMeasurement.measure(
-            folder: folder, manifest: manifest, cameras: cameras, flashes: [1, 2, 3], tones: [1, 2, 3],
+    private func razer(_ number: Int = 1, uid: String = "R", state: AudioTracker.Source.State = .recording) -> AudioTracker.Source {
+        AudioTracker.Source(id: .input(uid), number: number, name: "Razer", state: state)
+    }
+
+    private func measure(
+        _ manifest: RecordingManifest, cameras: [CameraTracker.Source], audioSources: [AudioTracker.Source] = []
+    ) async -> CalibrationOutcome {
+        await CalibrationMeasurement.measure(
+            folder: folder, manifest: manifest, cameras: cameras, audioSources: audioSources, flashes: [1, 2, 3], tones: [1, 2, 3],
             formats: ["t Camera 1 - Osmo.mov": CameraFormat(size: FrameSize(width: 2, height: 2), maxFramesPerSecond: 30)], day: "2026-12-03")
     }
 
     @Test func aCameraFileThatCannotBeReadIsARowAndItsErrorIsTold() async throws {
-        let outcome = try await measure(manifest(cameraFile: true), cameras: [osmo()])
+        let outcome = await measure(manifest(cameraFile: true), cameras: [osmo()])
         #expect(outcome.rows.map(\.result) == [.noPictureRecorded])
         #expect(outcome.errors.count == 1 && outcome.errors[0].hasPrefix("t Camera 1 - Osmo.mov could not be read: "), "\(outcome.errors)")
         #expect(!outcome.everyCameraMeasured)
     }
 
     @Test func aRecordedCameraWithoutAFileIsARowAndNotMeasured() async throws {
-        let outcome = try await measure(manifest(), cameras: [osmo()])
+        let outcome = await measure(manifest(), cameras: [osmo()])
         #expect(outcome.rows.map(\.result) == [.noPictureRecorded])
         #expect(outcome.errors == ["Osmo: no file was recorded"])
         #expect(!outcome.everyCameraMeasured)
-        let notRecorded = try await measure(manifest(), cameras: [osmo(.notRecorded)])
+        let notRecorded = await measure(manifest(), cameras: [osmo(.notRecorded)])
         #expect(notRecorded.rows.isEmpty)
     }
 
     @Test func aScreenFileThatCannotBeReadGivesTheSystemAudioItsResultAndKeepsTheOtherRows() async throws {
         try await writeReadableFile(named: "t Audio 0 - System.mov")
         defer { try? FileManager.default.removeItem(at: folder) }
-        let outcome = try await measure(manifest(cameraFile: true, screenFile: true, systemAudioFile: true), cameras: [osmo()])
+        let outcome = await measure(manifest(cameraFile: true, screenFile: true, systemAudioFile: true), cameras: [osmo()])
         #expect(outcome.rows.map(\.result) == [.noPictureRecorded, .screenFileUnreadable])
         #expect(outcome.errors.contains { $0.hasPrefix("t Screen 1 - LG.mov could not be read: ") }, "\(outcome.errors)")
         #expect(outcome.calibration.systemAudio == nil)
@@ -84,20 +90,20 @@ import Testing
         manifest.cameraFiles[0].camera = "Brio"
         manifest.cameraFiles[0].cameraUniqueID = "C2"
         let brio = CameraTracker.Source(uniqueID: "C2", number: 2, name: "Brio", state: .recording(FrameSize(width: 2, height: 2)))
-        let outcome = try await CalibrationMeasurement.measure(
-            folder: folder, manifest: manifest, cameras: [osmo(), brio], flashes: [1], tones: [1],
+        let outcome = await CalibrationMeasurement.measure(
+            folder: folder, manifest: manifest, cameras: [osmo(), brio], audioSources: [], flashes: [1], tones: [1],
             formats: ["t Camera 2 - Brio.mov": CameraFormat(size: FrameSize(width: 2, height: 2), maxFramesPerSecond: 30)], day: "d")
         #expect(outcome.rows.map(\.source.number) == [1, 2])
     }
 
     @Test func aCameraWithoutANumberGivesNoRow() async throws {
         let unnumbered = CameraTracker.Source(uniqueID: "C1", number: nil, name: "Osmo", state: .waiting)
-        let outcome = try await measure(manifest(), cameras: [unnumbered])
+        let outcome = await measure(manifest(), cameras: [unnumbered])
         #expect(outcome.rows.isEmpty && outcome.errors.isEmpty)
     }
 
     @Test func aMicrophoneFileThatCannotBeReadGivesItsRowAndTheOtherRowsStay() async throws {
-        let outcome = try await measure(manifest(cameraFile: true, microphoneFile: true), cameras: [osmo()])
+        let outcome = await measure(manifest(cameraFile: true, microphoneFile: true), cameras: [osmo()])
         #expect(outcome.rows.map(\.result) == [.noPictureRecorded, .noSoundRecorded])
         #expect(outcome.errors.contains { $0.hasPrefix("t Audio 1 - Razer.mov could not be read: ") }, "\(outcome.errors)")
         #expect(outcome.calibration.microphones.isEmpty)
@@ -106,9 +112,33 @@ import Testing
     @Test func aSystemAudioFileThatCannotBeReadGivesItsRowAndTheOtherRowsStay() async throws {
         try await writeReadableFile(named: "t Screen 1 - LG.mov")
         defer { try? FileManager.default.removeItem(at: folder) }
-        let outcome = try await measure(manifest(screenFile: true, microphoneFile: true, systemAudioFile: true), cameras: [])
+        let outcome = await measure(manifest(screenFile: true, microphoneFile: true, systemAudioFile: true), cameras: [])
         #expect(outcome.rows.map(\.result) == [.noSoundRecorded, .noSoundRecorded])
         #expect(outcome.errors.contains { $0.hasPrefix("t Audio 0 - System.mov could not be read: ") }, "\(outcome.errors)")
         #expect(outcome.errors.contains { $0.hasPrefix("t Audio 1 - Razer.mov could not be read: ") }, "\(outcome.errors)")
+    }
+
+    @Test func aRecordedMicrophoneWithoutAFileIsARowAndAnErrorLine() async throws {
+        let outcome = await measure(manifest(), cameras: [], audioSources: [razer()])
+        #expect(outcome.rows.map(\.result) == [.noSoundRecorded])
+        #expect(outcome.rows.map(\.source.number) == [1])
+        #expect(outcome.errors == ["Razer: no file was recorded"])
+        #expect(await measure(manifest(), cameras: [], audioSources: [razer(state: .notRecorded)]).rows.isEmpty)
+    }
+
+    @Test func theRecordedSystemAudioWithoutAFileIsARowAndAnErrorLine() async throws {
+        let system = AudioTracker.Source(id: .systemAudio, number: 0, name: "System audio", state: .recording)
+        let outcome = await measure(manifest(), cameras: [], audioSources: [system])
+        #expect(outcome.rows.map(\.result) == [.noSoundRecorded])
+        #expect(outcome.rows.map(\.source.kind) == [.systemAudio])
+        #expect(outcome.errors == ["System audio: no file was recorded"])
+    }
+
+    @Test func theAudioInputRowsComeInNumberOrderAlsoThoseWithoutAFile() async throws {
+        var manifest = manifest(microphoneFile: true)
+        manifest.audioFiles[0].name = "t Audio 2 - Razer.mov"
+        manifest.audioFiles[0].audioSourceUID = "R2"
+        let outcome = await measure(manifest, cameras: [], audioSources: [razer(1, uid: "R1"), razer(2, uid: "R2")])
+        #expect(outcome.rows.map(\.source.number) == [1, 2])
     }
 }

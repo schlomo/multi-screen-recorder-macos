@@ -323,6 +323,9 @@ public final class Recorder {
     /// The cameras the recording has seen, for a calibration run to give each a row.
     public var cameras: [CameraTracker.Source] { cameraTracker.sources }
 
+    /// The audio sources the recording has seen, for a calibration run to give each a row.
+    public var audioSources: [AudioTracker.Source] { audioTracker.sourcesShown }
+
     /// The format each camera file was recorded in, by its name: what a calibration run measures (D94).
     public private(set) var cameraFileFormats: [String: CameraFormat] = [:]
 

@@ -216,17 +216,18 @@ final class AudioCapture: @unchecked Sendable {
             waiting.append((.silence(count), position))
         }
 
+        /// How many samples the file's audio ends before `endsAt`; 0 when it does not.
+        func shortfall(to endsAt: Int64) -> Int64 { max(0, endsAt - end) }
+
         /// Pads with silence up to `endsAt` in chunks of at most `stopPaddingChunk`, when the file's audio ends within
         /// `noAudioTime` of it. Beyond that its capture delivered nothing for that long while running (a delivered
-        /// silence of that length would have ended the file): it is not padded and the missing samples are returned.
-        mutating func padSilence(to endsAt: Int64) -> Int64? {
+        /// silence of that length would have ended the file): it is not padded.
+        mutating func padSilence(to endsAt: Int64) {
             let rate = Int64(RecorderValues.audioSampleRate)
             let longest = RecorderValues.noAudioTime.nanoseconds * rate / 1_000_000_000
             let chunk = RecorderValues.stopPaddingChunk.nanoseconds * rate / 1_000_000_000
-            guard endsAt > end else { return nil }
-            guard endsAt - end <= longest else { return endsAt - end }
+            guard shortfall(to: endsAt) <= longest else { return }
             while endsAt > end { addSilence(min(chunk, endsAt - end), at: end) }
-            return nil
         }
 
         /// The gathered samples wait for the writer as one append.
@@ -262,7 +263,8 @@ final class AudioCapture: @unchecked Sendable {
     /// How late its sound comes by its calibration (D94), in nanoseconds: its audio is placed that much earlier, so its
     /// file starts with the sound of the common start; 0 when not calibrated.
     private let calibratedDelayNanoseconds: Int64
-    /// Its calibration's audio input delay in seconds, as `recording.json` lists it; nil when not calibrated.
+    /// Its calibration's delay in seconds, listed in `recording.json` as `audioInputDelay` or, for the system audio,
+    /// `systemAudioDelay`; nil when not calibrated.
     private let calibratedDelay: Double?
     /// Where its files end once the recording stops: the stop moment, on the shared clock.
     private var endAt: Int64?
@@ -620,13 +622,16 @@ final class AudioCapture: @unchecked Sendable {
         finishing.append(Task {
             // No longer open: only this task uses the writer from here on.
             var file = file
-            if isPaddedToTheStopMoment, let endsAt {
-                let lastSound = file.entry.start + Double(file.end) / Double(RecorderValues.audioSampleRate)
-                if let missing = file.padSilence(to: endsAt) {
-                    var event = RecordingEvent(at: Int64((lastSound * 1e9).rounded()), event: .audioInputGap, audioSource: name)
-                    event.length = (Double(missing) / Double(RecorderValues.audioSampleRate) * 1000).rounded() / 1000
+            if isPaddedToTheStopMoment, let endsAt, let endAt {
+                let rate = Double(RecorderValues.audioSampleRate)
+                let missing = file.shortfall(to: endsAt)
+                // Told like a gap in the middle: at its end, the stop moment, its length the shortfall.
+                if Double(missing) / rate > Double(RecorderValues.audioGapTolerance.nanoseconds) / 1e9 {
+                    var event = RecordingEvent(at: endAt, event: .audioInputGap, audioSource: name)
+                    event.length = (Double(missing) / rate * 1000).rounded() / 1000
                     reports.event(event)
                 }
+                file.padSilence(to: endsAt)
             }
             file.closeGathered()
             var (failure, lost) = await Self.drain(&file, timeout: drainTimeout, name: name)

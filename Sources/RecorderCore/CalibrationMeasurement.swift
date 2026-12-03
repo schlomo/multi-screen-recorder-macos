@@ -22,10 +22,12 @@ public enum CalibrationMeasurement {
     /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file, against
     /// the flashes and calibration tones (seconds on the recording's shared clock), and the system audio delay against
     /// the screen files' flashes; `formats` are the camera files' formats, by file name; `cameras` the cameras the run
-    /// was recording, each of which gets a row, also when it has no file.
+    /// was recording and `audioSources` the audio sources it was recording, each of which gets a row, also when it has no
+    /// file.
     public static func measure(
-        folder: URL, manifest: RecordingManifest, cameras: [CameraTracker.Source], flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
-    ) async throws -> CalibrationOutcome {
+        folder: URL, manifest: RecordingManifest, cameras: [CameraTracker.Source], audioSources: [AudioTracker.Source],
+        flashes: [Double], tones: [Double], formats: [String: CameraFormat], day: String
+    ) async -> CalibrationOutcome {
         var outcome = CalibrationOutcome(calibration: Calibration(), rows: [])
         func number(_ file: String) -> Int { SourceLabel.listPosition(ofFileName: file).number }
         var seen = Set<String>()
@@ -61,6 +63,11 @@ public enum CalibrationMeasurement {
             outcome.rows.append(CalibrationResultRow(source: .camera(number, name: camera.name), result: .noPictureRecorded))
         }
         outcome.rows.sort { ($0.source.number ?? .max) < ($1.source.number ?? .max) }
+        let recorded = audioSources.filter { $0.state != .notRecorded }
+        if recorded.contains(where: { $0.id == .systemAudio }), !manifest.audioFiles.contains(where: { $0.audioSourceUID == nil }) {
+            outcome.errors.append("System audio: no file was recorded")
+            outcome.rows.append(CalibrationResultRow(source: .systemAudio(isRecorded: true), result: .noSoundRecorded))
+        }
         if let file = manifest.audioFiles.first(where: { $0.audioSourceUID == nil }) {
             let source = SourceCell.systemAudio(isRecorded: true)
             if manifest.files.isEmpty {
@@ -96,15 +103,16 @@ public enum CalibrationMeasurement {
                 }
             }
         }
+        var inputRows: [CalibrationResultRow] = []
         for file in manifest.audioFiles {
             guard let uid = file.audioSourceUID, seen.insert(uid).inserted else { continue }
             let source = SourceCell.audioInput(number(file.name), name: file.audioSource)
             guard !tones.isEmpty else {
-                outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
+                inputRows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
                 continue
             }
             guard let heard = await heard(file, in: folder, aimed: tones, errors: &outcome.errors) else {
-                outcome.rows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
+                inputRows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
                 continue
             }
             let row = CalibrationResultRow(
@@ -114,8 +122,14 @@ public enum CalibrationMeasurement {
                 outcome.calibration.microphones.append(Calibration.Microphone(
                     uid: uid, name: file.audioSource, audioInputDelay: delay, measured: day))
             }
-            outcome.rows.append(row)
+            inputRows.append(row)
         }
+        for source in recorded {
+            guard case .input(let uid) = source.id, !seen.contains(uid) else { continue }
+            outcome.errors.append("\(source.name): no file was recorded")
+            inputRows.append(CalibrationResultRow(source: .audioInput(source.number, name: source.name), result: .noSoundRecorded))
+        }
+        outcome.rows += inputRows.sorted { ($0.source.number ?? .max) < ($1.source.number ?? .max) }
         return outcome
     }
 

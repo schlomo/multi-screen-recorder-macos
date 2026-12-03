@@ -1,7 +1,8 @@
 /// The start cues of a recording started with Start or `msr record`, not of
 /// a calibration run: from Start until the common start every recorded
-/// screen shows the starting sign, which a screen file shows in its first up
-/// to about 0.2 s (it starts with the frame held from before the common start); at the common start
+/// screen shows the starting sign, which a screen file shows for up to about
+/// 0.2 s at its start (it starts with the frame held from before the common
+/// start); at the common start
 /// every screen recorded then shows the green dot for `greenDotLength`,
 /// which its screen file holds on purpose. A screen added later shows
 /// neither. Screens are known by their display ID; times are seconds on

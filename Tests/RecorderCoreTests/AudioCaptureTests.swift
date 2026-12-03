@@ -755,23 +755,62 @@ import Testing
         await capture.stop()
     }
 
+    /// Lets the stop moment pass for the capture at once, so Stop does not wait for it in real time.
+    private func stop(_ capture: AudioCapture, endAt: Int64) async {
+        arrival.time.withLock { $0 = endAt + Int64(RecorderValues.audioEndMargin.nanoseconds) + 1_000_000_000 }
+        await capture.stop(endAt: endAt)
+    }
+
+    private var gapsAtStop: [RecordingEvent] { reported.events.filter { $0.event == .audioInputGap } }
+
     /// A file still being written at Stop whose sound ends before the stop moment is padded with silence up to it, so
-    /// every such file ends at the stop moment (D94).
-    @Test func aFileWhoseSoundEndsBeforeTheStopMomentIsPaddedToIt() async throws {
-        let capture = capture()
-        try send(0.25, buffers: 0..<30)
-        await capture.stop(endAt: 2_000_000_000)
+    /// every such file ends at the stop moment (D94); a shortfall beyond the gap tolerance is told as an `audio input gap`
+    /// at the stop moment, its `length` the shortfall, as a gap in the middle of a recording is.
+    @Test(arguments: [AudioTracker.SourceID.input("Razer"), .systemAudio]) func aFileWhoseSoundEndsBeforeTheStopMomentIsPaddedToItAndTold(
+        id: AudioTracker.SourceID
+    ) async throws {
+        let channels = id == .systemAudio ? 2 : 1
+        let capture = capture(id)
+        try send(0.25, buffers: 0..<30, channels: channels)
+        await stop(capture, endAt: 2_000_000_000)
         let file = try #require(reported.ended.first?.file)
         #expect(abs(try #require(file.end) - 2) < 0.001, "\(String(describing: file.end))")
         #expect(writer.endPosition == .some(Int64(2 * RecorderValues.audioSampleRate)))
         #expect(writer.samples + writer.silence == Int64(2 * RecorderValues.audioSampleRate))
+        let gap = try #require(gapsAtStop.first)
+        #expect(gapsAtStop.count == 1)
+        #expect(abs(gap.at - 2) < 0.0005)
+        #expect(abs(try #require(gap.length) - (2 - Double(30 * samplesPerBuffer) / Double(RecorderValues.audioSampleRate))) < 0.002)
+    }
+
+    /// A calibrated input's file ends at the stop moment too, its sound shifted earlier by its delay.
+    @Test func aCalibratedInputsShortfallIsPaddedAndToldAtTheStopMoment() async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: 0.5)
+        await stop(capture, endAt: 4_000_000_000)
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(try #require(file.end) - 4) < 0.001, "\(String(describing: file.end))")
+        let gap = try #require(gapsAtStop.first)
+        #expect(gapsAtStop.count == 1)
+        #expect(abs(gap.at - 4) < 0.0005)
+        #expect(abs(try #require(gap.length) - 1.5) < 0.05, "\(String(describing: gap.length))")
+    }
+
+    /// A shortfall within the gap tolerance is padded and not told: no mid-recording gap that small is either.
+    @Test func aShortfallWithinTheGapToleranceIsPaddedAndNotTold() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        let endAt = time(ofBuffer: 30) + 20_000_000
+        await stop(capture, endAt: endAt)
+        #expect(writer.silence > 0)
+        #expect(writer.endPosition == .some(writer.samples + writer.silence))
+        #expect(gapsAtStop.isEmpty, "\(gapsAtStop)")
     }
 
     /// The padding is silence in chunks of at most `stopPaddingChunk`, so no allocation holds the whole gap.
     @Test func thePaddingToTheStopMomentComesInBoundedChunks() async throws {
         let capture = capture()
         try send(0.25, buffers: 0..<30)
-        await capture.stop(endAt: 5_000_000_000)
+        await stop(capture, endAt: 5_000_000_000)
         let chunk = Int64(RecorderValues.audioSampleRate) * RecorderValues.stopPaddingChunk.nanoseconds / 1_000_000_000
         #expect(writer.silences.count > 1)
         #expect(writer.silences.allSatisfy { $0 <= chunk }, "\(writer.silences)")
@@ -784,11 +823,12 @@ import Testing
         let capture = capture()
         try send(0.25, buffers: 0..<30)
         let gap = RecorderValues.noAudioTime.nanoseconds + 1_000_000_000
-        await capture.stop(endAt: time(ofBuffer: 30) + gap)
+        await stop(capture, endAt: time(ofBuffer: 30) + gap)
         #expect(writer.silence == 0)
         #expect(writer.samples == Int64(30 * samplesPerBuffer))
         let gaps = reported.events.filter { $0.event == .audioInputGap }
         #expect(gaps.count == 1)
+        #expect(abs(try #require(gaps.first?.at) - Double(time(ofBuffer: 30) + gap) / 1e9) < 0.0005)
         let told = try #require(gaps.first?.length)
         #expect(abs(told - (Double(gap) / 1e9)) < 0.05, "\(told)")
     }

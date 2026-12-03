@@ -34,8 +34,8 @@ import Testing
                       RecordingStatusTable.StateText.allCases.map(\.rawValue), [
                           "-1000 ppm", "measuring",
                       ], [
-                          "out of sync by 9999 ms", "reference", "calibrated", "in sync", "syncing…", "no clear sound", "calibrate again",
-                      ]]
+                          RecordingStatusTable.SyncText.outOfSync(milliseconds: 9999),
+                      ] + RecordingStatusTable.SyncText.allCases.map(\.rawValue)]
         #expect(TableLayout.statusColumnWidths.count == RecordingStatusTable.columns.count - 1)
         for (width, texts) in zip(TableLayout.statusColumnWidths, widest) {
             for text in texts { #expect(width >= measured(text), Comment(rawValue: text)) }
