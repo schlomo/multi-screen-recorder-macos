@@ -3758,3 +3758,9 @@ architect's reading.
   named once, and the next calibration run replaces it. `state.json`
   and a `settings.json` that is not JSON are renamed aside. "Fail early
   and loudly" stays for what a person gives us and for the system.
+- **Built (2026-12-03):** the three files are read per entry; a
+  settings or state file that is JSON but not an object is set aside
+  too; a dropped state entry is rewritten out of the file, so it is told
+  once; the aside name's timestamp is in local time. D44's "no repair
+  on read" for the settings file holds except for renaming aside a file
+  that is not a JSON object.

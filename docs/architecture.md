@@ -168,7 +168,10 @@ D28).
   a microphone records screens and system audio; auto mode records
   every real camera (D74). The settings file is
   only read, never refused or repaired, and written only by the window
-  and by `msr settings` with flags. A recording follows a change of
+  and by `msr settings` with flags. Our own files (settings, state,
+  calibration) never stop a person: a bad entry is dropped and named
+  once, a file that cannot be read is renamed aside as
+  `<name>.unreadable-<date>-<time>` and we start fresh (D95). A recording follows a change of
   the default microphone (D34, built in PR #12). What AGC does is
   open (D34).
 - A recording folder and one recording manifest per recording;
