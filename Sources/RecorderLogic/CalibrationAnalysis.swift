@@ -155,6 +155,47 @@ public enum CalibrationAnalysis {
         }
     }
 
+    /// A camera file's picture is read as a grid of this many regions across and down, numbered row by row from the
+    /// top left: a screen seen in a corner rises far within its regions, though little in the whole picture.
+    public static let regionColumns = 16
+    public static let regionRows = 9
+
+    /// The brightness per frame (0 to 1) a camera's flashes are found in: the mean of `regions` of the picture's `of`.
+    public struct FlashSignal: Equatable, Sendable {
+        public var lumas: [Double]
+        public var regions: Int
+        public var of: Int
+
+        /// `6 of 144 regions`, or `the whole picture` when it is the mean of all.
+        public var text: String { regions == of ? "the whole picture" : "\(regions) of \(of) regions" }
+    }
+
+    /// Each frame's mean brightness over all its regions.
+    public static func wholePicture(_ frames: [[Double]]) -> [Double] {
+        frames.map { $0.reduce(0, +) / Double(max($0.count, 1)) }
+    }
+
+    /// The median of the rises `flashRise` takes at the aimed flashes, 0 without any.
+    static func medianRise(times: [Double], lumas: [Double], aimed: [Double]) -> Double {
+        let rises = aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0).map { $0.top - $0.baseline } }.sorted()
+        return rises.isEmpty ? 0 : rises[rises.count / 2]
+    }
+
+    /// The signal a camera's flashes are found in, from each frame's regions (each frame the same regions): the mean
+    /// of the regions whose median rise over the aimed flashes is at least half the best region's, so motion at one or
+    /// two flashes cannot choose a region; the whole picture when it has the larger median rise.
+    public static func flashSignal(times: [Double], regions frames: [[Double]], aimed: [Double]) -> FlashSignal {
+        let count = frames.first?.count ?? 0
+        let whole = FlashSignal(lumas: wholePicture(frames), regions: count, of: count)
+        let scores = (0..<count).map { region in medianRise(times: times, lumas: frames.map { $0[region] }, aimed: aimed) }
+        guard let best = scores.max(), best > 0 else { return whole }
+        let chosen = scores.indices.filter { scores[$0] >= best / 2 }
+        guard chosen.count < count else { return whole }
+        let lumas = frames.map { frame in chosen.reduce(0) { $0 + frame[$1] } / Double(chosen.count) }
+        let isBetter = medianRise(times: times, lumas: lumas, aimed: aimed) >= medianRise(times: times, lumas: whole.lumas, aimed: aimed)
+        return isBetter ? FlashSignal(lumas: lumas, regions: chosen.count, of: count) : whole
+    }
+
     /// For each aimed flash, the earliest frame any screen file shows it in, within the search window after it: the
     /// screens flash at once. `screens` are each screen file's flashes; a flash no screen shows has none.
     public static func screenFlashes(_ screens: [[Double]], aimed: [Double]) -> [Double] {

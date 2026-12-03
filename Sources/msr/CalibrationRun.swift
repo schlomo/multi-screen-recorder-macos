@@ -29,7 +29,7 @@ extension Recorder: CalibrationRecording {}
 @MainActor
 final class CalibrationRun: RecorderObserver {
     /// What the screens say below the countdown.
-    static let message = "Please stay quiet.\nKeep the cameras pointed at the screens."
+    static let message = "Please stay quiet.\nKeep the cameras still."
     /// Seconds from the black screens to the first flash, so the cameras' exposure settles on them.
     static let lead = 2.0
     /// Seconds the recording runs on after the run's last flash, so its frames and calibration tones reach the files.

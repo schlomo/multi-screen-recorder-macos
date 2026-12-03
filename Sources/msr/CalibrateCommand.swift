@@ -9,7 +9,8 @@ extension CommandLineInterface {
         static let configuration = CommandConfiguration(
             abstract: "Measure how late each camera's picture and each microphone's sound come, so recordings are lip-synced.",
             discussion: "Runs the ready check, starts recording into a throwaway folder and asks you to point each camera at a screen "
-                + "and press Return; a camera that faces you sees a sheet of white paper held in front of it. Then the screens flash "
+                + "or at you and press Return (for a camera that saw no flash, hold a sheet of white paper in front of it and run it again). "
+                + "Then the screens flash "
                 + "white for about 20 seconds, with a calibration tone from the speaker each time. "
                 + "It prints a table of each camera, audio input and the system audio with its delay, how many signals agreed and the result. "
                 + "What it measured goes into the calibration file beside the settings. A camera without a value is recorded as it comes. "
@@ -93,7 +94,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
 /// `--unattended`), then the signals, the measurement, the save and the result; each step's lines go to `tell`.
 @MainActor
 final class CalibrateCommandSteps {
-    static let prompt = "Point each camera at a screen. If a camera faces you instead, hold a sheet of white paper in front of it. Then press Return."
+    static let prompt = "Point the cameras at you or at a screen, as you would for a recording. Then press Return."
     /// How a run that stopped by itself says to start another.
     static let again = "Run msr calibrate again"
     /// How a run says the wait at the prompt ran its limit.

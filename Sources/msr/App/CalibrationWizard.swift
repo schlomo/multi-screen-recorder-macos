@@ -7,7 +7,7 @@ import SwiftUI
 /// The calibration wizard (D94), reached from the start window only: its
 /// opening starts the calibration run's recording, which keeps rolling into
 /// the calibration; a live picture of each recorded camera, as that
-/// recording captures it, to point it at a screen, then the signals and the
+/// recording captures it, to aim it, then the signals and the
 /// run's result. Closing it ends the run.
 struct CalibrationWizard: View {
     let model: StartModel
@@ -31,9 +31,9 @@ struct CalibrationWizard: View {
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             Text("""
-                Point each camera at a screen. If a camera faces you instead, hold a sheet of white paper in front of it, so \
-                the paper catches the flashes. The screens will flash white about ten times over 20 seconds, each time with a \
-                short beep. Please stay quiet while it runs.
+                Point the cameras at you or at a screen, as you would for a recording. The screens will flash white about ten \
+                times over 20 seconds, each time with a short beep. Please stay quiet while it runs. If a camera saw no flash, \
+                hold a sheet of white paper in front of it and calibrate again.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             if previewing && result == nil {

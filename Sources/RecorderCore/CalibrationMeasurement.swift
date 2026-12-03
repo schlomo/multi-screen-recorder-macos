@@ -43,19 +43,20 @@ public enum CalibrationMeasurement {
                 continue
             }
             let times: [Double]
-            let lumas: [Double]
+            let regions: [[Double]]
             do {
-                (times, lumas) = try await CalibrationReader.brightness(of: folder.appending(path: file.name), from: max(0, from - file.start))
+                (times, regions) = try await CalibrationReader.brightness(of: folder.appending(path: file.name), from: max(0, from - file.start))
             } catch {
                 outcome.errors.append("\(file.name) could not be read: \(ErrorDetail(error).text)")
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noPictureRecorded))
                 continue
             }
             let shifted = times.map { $0 + file.start }
-            let found = CalibrationAnalysis.flashes(times: shifted, lumas: lumas, aimed: flashes)
+            let signal = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes)
+            let found = CalibrationAnalysis.flashes(times: shifted, lumas: signal.lumas, aimed: flashes)
             outcome.details.append(String(
-                format: "%@: brightness from %.2f to %.2f", file.name, lumas.min() ?? 0, lumas.max() ?? 0))
-            outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: lumas, aimed: flashes).map { "\(file.name): \($0.text)" }
+                format: "%@: brightness of %@ from %.2f to %.2f", file.name, signal.text, signal.lumas.min() ?? 0, signal.lumas.max() ?? 0))
+            outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: signal.lumas, aimed: flashes).map { "\(file.name): \($0.text)" }
             let row = CalibrationResultRow(
                 source: source, agreement: CalibrationAnalysis.delay(of: found, aimed: flashes, within: CalibrationAnalysis.agreementOfFrameTimes), signals: flashes.count,
                 range: Calibration.pictureDelays)
@@ -90,9 +91,10 @@ public enum CalibrationMeasurement {
                 var isUnreadable = false
                 for screen in screenFiles {
                     do {
-                        let (times, lumas) = try await CalibrationReader.brightness(
+                        let (times, regions) = try await CalibrationReader.brightness(
                             of: folder.appending(path: screen.name), from: max(0, from - screen.start))
-                        screens.append(CalibrationAnalysis.flashes(times: times.map { $0 + screen.start }, lumas: lumas, aimed: flashes))
+                        screens.append(CalibrationAnalysis.flashes(
+                            times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes))
                     } catch {
                         outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
                         isUnreadable = true

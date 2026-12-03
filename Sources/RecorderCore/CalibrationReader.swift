@@ -2,15 +2,16 @@ import AVFoundation
 import RecorderLogic
 
 /// Reads a calibration run's files back (D94): a camera file's brightness per
-/// frame and an audio file's sound, with their times in the file, each from
+/// region and frame and an audio file's sound, with their times in the file, each from
 /// `from` seconds into the file on, so the wait before the countdown is not read.
 enum CalibrationReader {
     /// Nanoseconds: the time `from` is read on, finer than any frame or sample.
     private static let startTimescale: CMTimeScale = 1_000_000_000
 
-    /// Each frame's time in the file, seconds from its first frame, and its mean brightness from 0 to 1, from every 8th
+    /// Each frame's time in the file, seconds from its first frame, and the mean brightness from 0 to 1 of each of its
+    /// regions (`CalibrationAnalysis.regionColumns` by `regionRows`, row by row from the top left), from every 8th
     /// pixel of every 8th row.
-    @concurrent static func brightness(of url: URL, from: Double) async throws -> (times: [Double], lumas: [Double]) {
+    @concurrent static func brightness(of url: URL, from: Double) async throws -> (times: [Double], regions: [[Double]]) {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return ([], []) }
         let first = try await track.load(.timeRange).start
@@ -20,8 +21,9 @@ enum CalibrationReader {
             track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
+        let columns = CalibrationAnalysis.regionColumns, rows = CalibrationAnalysis.regionRows
         var times: [Double] = []
-        var lumas: [Double] = []
+        var regions: [[Double]] = []
         while let sample = output.copyNextSampleBuffer() {
             guard let picture = CMSampleBufferGetImageBuffer(sample) else { continue }
             CVPixelBufferLockBaseAddress(picture, .readOnly)
@@ -31,19 +33,21 @@ enum CalibrationReader {
             let height = CVPixelBufferGetHeightOfPlane(picture, 0)
             let stride = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
             let bytes = base.assumingMemoryBound(to: UInt8.self)
-            var sum = 0
-            var count = 0
+            var sums = [Int](repeating: 0, count: columns * rows)
+            var counts = sums
             for row in Swift.stride(from: 0, to: height, by: 8) {
+                let regionRow = row * rows / height * columns
                 for column in Swift.stride(from: 0, to: width, by: 8) {
-                    sum += Int(bytes[row * stride + column])
-                    count += 1
+                    let region = regionRow + column * columns / width
+                    sums[region] += Int(bytes[row * stride + column])
+                    counts[region] += 1
                 }
             }
             times.append((CMSampleBufferGetPresentationTimeStamp(sample) - first).seconds)
-            lumas.append(Double(sum) / Double(max(count, 1)) / 255)
+            regions.append(zip(sums, counts).map { Double($0) / Double(max($1, 1)) / 255 })
         }
         if reader.status == .failed { throw reader.error ?? CocoaError(.fileReadUnknown) }
-        return (times, lumas)
+        return (times, regions)
     }
 
     /// The file's first audio track, its channels mixed to one, its sample rate and the position of the first sample
