@@ -1,0 +1,64 @@
+#!/bin/bash
+# Runs as root INSIDE the VM (SIP disabled): installs the test camera
+# (docs/design/end-to-end-tests.md, "The test camera") from the bundle given,
+# as scripts/build-test-camera made it. Turns on system extension developer
+# mode, with the system extension authorization right lifted for that step
+# only, copies the bundle to /Applications, runs its installer in the admin
+# user's GUI session, and then does what a person's approval click does,
+# which the owner approved: the extension activated_enabled in sysextd's
+# database and its staged program executable. The restart that follows in
+# scripts/end-to-end-setup loads it.
+#   guest-install-test-camera <bundle>
+set -euo pipefail
+me="guest-install-test-camera"
+die() { echo "$me: $*" >&2; exit 1; }
+
+[[ $# == 1 ]] || die "usage: $me <MSR Test Camera.app>"
+[[ $EUID == 0 ]] || die "runs as root"
+[[ $(csrutil status) == *disabled* ]] || die "SIP is enabled; the approval cannot be given"
+for tool in security systemextensionsctl launchctl sudo python3 ditto; do
+    command -v "$tool" >/dev/null || die "$tool is not on the PATH"
+done
+bundle="$1"
+installed="/Applications/$(basename "$bundle")"
+identifier="org.schapiro.multiscreenrecorder.testcamera.extension"
+right="com.apple.system-extensions.admin"
+database="/Library/SystemExtensions/db.plist"
+saved_right=$(mktemp)
+trap 'rm -f "$saved_right"' EXIT
+
+security authorizationdb read "$right" >"$saved_right"
+security authorizationdb write "$right" allow
+if ! systemextensionsctl developer on; then
+    security authorizationdb write "$right" <"$saved_right"
+    die "system extension developer mode cannot be turned on"
+fi
+security authorizationdb write "$right" <"$saved_right"
+
+rm -rf "$installed"
+ditto "$bundle" "$installed"
+admin_id=$(id -u admin)
+launchctl asuser "$admin_id" sudo -u admin "$installed/Contents/MacOS/msr-end-to-end" install-test-camera
+
+python3 -I - "$database" "$identifier" <<'PYTHON'
+import plistlib, sys
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+database, identifier = Path(sys.argv[1]), sys.argv[2]
+raw = database.read_bytes()
+data = plistlib.loads(raw)
+entries = [entry for entry in data.get("extensions", []) if entry.get("identifier") == identifier]
+if len(entries) != 1:
+    sys.exit(f"guest-install-test-camera: {database} lists {identifier} {len(entries)} times, not once")
+entry = entries[0]
+if entry.get("state") not in ("activated_waiting_for_user", "activated_enabled"):
+    sys.exit(f"guest-install-test-camera: {identifier} is {entry.get('state')}, not waiting for approval")
+staged = Path(unquote(urlparse(entry["stagedBundleURL"]["relative"]).path)) / "Contents/MacOS/TestCamera"
+if not staged.is_file():
+    sys.exit(f"guest-install-test-camera: the staged program {staged} is missing")
+staged.chmod(0o755)
+entry["state"] = "activated_enabled"
+database.write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY if raw.startswith(b"bplist") else plistlib.FMT_XML))
+print(f"guest-install-test-camera: {identifier} approved, {staged} executable")
+PYTHON

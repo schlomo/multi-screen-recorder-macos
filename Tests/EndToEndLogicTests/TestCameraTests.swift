@@ -1,0 +1,195 @@
+import Foundation
+import Testing
+@testable import EndToEndLogic
+
+@Suite struct TestCameraTests {
+    @Test func theModelCarriesTheProtocolNumber() {
+        #expect(TestCameraProtocol.version(ofModel: TestCameraProtocol.model) == TestCameraProtocol.version)
+        #expect(TestCameraProtocol.version(ofModel: "MSR Test Camera protocol 1") == 1)
+        #expect(TestCameraProtocol.version(ofModel: "FaceTime HD Camera") == nil)
+        let ids = [TestCameraProtocol.camera, TestCameraProtocol.virtualCamera, TestCameraProtocol.feed].map(\.uniqueID)
+        #expect(Set(ids).count == 3)
+        #expect(TestCameraProtocol.camera.isUSB && !TestCameraProtocol.virtualCamera.isUSB && !TestCameraProtocol.feed.isUSB)
+    }
+
+    @Test func aVanishRequestReadsBackWhatItSays() {
+        let request = VanishRequest(milliseconds: 3000, reappearsHeld: .portrait)
+        #expect(request.text == "3000 portrait")
+        #expect(VanishRequest(request.text) == request)
+        for bad in ["", "3000", "-1 portrait", "3000 sideways", "1234567 landscape", "3000 portrait extra"] {
+            #expect(VanishRequest(bad) == nil)
+        }
+    }
+
+    @Test func aPortraitCameraSeesTheMiddleOfTheScreenBoxedInALandscapeFrame() {
+        let capture = ScreenSize(width: 640, height: 360)
+        #expect(CameraPicture.crop(holding: .landscape, capture: capture) == PixelRect(x: 0, y: 0, width: 640, height: 360))
+        #expect(CameraPicture.crop(holding: .portrait, capture: capture) == PixelRect(x: 220, y: 0, width: 202, height: 360))
+        #expect(CameraPicture.place(holding: .landscape, frame: TestCameraProtocol.landscape) == PixelRect(x: 0, y: 0, width: 1280, height: 720))
+        #expect(CameraPicture.place(holding: .portrait, frame: TestCameraProtocol.landscape) == PixelRect(x: 437, y: 0, width: 406, height: 720))
+        #expect(CameraPicture.place(holding: .landscape, frame: TestCameraProtocol.portrait) == PixelRect(x: 0, y: 437, width: 720, height: 406))
+        #expect(CameraPicture.place(holding: .portrait, frame: TestCameraProtocol.portrait) == PixelRect(x: 0, y: 0, width: 720, height: 1280))
+    }
+
+    @Test func drawingScalesToTheNearestSample() {
+        var source: [UInt8] = [1, 2, 3, 4]
+        var target = [UInt8](repeating: 0, count: 16)
+        source.withUnsafeMutableBufferPointer { from in
+            target.withUnsafeMutableBufferPointer { to in
+                let plane = Plane(base: to.baseAddress!, width: 4, height: 4, rowBytes: 4)
+                plane.draw(Plane(base: from.baseAddress!, width: 2, height: 2, rowBytes: 2),
+                           crop: PixelRect(x: 0, y: 0, width: 2, height: 2), into: PixelRect(x: 0, y: 0, width: 4, height: 4))
+            }
+        }
+        #expect(target == [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4])
+    }
+
+    @Test func theFrameCounterReadsBackWhatWasStamped() {
+        let place = CameraPicture.place(holding: .landscape, frame: TestCameraProtocol.landscape)
+        var luma = [UInt8](repeating: 100, count: 1280 * 720)
+        luma.withUnsafeMutableBufferPointer { pointer in
+            FrameCounter.stamp(0xA5C3, into: Plane(base: pointer.baseAddress!, width: 1280, height: 720, rowBytes: 1280), place: place)
+        }
+        let strip = FrameCounter.strip(in: place)
+        let blocks = (0..<FrameCounter.bits).map { luma[strip.y * 1280 + strip.x + $0 * FrameCounter.block + FrameCounter.block / 2] }
+        #expect(FrameCounter.read(blocks) == 0xA5C3)
+        #expect(FrameCounter.read([16, 235]) == nil)
+    }
+
+    @Test func theFrameCounterNamesARepeatAndAGap() {
+        #expect(FrameCounter.failures([5, 6, 7, 8], file: "f").isEmpty)
+        #expect(FrameCounter.failures([65535, 0, 1], file: "f").isEmpty)
+        #expect(FrameCounter.failures([103, 104, 104, 107, nil], file: "f") == [
+            "f: frame 2 shows tick 104 after 104, a repeat",
+            "f: frame 3 shows tick 107 after 104, a gap of 2",
+            "f: frame 4 has no readable counter",
+        ])
+    }
+
+    @Test func theSameSeedDrawsTheSameAndEachStreamItsOwn() {
+        var first = SeededDraws(seed: 42, stream: "camera"), again = SeededDraws(seed: 42, stream: "camera")
+        var other = SeededDraws(seed: 42, stream: "camera-stall")
+        let drawn = (0..<5).map { _ in first.rounded(in: EndToEndValues.pictureDelays) }
+        #expect(drawn == (0..<5).map { _ in again.rounded(in: EndToEndValues.pictureDelays) })
+        #expect(drawn != (0..<5).map { _ in other.rounded(in: EndToEndValues.pictureDelays) })
+        #expect(drawn.allSatisfy { EndToEndValues.pictureDelays.contains($0) && ($0 * 1000).rounded() == $0 * 1000 })
+        // SplitMix64's published first output for the seed 0, so every Mac draws the same.
+        var zero = SeededDraws(seed: 0)
+        #expect(zero.next() == 0xE220_A839_7B1D_CDAF)
+    }
+
+    @Test func aTickShowsTheNewestCaptureAtOrBeforeItsTimeLessTheDelay() {
+        let captured = [1.0, 1.033, 1.066]
+        #expect(TickSchedule.shown(at: 0.99, captured: captured) == nil)
+        #expect(TickSchedule.shown(at: 1.033, captured: captured) == 1)
+        #expect(TickSchedule.shown(at: 1.5, captured: captured) == 2)
+    }
+
+    @Test func aFlashIsARiseOfTheCapturesBrightness() {
+        var trail = FlashTrail()
+        trail.add(time: 1, meanBrightness: 0.1)
+        trail.add(time: 1.1, meanBrightness: 0.2)
+        trail.add(time: 1.2, meanBrightness: 0.9)
+        trail.add(time: 1.3, meanBrightness: 0.1)
+        #expect(trail.onsets == [1.2])
+        #expect(trail.sinceFlash(at: 1.1) == nil)
+        #expect(abs(trail.sinceFlash(at: 1.5)! - 0.3) < 1e-9)
+    }
+
+    @Test func eachSceneEffectChangesThePictureOnlyAsItSays() {
+        let place = PixelRect(x: 0, y: 0, width: 1280, height: 720)
+        let reaction = SceneEffect(kind: .reaction, strength: 0.5, seconds: 0.15)
+        #expect(reaction.block(in: place, at: 5, sinceFlash: 0.1) == nil)
+        #expect(reaction.block(in: place, at: 5, sinceFlash: 0.2) != nil)
+        #expect(reaction.tone(at: 5, sinceFlash: 0.2) == (1, 0))
+        let dip = SceneEffect(kind: .exposureDip, strength: 0.4, seconds: 0.2)
+        #expect(dip.tone(at: 5, sinceFlash: 0.1).gain < 1)
+        #expect(dip.tone(at: 5, sinceFlash: 0.3).gain > 1)
+        #expect(dip.tone(at: 5, sinceFlash: 0.5) == (1, 0))
+        #expect(SceneEffect(kind: .dark, strength: 0.5, seconds: 0).tone(at: 0, sinceFlash: nil) == (0.5, 0))
+        let flicker = SceneEffect(kind: .flicker, strength: 0.1, seconds: 1)
+        #expect(flicker.tone(at: 2, sinceFlash: nil) == flicker.tone(at: 2, sinceFlash: nil))
+        #expect(SceneEffect(kind: .laggingPicture, strength: 0.3, seconds: 0.2).secondPicture! == (0.2, 0.3))
+        #expect(SceneEffect.apply((2, 0), to: 200) == CameraPicture.white)
+        #expect(SceneEffect.apply((0, 0), to: 200) == CameraPicture.black)
+        var draws = SeededDraws(seed: 7)
+        for kind in SceneEffect.Kind.allCases {
+            let effect = SceneEffect.draw(kind, using: &draws)
+            #expect(EndToEndValues.sceneEffects[kind]!.strength.contains(effect.strength))
+        }
+    }
+
+    @Test func theAudioRelayLinePlaysWhatTheTapHeardTheDelayBeforeByTheirTimeStamps() {
+        // 10 samples a second: a sample heard at 1.0 s plays at 1.3 s, whatever block it comes in.
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 0.5, noise: 0, seed: 1, longestBlock: 4)
+        var output = [Float](repeating: 9, count: 4)
+        line.read(&output, frames: 4, at: 1.3)
+        #expect(output == [0, 0, 0, 0], "nothing heard yet")
+        line.write([1, 2, 3, 4], frames: 4, at: 1.0)
+        line.write([5, 6, 7, 8], frames: 4, at: 1.4)
+        line.read(&output, frames: 4, at: 1.3)
+        #expect(output == [0.5, 1, 1.5, 2])
+        line.read(&output, frames: 4, at: 1.9)
+        #expect(output == [3.5, 4, 0, 0], "heard from 1.6 s on, nothing heard after 1.7 s yet")
+        line.read(&output, frames: 4, at: 1.1)
+        #expect(output == [0, 0, 0.5, 1], "silence before the first sample")
+        var noisy = AudioRelayLine(delay: 0, sampleRate: 48_000, gain: 0, noise: 0.1, seed: 9)
+        var heard = [Float](repeating: 0, count: 1000)
+        noisy.read(&heard, frames: 1000, at: 5)
+        #expect(heard.allSatisfy { abs($0) <= 0.1 } && heard.contains { abs($0) > 0.05 })
+    }
+
+    @Test func eachMicrophoneEffectIsItsKind() {
+        var draws = SeededDraws(seed: 3)
+        #expect(MicrophoneEffect.draw(.clean, using: &draws) == MicrophoneEffect(kind: .clean, gain: 1, noise: 0))
+        #expect(MicrophoneEffect.draw(.silence, using: &draws) == MicrophoneEffect(kind: .silence, gain: 0, noise: 0))
+        let low = MicrophoneEffect.draw(.low, using: &draws)
+        #expect(low.noise == 0 && EndToEndValues.microphoneEffects[.low]!.contains(Double(low.gain)))
+        let noise = MicrophoneEffect.draw(.noise, using: &draws)
+        #expect(noise.gain == 1 && noise.noise > 0)
+    }
+
+    @Test func aCalibrationValueIsRightWithinItsToleranceRefusedWhenAbsentElseWrong() throws {
+        let file = try JSONValue(json: Data("""
+            {"cameras": [{"uniqueID": "cam", "pictureDelay": 0.120}],
+             "microphones": [{"uid": "mic", "audioInputDelay": 0.300}, {"uid": "deaf", "measurable": false}]}
+            """.utf8))
+        #expect(CalibrationJudge.camera(file, uniqueID: "cam", truth: 0.150).verdict == .right)
+        #expect(CalibrationJudge.camera(file, uniqueID: "cam", truth: 0.160) == .init(verdict: .wrong, measured: 0.120))
+        #expect(CalibrationJudge.camera(file, uniqueID: "other", truth: 0.1).verdict == .refused)
+        #expect(CalibrationJudge.camera(nil, uniqueID: "cam", truth: 0.1).verdict == .refused)
+        #expect(CalibrationJudge.microphone(file, uid: "mic", truth: 0.310).verdict == .right)
+        #expect(CalibrationJudge.microphone(file, uid: "mic", truth: 0.320).verdict == .wrong)
+        #expect(CalibrationJudge.microphone(file, uid: "deaf", truth: 0.3).verdict == .refused)
+    }
+
+    @Test func theTallyCountsEachVerdictPerEffect() {
+        var tally = CalibrationTally()
+        tally.add("camera dark", .right)
+        tally.add("camera dark", .refused)
+        tally.add("audio input noise", .wrong)
+        #expect(tally.lines == ["audio input noise: 0 right, 0 refused, 1 wrong", "camera dark: 1 right, 1 refused, 0 wrong"])
+    }
+
+    @Test func aFlashStartsWhereTheBrightnessRisesThroughTheMiddle() {
+        let times = (0..<8).map { Double($0) / 30 }
+        #expect(FlashOnsets.onsets(brightness: [0.1, 0.1, 0.9, 0.9, 0.1, 0.5, 0.9, 0.1], times: times) == [times[2], times[5]])
+        #expect(FlashOnsets.onsets(brightness: [0.1, 0.2, 0.1], times: Array(times.prefix(3))).isEmpty)
+    }
+
+    @Test func aFedCameraExpectsAFileOfTheTurnedSizeAfterATakeover() {
+        let expectation = CameraExpectation.fed(
+            startsHeld: .landscape, actions: [(ChangeTimes(asked: 4, done: 4.1), .takeOver)], latestStart: 2, tolerance: 0.5)
+        #expect(expectation.files.map(\.frameSize) == [[1280, 720], [720, 1280]])
+        #expect(expectation.events.map(\.event) == ["camera frame size changed"])
+        let stalled = CameraExpectation.fed(
+            startsHeld: .portrait,
+            actions: [(ChangeTimes(asked: 4, done: 4), .stall(seconds: 3)), (ChangeTimes(asked: 10, done: 10), .stall(seconds: 12))],
+            latestStart: 2, tolerance: 0.5)
+        #expect(stalled.files.map(\.frameSize) == [[720, 1280], [720, 1280]])
+        #expect(stalled.events.map(\.event) == ["camera stalled", "camera stall ended", "camera stalled", "camera stream failed"])
+        let turned = CameraExpectation.fed(
+            startsHeld: .portrait, actions: [(ChangeTimes(asked: 5, done: 5), .turn(to: .landscape))], latestStart: 2, tolerance: 0.5)
+        #expect(turned.files.map(\.frameSize) == [[720, 1280], [1280, 720]])
+    }
+}

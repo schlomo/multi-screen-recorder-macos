@@ -78,7 +78,7 @@ public enum FileCheck {
             fail("timecode track \(timecodes.map { $0.timecode ?? "-" }), expected one with \(file.timecode)")
         }
         switch file.source {
-        case .screen(_, _, let size, let guides):
+        case .screen(_, _, let size, let guides), .camera(_, _, let size, let guides):
             let videos = probed.video
             guard videos.count == 1, let video = videos.first else {
                 fail("\(videos.count) video tracks, expected 1")

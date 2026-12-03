@@ -55,4 +55,62 @@ public enum EndToEndValues {
     public static let holeBelowTonePeak = 0.05
     /// The shortest quiet run counted as a hole: one period of the tone.
     public static let holeSeconds = 0.001
+
+    /// The camera's picture delay a run draws for the test camera, in seconds: about what real cameras show (a
+    /// Logitech BRIO about 70 ms, a DJI Osmo Pocket about 190 ms, the owner's Mac).
+    public static let pictureDelays = 0.030...0.300
+    /// The audio relay's delay a run draws, in seconds, before the relay's own latency: the loopback device's audio input delay is it and that latency.
+    public static let relayDelays = 0.0...0.600
+    /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
+    public static let calibrationFuzzRuns = 5
+    /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.
+    public static let sceneEffects: [SceneEffect.Kind: (strength: ClosedRange<Double>, seconds: ClosedRange<Double>)] = [
+        .motion: (0.5...1.0, 0.8...3.0),
+        .flicker: (0.02...0.08, 0...1),
+        .reaction: (0.4...1.0, 0.12...0.18),
+        .laggingPicture: (0.2...0.5, 0.1...0.4),
+        .exposureDip: (0.2...0.5, 0.15...0.4),
+        .dark: (0.7...0.9, 0...0),
+        .lit: (0.5...0.7, 0...0),
+    ]
+    /// How close a calibration run's value must be to the truth to count as right: one frame of a 30 fps camera for
+    /// the picture delay, half of one for the audio input delay (the owner's words); also how closely a flash and a
+    /// click must line up across the files of a recording on full calibration. A millisecond on top for rounding.
+    public static let cameraCalibrationTolerance = 1.0 / 30 + 0.001
+    public static let microphoneCalibrationTolerance = 1.0 / 60 + 0.001
+    /// How long one `msr calibrate` may take, its ready check and about 20 s of flashes included, in seconds.
+    public static let calibrationRunLimit = 180.0
+    /// The fewest flashes and clicks a line-up must find.
+    public static let lineUpLeast = 3
+    /// The flashes the driver shows on the main screen while `calibration` records: one this long, every period.
+    public static let flashPeriod = 1.5
+    public static let flashLength = 0.3
+    /// A rise of the feed's screen capture's mean brightness (0 to 1) this large from one frame to the next is a flash.
+    public static let flashSeenRise = 0.3
+
+    /// The recorder's camera times (recorder.md, "Cameras"; D74, D76), restated here, not read from the recorder's
+    /// code, in seconds: what the windows of a camera's events and files follow.
+    public enum CameraTimes {
+        /// No frame this long is a stall.
+        public static let stall = 2.0
+        /// No frame this long is a failing stream.
+        public static let frameGap = 10.0
+        /// How often the capture looks for frames: the shorter of the first-frame and the stall limit, a quarter.
+        public static let check = 0.5
+        /// The wait before a failed capture starts again, the first time.
+        public static let restart = 1.0
+        /// A changed camera's settle time, as a screen's.
+        public static let settle = 1.0
+        /// How long a capture's start waits to tell the picture's orientation.
+        public static let startCheck = 1.0
+        /// How often a recording camera's picture is checked for its orientation, and how long a boxed one is confirmed.
+        public static let orientationCheck = 5.0
+        public static let confirm = 2.0
+        /// How long a new file waits for its first frame beyond its window.
+        public static let firstFrame = 1.0
+    }
+    /// The levels each microphone effect is drawn from: the noise's amplitude, the low signal's gain (full scale 1).
+    public static let microphoneEffects: [MicrophoneEffect.Kind: ClosedRange<Double>] = [
+        .clean: 0...0, .noise: 0.02...0.2, .low: 0.005...0.05, .silence: 0...0,
+    ]
 }

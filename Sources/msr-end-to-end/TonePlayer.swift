@@ -4,8 +4,9 @@ import EndToEndLogic
 import Foundation
 import Synchronization
 
-/// Plays the test tone into the loopback device, never into the default
-/// output, so it is not heard on the Mac's speakers. The tone follows each
+/// Plays the test tone into the loopback device, so it is not heard on the
+/// Mac's speakers; only the flash helper plays it on the default output, in
+/// the throwaway VM, whose output is silent. The tone follows each
 /// render cycle's sample time, so a cycle the output skips does not shift
 /// it; every skip and every overload the device tells of is kept as a
 /// playback break.

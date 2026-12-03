@@ -103,7 +103,7 @@ public struct ManifestExpectation: Sendable {
         public var resolution: String
         public var audioMode: String
         public var systemAudio: Bool
-        /// The VM has no camera, so a scenario keeps the default camera mode and no camera file is expected.
+        /// `real` records the test camera, `all-cameras` its virtual device too (docs/design/end-to-end-tests.md, "The test camera").
         public var cameraMode: String
         public var limitCameras: Bool
 
@@ -199,6 +199,8 @@ public struct ManifestExpectation: Sendable {
     public var virtualScreenFiles: [VirtualScreenFile]
     public var virtualScreenEvents: [VirtualScreenEvent]
     public var playedAudioInputs: [PlayedAudioInput]
+    /// Every camera that must have files: no other may.
+    public var cameras: [CameraExpectation]
     /// How far a time the recorder writes may be from the time the driver
     /// saw the change, in seconds, beyond the settle time.
     public var timeTolerance: Double
@@ -216,7 +218,7 @@ public struct ManifestExpectation: Sendable {
     public init(
         app: String, settings: Settings, ending: Ending, stoppedAt: Double, ownScreenCount: Int,
         virtualScreenNames: [String], virtualScreenFiles: [VirtualScreenFile] = [],
-        virtualScreenEvents: [VirtualScreenEvent] = [], playedAudioInputs: [PlayedAudioInput] = [],
+        virtualScreenEvents: [VirtualScreenEvent] = [], playedAudioInputs: [PlayedAudioInput] = [], cameras: [CameraExpectation] = [],
         timeTolerance: Double, finalizeAllowance: Double, settleTime: Double, firstFrameLimit: Double,
         latestCommonStart: Double
     ) {
@@ -230,6 +232,7 @@ public struct ManifestExpectation: Sendable {
         self.virtualScreenFiles = virtualScreenFiles
         self.virtualScreenEvents = virtualScreenEvents
         self.playedAudioInputs = playedAudioInputs
+        self.cameras = cameras
         self.timeTolerance = timeTolerance
         self.finalizeAllowance = finalizeAllowance
         self.settleTime = settleTime

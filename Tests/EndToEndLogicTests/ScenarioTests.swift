@@ -6,7 +6,9 @@ import Testing
     @Test func theNamedScenariosHaveUniqueNamesAndTheirEventsInOrder() {
         let names = Scenario.named.map(\.name)
         #expect(Set(names).count == names.count)
-        #expect(names == ["plain-recording", "virtual-screen", "virtual-screen-stress", "tone", "system-audio", "stop-by-ctrl-c", "stop-by-kill"])
+        #expect(names == ["plain-recording", "virtual-screen", "virtual-screen-stress", "tone", "system-audio", "stop-by-ctrl-c", "stop-by-kill",
+                           "camera", "camera-all", "camera-comes-and-goes", "camera-portrait", "camera-stall", "camera-taken-over",
+                           "calibration", "calibration-fuzz"])
         for scenario in Scenario.named {
             #expect(scenario.events.map(\.at) == scenario.events.map(\.at).sorted())
             #expect(scenario.events.allSatisfy { $0.at < scenario.stopAt })
@@ -23,6 +25,7 @@ import Testing
                 case .switchScreenMode(let serial, let size): sizes[serial]?.now = size
                 case .disconnectScreen(let serial):
                     #expect(sizes[serial].map { $0.first == $0.now } == true)
+                case .camera: break
                 }
             }
         }
@@ -164,7 +167,7 @@ import Testing
                 #expect(connected.insert(spec.serialNumber).inserted)
                 connects[spec.serialNumber, default: 0] += 1
             case .disconnectScreen(let serial): #expect(connected.remove(serial) != nil)
-            case .switchScreenMode: Issue.record("the status window's screens switch no mode")
+            case .switchScreenMode, .camera: Issue.record("the status window's screens switch no mode and touch no camera")
             }
         }
         #expect(connected.count >= 2, "several screens are connected at the capture")
