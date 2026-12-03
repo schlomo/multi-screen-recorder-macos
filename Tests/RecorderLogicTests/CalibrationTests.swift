@@ -79,4 +79,18 @@ import Testing
         #expect(calibration.audioInputDelay(uid: "Razer") == 0.004)
         #expect(calibration.audioInputDelay(uid: "BRIO") == nil)
     }
+
+    /// The system audio's delay against the screens is kept beside the cameras and microphones; a file without it, as
+    /// an older one, has the system audio not calibrated (D94).
+    @Test func theSystemAudioHasItsDelayWhenCalibrated() throws {
+        let calibrated = Calibration(systemAudio: .init(delay: -0.034, measured: "2026-12-03"))
+        #expect(calibrated.audioInputDelay(of: .systemAudio) == -0.034)
+        #expect(Calibration(microphones: [Self.razer]).audioInputDelay(of: .input("Razer")) == 0.004)
+        #expect(Calibration().audioInputDelay(of: .systemAudio) == nil)
+        #expect(try Calibration(json: calibrated.jsonData()) == calibrated)
+        #expect(String(decoding: try Calibration().jsonData(), as: UTF8.self).contains("systemAudio") == false)
+        #expect(Calibration(microphones: [Self.razer]).merging(calibrated).systemAudio == calibrated.systemAudio)
+        #expect(calibrated.merging(Calibration(microphones: [Self.razer])).systemAudio == calibrated.systemAudio)
+        #expect(Calibration.systemAudioDelays == -0.2...0.2)
+    }
 }

@@ -17,8 +17,8 @@ banner, the recording log and the error detail (D64), the timeline file
 (D68), the level meter, the input volume and no audio (D69), cameras,
 camera files and the camera mode (D74), the orientation (D76), the audio
 delay and the lag (D77, D80), recovered (D78), the picture delay, the
-audio input delay, the calibration run, the calibration file and the
-start gate (D94), and the end-to-end
+audio input delay, the system audio delay, the calibration run, the
+calibration file and the start gate (D94), and the end-to-end
 tests' first named scenarios, with the restore file, virtual screens and
 the test tone (D63).
 
@@ -525,16 +525,28 @@ earlier by it as it comes, so its file starts with the sound of the
 common start; the shift applied is the audio file's `audioInputDelay`
 in `recording.json`. Not the audio delay, which is between audio inputs, measured while recording (D94).
 
+## System audio delay
+
+How much later the system audio's sound arrives than the screens'
+pictures of the same moment, in seconds, negative when earlier:
+measured by a calibration run as the median of each calibration tone's
+time in the system audio file less the time its flash appears in the
+screen files, kept at -200 to 200 ms. A calibrated system audio is
+placed earlier by it as an audio input is by its audio input delay; the
+shift applied is the system audio file's `audioInputDelay` in
+`recording.json` (D94). Not the audio delay.
+
 ## Calibration run
 
 `msr calibrate`, or the start window's "Calibrate cameras" button and
 its wizard: the recorder records the settings' sources into a throwaway
 folder while every screen flashes white 10 times, with a countdown to
 the run's end, and the default output plays a calibration tone with each
-flash, then the picture delay of each camera and the audio input delay of
-each microphone are measured and merged into the calibration file. A
-value needs at least 6 of the 10 signals agreeing within a frame of the
-recording, 1/30 s; the result says how many agreed. A source not
+flash, then the picture delay of each camera, the audio input delay of
+each microphone and the system audio delay are measured and merged into
+the calibration file. A value needs at least 6 of the 10 signals agreeing
+within a frame of the recording, 1/30 s; the result, a table with a row
+per source, says how many agreed. A source not
 measured keeps its earlier value (D94).
 
 ## Calibration tone
@@ -550,8 +562,8 @@ played only on a built-in or wired output (D94).
 ## Calibration file
 
 `calibration.json`, beside the settings file: the picture delay of each
-camera per format and the audio input delay of each microphone, each
-with its day; a value outside what a calibration run keeps makes it
+camera per format, the audio input delay of each microphone and the
+system audio delay, each with its day; a value outside what a calibration run keeps makes it
 unreadable. A recording reads it at its start (D94).
 
 ## Recording resolution

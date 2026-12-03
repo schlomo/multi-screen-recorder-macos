@@ -13,7 +13,7 @@ final class CalibrationRun: RecorderObserver {
 
     private let tell: @MainActor (String) -> Void
 
-    /// `tell` gets the run's problems and events as lines, for standard error or the wizard.
+    /// `tell` gets the run's problems as lines, for standard error or the wizard; the recorder's event lines are not told.
     init(tell: @escaping @MainActor (String) -> Void) {
         self.tell = tell
     }
@@ -57,45 +57,10 @@ final class CalibrationRun: RecorderObserver {
     func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {
         if !ofAnEvent { tell(problem.problem) }
     }
-    func recorder(_ recorder: Recorder, eventLine: String, isFailure: Bool) {
-        if isFailure { tell(eventLine) }
-    }
+    func recorder(_ recorder: Recorder, eventLine: String, isFailure: Bool) {}
 }
 
 /// No window shows over the lock screen, so no camera would see a flash.
 struct ScreenLocked: LocalizedError {
     var errorDescription: String? { "The screen is locked: unlock it to calibrate." }
-}
-
-extension CalibrationOutcome {
-    /// The run's result for people: each value measured, then what was not.
-    var text: String {
-        let needed = "fewer than \(CalibrationAnalysis.signalsNeeded) of"
-        var lines = calibration.cameras.map {
-            "\($0.name): picture \(ms($0.pictureDelay)) ms late, \(flashesAgreeing[$0.uniqueID] ?? 0) of \(flashesShown) flashes agree"
-        } + calibration.microphones.map {
-            "\($0.name): sound \(ms($0.audioInputDelay)) ms late, \(tonesAgreeing[$0.uid] ?? 0) of \(tonesAimed) calibration tones agree"
-        }
-        if !camerasNotMeasured.isEmpty {
-            let range = Calibration.pictureDelays
-            lines.append("Not measured, \(needed) \(flashesShown) flashes agree within a frame, or not \(ms(range.lowerBound)) to \(ms(range.upperBound)) ms after them: \(list(camerasNotMeasured)). Point it at a screen and calibrate again.")
-        }
-        if !microphonesNotMeasured.isEmpty {
-            let range = Calibration.audioInputDelays
-            lines.append(tonesPlayed
-                ? "Not measured, \(needed) \(tonesAimed) calibration tones agree within a frame, or not \(ms(range.lowerBound)) to \(ms(range.upperBound)) ms after them: \(list(microphonesNotMeasured))."
-                : "Not measured, no calibration tone is played on a speaker that is not built in or wired: \(microphonesNotMeasured.map(\.name).joined(separator: ", ")).")
-        }
-        return lines.joined(separator: "\n") + "\n"
-    }
-
-    private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
-
-    /// "OsmoPocket4P (4 agree at 212 ms), Logitech BRIO (none found)".
-    private func list(_ sources: [NotMeasured]) -> String {
-        sources.map { source in
-            let best = source.best.map { "\($0.agreeing) \($0.agreeing == 1 ? "agrees" : "agree") at \(ms($0.delay)) ms" } ?? "none found"
-            return "\(source.name) (\(best))"
-        }.joined(separator: ", ")
-    }
 }

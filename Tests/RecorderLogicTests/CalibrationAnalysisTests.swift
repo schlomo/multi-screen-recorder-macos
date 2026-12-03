@@ -127,4 +127,13 @@ import Testing
         let samples = microphoneHearing([(hum, 0.3, 1)])
         #expect(CalibrationAnalysis.tones(samples: samples, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed).isEmpty)
     }
+
+    /// Each flash's time on the screens is the earliest screen file's frame showing it; a flash no screen shows has
+    /// none (D94).
+    @Test func eachFlashIsShownWhereTheEarliestScreenFileShowsIt() {
+        let dell = [2.0333, 2.0667, 3.4333, 4.9333]
+        let builtIn = [2.0667, 3.4, 4.9667]
+        #expect(CalibrationAnalysis.screenFlashes([dell, builtIn], aimed: [2.0, 3.4, 4.9, 6.2]) == [2.0333, 3.4, 4.9333])
+        #expect(CalibrationAnalysis.screenFlashes([], aimed: [2.0]).isEmpty)
+    }
 }

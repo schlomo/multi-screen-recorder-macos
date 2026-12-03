@@ -1,0 +1,100 @@
+/// One row of a calibration run's result (D94), in the wizard and in `msr calibrate`'s output: a recorded camera's
+/// picture, an audio input's sound or the system audio's, its delay when kept, how many signals agreed and what came of it.
+public struct CalibrationResultRow: Equatable, Sendable {
+    public static let columns = ["Source", "Delay", "Agree", "Result"]
+    /// Delay of a value not kept, and Agree where no signal could be looked for.
+    static let none = "–"
+
+    public enum Result: Equatable, Sendable {
+        case calibrated
+        /// The system audio's delay is within a frame of the screens'.
+        case inSyncWithTheScreens
+        /// No flash seen, or no calibration tone heard.
+        case noSignal
+        /// Fewer than `CalibrationAnalysis.signalsNeeded` agree.
+        case disagree
+        /// The signals agree on this delay, outside what a calibration run keeps.
+        case notPlausible(Double)
+        /// No calibration tone was played: the sound output is not built in or wired.
+        case noTonePlayed
+        /// A camera's file is missing or cannot be read.
+        case noPictureRecorded
+        /// The system audio has no screen file to compare with.
+        case noScreenRecorded
+    }
+
+    public var source: SourceCell
+    /// The largest group of agreeing signals; nil when none was found.
+    public var agreement: CalibrationAnalysis.Agreement?
+    /// How many signals were looked for; nil when none could be.
+    public var signals: Int?
+    public var result: Result
+
+    /// A source whose signals were looked for, judged by its agreement and the values a calibration run keeps.
+    public init(source: SourceCell, agreement: CalibrationAnalysis.Agreement?, signals: Int, range: ClosedRange<Double>) {
+        self.source = source
+        self.agreement = agreement
+        self.signals = signals
+        result = if let agreement, CalibrationAnalysis.accepts(agreement, within: range) {
+            source.kind == .systemAudio && abs(agreement.delay) <= CalibrationAnalysis.agreement ? .inSyncWithTheScreens : .calibrated
+        } else if let agreement {
+            agreement.agreeing < CalibrationAnalysis.signalsNeeded ? .disagree : .notPlausible(agreement.delay)
+        } else {
+            .noSignal
+        }
+    }
+
+    /// A source none of whose signals could be looked for.
+    public init(source: SourceCell, result: Result) {
+        self.source = source
+        agreement = nil
+        signals = nil
+        self.result = result
+    }
+
+    /// The delay kept: nil unless calibrated.
+    public var keptDelay: Double? {
+        switch result {
+        case .calibrated, .inSyncWithTheScreens: agreement?.delay
+        default: nil
+        }
+    }
+
+    public var delayText: String { keptDelay.map { "\(Self.ms($0)) ms" } ?? Self.none }
+
+    /// "10 of 10"; for a value not kept its largest group, "0 of 10" when none was found.
+    public var agreeText: String { signals.map { "\(agreement?.agreeing ?? 0) of \($0)" } ?? Self.none }
+
+    public var resultText: String {
+        let isCamera = source.kind == .camera
+        return switch result {
+        case .calibrated: "calibrated"
+        case .inSyncWithTheScreens: "in sync with the screens"
+        case .noSignal where isCamera: "saw no flash: point it at a screen, or let the screen reflect back into the camera"
+        case .noSignal where source.kind == .systemAudio: "heard no calibration tone"
+        case .noSignal: "heard no calibration tone: is it on and can it hear the speaker?"
+        case .disagree: isCamera ? "the flashes disagree: calibrate again" : "the calibration tones disagree: calibrate again"
+        case .notPlausible(let delay): "not plausible (\(Self.ms(delay)) ms): calibrate again"
+        case .noTonePlayed: "no calibration tone played: the sound output is not built in or wired"
+        case .noPictureRecorded: "no picture recorded: calibrate again"
+        case .noScreenRecorded: "no screen recorded to compare with"
+        }
+    }
+
+    /// A cell per column, Source as text.
+    public var cells: [String] { [source.text, delayText, agreeText, resultText] }
+
+    /// What `msr calibrate` prints: the rows under the header, their columns aligned.
+    public static func text(_ rows: [CalibrationResultRow]) -> String {
+        let table = [columns] + rows.map(\.cells)
+        let widths = columns.indices.map { column in table.map { $0[column].count }.max() ?? 0 }
+        func line(_ cells: [String]) -> String {
+            let last = cells.count - 1
+            return (cells.indices.dropLast().map { padded(cells[$0], widths[$0]) } + [cells[last]]).joined(separator: "  ")
+        }
+        let rule = String(repeating: "─", count: widths.reduce(0, +) + 2 * (widths.count - 1))
+        return ([line(columns), rule] + rows.map { line($0.cells) }).joined(separator: "\n") + "\n"
+    }
+
+    private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
+}

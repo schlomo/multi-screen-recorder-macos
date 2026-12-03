@@ -54,4 +54,14 @@ import Testing
         #expect(short < TableLayout.sourceWidth(names: ["CalDigit Thunderbolt 3 Audio"]))
         #expect(short >= measured(WhatWillBeRecorded.columns[0]))
     }
+
+    /// The calibration result's Delay and Agree columns hold their widest content and header (D94).
+    @Test func eachFixedCalibrationColumnHoldsItsWidestContent() {
+        #expect(TableLayout.calibrationColumnWidths.count == 2)
+        for (offset, width) in TableLayout.calibrationColumnWidths.enumerated() {
+            #expect(width >= measured(CalibrationResultRow.columns[offset + 1]))
+            for text in [["-888 ms", "–"], ["88 of 88", "–"]][offset] { #expect(width >= measured(text), Comment(rawValue: text)) }
+        }
+        #expect(TableLayout.calibrationResultWidth >= measured("in sync with the screens"))
+    }
 }

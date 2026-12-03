@@ -1061,10 +1061,9 @@ public final class Recorder {
             control = devices.inputVolume(uid, name)
             followInputVolume(uid, name: name, control: control, captureNumber: number)
         }
-        let audioInputDelay: Double? = if case .input(let uid) = id { calibration.audioInputDelay(uid: uid) } else { nil }
         let capture = AudioCapture(
             id: id, number: sourceNumber, name: name, source: source, context: context, guides: guides, reports: reports,
-            inputVolume: { [control] in control?.read() }, audioInputDelay: audioInputDelay, delays: audioDelayFeed)
+            inputVolume: { [control] in control?.read() }, audioInputDelay: calibration.audioInputDelay(of: id), delays: audioDelayFeed)
         audioCaptures[id] = (number, capture)
         capture.start()
     }

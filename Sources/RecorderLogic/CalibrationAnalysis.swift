@@ -44,6 +44,12 @@ public enum CalibrationAnalysis {
         return lumas.indices.dropFirst().filter { lumas[$0] - lumas[$0 - 1] >= (high - low) / 2 }.map { times[$0] }
     }
 
+    /// For each aimed flash, the earliest frame any screen file shows it in, within the search window after it: the
+    /// screens flash at once. `screens` are each screen file's flashes; a flash no screen shows has none.
+    public static func screenFlashes(_ screens: [[Double]], aimed: [Double]) -> [Double] {
+        aimed.compactMap { time in screens.joined().filter { $0 >= time - earliest && $0 <= time + longestDelay }.min() }
+    }
+
     /// For each aimed time, where the calibration tone starts in the sound shortly after it: the best match of the
     /// tone's shape, when it matches at least `toneMatchNeeded`. A cough, a key press or an echo has another shape.
     public static func tones(samples: [Float], start: Double, sampleRate: Double, aimed: [Double]) -> [Double] {

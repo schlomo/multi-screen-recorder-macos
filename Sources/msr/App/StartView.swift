@@ -253,19 +253,19 @@ struct WhatWillBeRecordedView: View {
                 ForEach(Array(section.screenRows.enumerated()), id: \.offset) { index, screenRow in
                     row(screenRow)
                         .foregroundStyle(screenRow.isRecorded ? .primary : .tertiary)
-                        .background(stripe(index))
+                        .background(Self.stripe(index))
                 }
                 if !section.screenRows.isEmpty { Divider() }
                 ForEach(Array(section.cameraRows.enumerated()), id: \.offset) { index, cameraRow in
                     row(cameraRow)
                         .foregroundStyle(cameraRow.isRecorded ? .primary : .tertiary)
-                        .background(stripe(section.screenRows.count + index))
+                        .background(Self.stripe(section.screenRows.count + index))
                 }
                 if !section.cameraRows.isEmpty { Divider() }
                 ForEach(Array(section.audioRows.enumerated()), id: \.offset) { index, audioRow in
                     row(audioRow)
                         .foregroundStyle(audioRow.isRecorded ? .primary : .tertiary)
-                        .background(stripe(section.screenRows.count + section.cameraRows.count + index))
+                        .background(Self.stripe(section.screenRows.count + section.cameraRows.count + index))
                 }
                 if let totalRow = section.totalRow {
                     Divider()
@@ -294,7 +294,7 @@ struct WhatWillBeRecordedView: View {
         TableLayout.sourceWidth(names: (section.screenRows + section.cameraRows + section.audioRows).compactMap { $0.source?.name })
     }
 
-    private func stripe(_ index: Int) -> Color {
+    static func stripe(_ index: Int) -> Color {
         Color(nsColor: NSColor.alternatingContentBackgroundColors[index % NSColor.alternatingContentBackgroundColors.count])
     }
 

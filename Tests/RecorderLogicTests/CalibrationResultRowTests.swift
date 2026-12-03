@@ -1,0 +1,73 @@
+import Testing
+@testable import RecorderLogic
+
+/// A calibration run's result (D94): a row per recorded camera, audio input and the system audio, its delay when kept,
+/// how many signals agreed and what came of it.
+@Suite struct CalibrationResultRowTests {
+    private let osmo = SourceCell.camera(1, name: "OsmoPocket4P")
+    private let osmoMicrophone = SourceCell.audioInput(2, name: "OsmoPocket4P")
+    private let system = SourceCell.systemAudio(isRecorded: true)
+
+    private func camera(_ delay: Double, agreeing: Int) -> CalibrationResultRow {
+        CalibrationResultRow(source: osmo, agreement: .init(delay: delay, agreeing: agreeing), signals: 10, range: Calibration.pictureDelays)
+    }
+
+    private func microphone(_ agreement: CalibrationAnalysis.Agreement?) -> CalibrationResultRow {
+        CalibrationResultRow(source: osmoMicrophone, agreement: agreement, signals: 10, range: Calibration.audioInputDelays)
+    }
+
+    private func systemAudio(_ agreement: CalibrationAnalysis.Agreement?) -> CalibrationResultRow {
+        CalibrationResultRow(source: system, agreement: agreement, signals: 10, range: Calibration.systemAudioDelays)
+    }
+
+    @Test func aCameraIsCalibratedOrToldWhyNot() {
+        #expect(camera(0.1884, agreeing: 10).cells == ["Camera 1 - OsmoPocket4P", "188 ms", "10 of 10", "calibrated"])
+        #expect(camera(0.1884, agreeing: 10).keptDelay == 0.1884)
+        #expect(camera(0.2, agreeing: 3).cells == ["Camera 1 - OsmoPocket4P", "–", "3 of 10", "the flashes disagree: calibrate again"])
+        #expect(camera(0.2, agreeing: 3).keptDelay == nil)
+        #expect(camera(0.609, agreeing: 8).cells == ["Camera 1 - OsmoPocket4P", "–", "8 of 10", "not plausible (609 ms): calibrate again"])
+        let none = CalibrationResultRow(source: osmo, agreement: nil, signals: 10, range: Calibration.pictureDelays)
+        #expect(none.cells == [
+            "Camera 1 - OsmoPocket4P", "–", "0 of 10",
+            "saw no flash: point it at a screen, or let the screen reflect back into the camera",
+        ])
+        let unread = CalibrationResultRow(source: osmo, result: .noPictureRecorded)
+        #expect(unread.cells == ["Camera 1 - OsmoPocket4P", "–", "–", "no picture recorded: calibrate again"])
+    }
+
+    @Test func aMicrophoneIsCalibratedOrToldWhyNot() {
+        #expect(microphone(.init(delay: -0.012, agreeing: 9)).cells == ["Audio 2 - OsmoPocket4P", "-12 ms", "9 of 10", "calibrated"])
+        #expect(microphone(.init(delay: 0.5, agreeing: 5)).result == .disagree)
+        #expect(microphone(.init(delay: 0.5, agreeing: 5)).resultText == "the calibration tones disagree: calibrate again")
+        #expect(microphone(.init(delay: 0.81, agreeing: 10)).resultText == "not plausible (810 ms): calibrate again")
+        #expect(microphone(nil).resultText == "heard no calibration tone: is it on and can it hear the speaker?")
+        let noTone = CalibrationResultRow(source: osmoMicrophone, result: .noTonePlayed)
+        #expect(noTone.cells == [
+            "Audio 2 - OsmoPocket4P", "–", "–", "no calibration tone played: the sound output is not built in or wired",
+        ])
+    }
+
+    @Test func theSystemAudioIsInSyncWithTheScreensOrCalibratedOrToldWhyNot() {
+        #expect(systemAudio(.init(delay: 1.0 / 30, agreeing: 10)).cells == ["Audio 0 - System", "33 ms", "10 of 10", "in sync with the screens"])
+        #expect(systemAudio(.init(delay: -0.034, agreeing: 10)).resultText == "calibrated")
+        #expect(systemAudio(.init(delay: -0.034, agreeing: 10)).keptDelay == -0.034)
+        #expect(systemAudio(nil).resultText == "heard no calibration tone")
+        #expect(systemAudio(.init(delay: 0, agreeing: 4)).resultText == "the calibration tones disagree: calibrate again")
+        #expect(systemAudio(.init(delay: 0.201, agreeing: 10)).resultText == "not plausible (201 ms): calibrate again")
+        #expect(CalibrationResultRow(source: system, result: .noScreenRecorded).cells == [
+            "Audio 0 - System", "–", "–", "no screen recorded to compare with",
+        ])
+    }
+
+    @Test func theTerminalShowsTheRowsInAlignedColumns() {
+        let rows = [camera(0.1884, agreeing: 10), systemAudio(.init(delay: 0.004, agreeing: 10)), microphone(nil)]
+        #expect(CalibrationResultRow.text(rows) == """
+            Source                   Delay   Agree     Result
+            ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+            Camera 1 - OsmoPocket4P  188 ms  10 of 10  calibrated
+            Audio 0 - System         4 ms    10 of 10  in sync with the screens
+            Audio 2 - OsmoPocket4P   –       0 of 10   heard no calibration tone: is it on and can it hear the speaker?
+
+            """)
+    }
+}

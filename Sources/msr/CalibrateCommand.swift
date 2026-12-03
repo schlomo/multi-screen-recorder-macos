@@ -8,8 +8,10 @@ extension CommandLineInterface {
     struct Calibrate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Measure how late each camera's picture and each microphone's sound come, so recordings are lip-synced.",
-            discussion: "Runs the ready check and asks you to point every camera at a screen and press Return. Then the screens flash "
+            discussion: "Runs the ready check and asks you to turn every camera so it can see a screen and press Return; a laptop's own "
+                + "camera sees the screen's reflection, brightness up, a sheet of paper in front of you. Then the screens flash "
                 + "white for about 20 seconds, with a calibration tone from the speaker each time, while it records into a throwaway folder. "
+                + "It prints a table of each camera, audio input and the system audio with its delay, how many signals agreed and the result. "
                 + "What it measured goes into the calibration file beside the settings. A camera without a value is recorded as it comes. "
                 + "Exits 0 when every camera was measured, 1 when not ready, 3 when a camera was not measured or the run failed.")
 
@@ -69,7 +71,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             return recordingEndedWithErrorExitCode
         }
         if !command.unattended {
-            printError("Turn each camera so it can see a screen, then press Return.\n")
+            printError("Turn each camera so it can see a screen (a laptop's own camera: brightness up, a sheet of paper in front of you), then press Return.\n")
             _ = await Task.detached { readLine() }.value
         }
         printError("Calibrating…\n")
@@ -77,8 +79,8 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             let outcome = try await CalibrationRun { printError($0 + "\n") }
                 .run(settings: settings, homeFolder: home, readyCheckFacts: facts)
             try CalibrationFile(homeFolder: home).save(merging: outcome.calibration)
-            printError(outcome.text)
-            return outcome.camerasNotMeasured.isEmpty ? 0 : recordingEndedWithErrorExitCode
+            printError(CalibrationResultRow.text(outcome.rows))
+            return outcome.everyCameraMeasured ? 0 : recordingEndedWithErrorExitCode
         } catch {
             printError("Error: \(ErrorDetail(error).text)\n")
             return recordingEndedWithErrorExitCode
