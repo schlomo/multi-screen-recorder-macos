@@ -18,25 +18,26 @@ that gets fixed before it ships.
 **How:** check preconditions before doing work, not mid-way through.
 In shell this means `set -euo pipefail`; in any language it means no
 catch-all that continues, and errors to the error stream, not the
-output stream.
+output stream. The one exception is our own files: see the next
+principle.
 
 ## Our own files never stop a person
 
-**Rule:** a file the program wrote and reads back (its settings, its
-state, its calibration) keeps every part it understands; a bad entry is
-dropped and named once; a file that cannot be read at all is renamed
-aside (`<name>.unreadable-<date>-<time>`), the program starts fresh and
-says once, in plain words, what happened and where the old file is.
-Nothing asks a person to edit or delete a file. A renamed file is kept,
-never deleted.
+**Rule:** our own files, those beside the settings (the settings,
+the state, the calibration), keep every part they understand. A bad
+entry is dropped; a file that cannot be read is treated as none. Before
+a cleaned or new file replaces it, the original is set aside, renamed
+`<name>.set-aside-<date>-<time>`; the damage is told once, in plain
+words, on screen and in the log, with where the old file is. Nothing
+asks a person to edit or delete a file; a set-aside file is kept, never
+deleted. A recording's own files are not covered: they are the
+person's work.
 **Why:** a person without technical skills must never be stuck on our
 own data; damage to it is our problem, not theirs. "Fail early and
-loudly" still holds for what a person gives us and for the system:
-this rule covers only our own files, and "loudly" here means named once,
-on screen and in the log.
+loudly" still holds for what a person gives us and for the system.
 **How:** read per entry, not per file; validate each entry and drop
-what fails, telling it once; on a file that is not readable at all,
-rename it aside before writing a new one. Test each file with a damaged
+what fails with its reason; set the original aside before writing the
+cleaned file or a new one. Test each file with a damaged
 entry and with an unreadable file.
 
 ## Trust the PATH

@@ -3764,3 +3764,14 @@ architect's reading.
   once; the aside name's timestamp is in local time. D44's "no repair
   on read" for the settings file holds except for renaming aside a file
   that is not a JSON object.
+- **Tightened after review (2026-12-03), the architect's, within the
+  owner's yes:** the rule covers the three files beside the settings,
+  not a recording's files; "Fail early and loudly" names it as its one
+  exception. Every damage sets the original aside, also a dropped entry,
+  before the cleaned file is written, so it is told once and its raw
+  entries are kept; the aside name is `<name>.set-aside-<stamp>` for
+  every case. Any read failure of an existing file sets it aside, the
+  settings file's too; a settings key not understood stays as D44 has
+  it (named, the file not rewritten on read). The notes are told on
+  screen (an alert at the app's start, standard error for a command)
+  and in the log (the recording log during a recording).
