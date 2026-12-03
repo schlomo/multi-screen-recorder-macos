@@ -3695,15 +3695,17 @@ architect's reading.
   - A screen file starts with the frame held from before the common
     start, so its first frames, up to about 0.2 s, show the starting sign: recorded
     as is, by the owner's "maximum coverage wins".
-  - Every audio file is padded to the stop moment only when its last
-    sound is within the no-audio time (10 s) of it, in pieces of at
-    most `RecorderValues.stopPaddingChunk` (1 s). A longer gap means the
-    capture delivered nothing (10 s of delivered silence already ends
-    the file by a "no audio" event; the system audio has no such
-    check): the file ends at its last sound and an `audio input gap`
-    event at Stop tells the missing seconds, so a capture stalled for an
-    hour cannot cost gigabytes at Stop (no one is told while recording:
-    backlog item 57).
+  - An audio file's shortfall at Stop (its sound ending before the stop
+    moment) is treated like a gap while recording: above the gap
+    tolerance (32 ms) it is told by an `audio input gap` event whose
+    `at` is the stop moment and `length` the shortfall; within the
+    no-audio time (10 s) it is padded with silence, in pieces of at most
+    `RecorderValues.stopPaddingChunk` (1 s); beyond it the file ends at
+    its last sound, so a capture stalled for an hour cannot cost
+    gigabytes at Stop. A longer shortfall means the capture delivered
+    nothing, as 10 s of delivered silence already ends the file by a
+    "no audio" event. Nobody is told while recording (backlog item 57).
+    The end-to-end checks fail on a gap of the system audio.
   - An input left out of the mix because its calibration no longer fits
     has its own Sync state, "calibrate again", not "out of sync".
   - A calibrated input taking over the reference leaves an uncalibrated
@@ -3720,5 +3722,6 @@ architect's reading.
     calibrate again").
   - An audio file a calibration run cannot read gives its row "no sound
     recorded: calibrate again" and the other rows are kept; camera rows
-    are in camera number order. The system audio delay's names in code
+    and audio input rows are in number order; a recorded camera,
+    microphone or system audio without a file gets a row. The system audio delay's names in code
     are neutral (`Calibration.delay(of:)`, `calibratedDelay`).
