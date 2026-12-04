@@ -94,6 +94,15 @@ public enum PictureDelayTruth {
     public static func frameTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {
         feedFrames.compactMap { number in counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] } }
     }
+
+    /// The median over the feed frames of where the camera file first shows each (`frameTimes`) less its stamp
+    /// (`stamps`, alike in order, on the same clock); nil when the file shows none.
+    public static func placement(ofFeedFrames feedFrames: [Int], stamps: [Double], counters: [Int?], times: [Double]) -> Double? {
+        let offsets = zip(feedFrames, stamps).compactMap { number, stamp in
+            counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] - stamp }
+        }.sorted()
+        return offsets.isEmpty ? nil : offsets[offsets.count / 2]
+    }
 }
 
 /// ffprobe's list of a video track's frame times, `-show_entries frame=pts_time -of csv=p=0`.

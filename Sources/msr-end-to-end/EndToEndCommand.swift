@@ -14,7 +14,7 @@ struct EndToEndCommand: ParsableCommand {
             """,
         subcommands: [
             Run.self, AppWindowsCommand.self, Restore.self, State.self, VirtualScreenCommand.self, SwitchMode.self,
-            InstallTestCamera.self, TestCameraCommand.self, FlashHelper.self, RelayMarks.self,
+            InstallTestCamera.self, TestCameraCommand.self, FlashHelper.self, RelayMarks.self, QuietHost.self,
         ],
         defaultSubcommand: Run.self)
 
@@ -110,6 +110,11 @@ struct Run: ParsableCommand {
             }
             let began = Date()
             do {
+                if let busy = try driver.audioBusy(before: scenario) {
+                    tally.notRun()
+                    RunLog.out("NOT RUN  \(scenario.name) (seed \(seed)): host busy: \(busy)")
+                    continue
+                }
                 let failures = try driver.run(scenario)
                 let seconds = Int(Date().timeIntervalSince(began).rounded())
                 let folder = scratchFolder.appending(path: scenario.name)
@@ -150,6 +155,9 @@ struct Run: ParsableCommand {
         case .failed(let lines):
             for line in lines { RunLog.error(line) }
             throw ExitCode.failure
+        case .notRun(let lines):
+            for line in lines { RunLog.out(line) }
+            throw ExitCode(QuietHost.busyExit)
         }
     }
 

@@ -75,6 +75,7 @@ swift build -c release --product msr-end-to-end
 driver="$(swift build -c release --show-bin-path)/msr-end-to-end"
 app="Multi Screen Recorder.app"
 
+"$driver" wait-for-quiet-host
 tart clone "$image_vm" "$scratch_vm"
 vm_start "$scratch_vm"
 guest "mkdir -p '$guest_app_root/build'"

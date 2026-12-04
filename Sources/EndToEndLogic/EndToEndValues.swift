@@ -77,6 +77,21 @@ public enum EndToEndValues {
         case .clickLineUp, .lipSync: records ? 1 : 0
         }
     }
+    /// The host's 1-minute load above which no VM starts (`HostBusy`): half the owner's Mac's 12 cores. The run whose
+    /// relay slipped 109 times, with two mid-run audio shifts, ran while the 5-minute load climbed from 19 to 22;
+    /// runs started at 6 or less and left alone judged their microphone in 5 of 6 runs or more (2026-12-04).
+    public static let hostLoadLimit = 6.0
+    /// How long the host waits for its load to fall to the limit, and how often it looks.
+    public static let hostQuietWait = 600.0
+    public static let hostLoadPoll = 10.0
+    /// A calibration scenario's probe of the VM's audio before it runs: the relay's slips in `probeSeconds` at most
+    /// `probeSlipLimit`. Runs that judged their microphone slipped 0 to 4 times in about 25 s, the busy ones 22 to
+    /// 109 (2026-12-04): 1 slip in 3 s is the quiet rate's bound, 2 the busy rate's least.
+    public static let probeSeconds = 3.0
+    public static let probeSlipLimit = 1
+    /// How often the probe is tried, `probeRetryWait` apart, before the scenario is not run.
+    public static let probeTries = 3
+    public static let probeRetryWait = 20.0
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5
     /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.
