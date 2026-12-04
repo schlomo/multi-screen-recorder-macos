@@ -51,10 +51,10 @@ private final class Flashes: NSObject {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw DriverError("no Metal device for the flash window")
         }
+        guard let frame = NSScreen.screens.first?.frame else { throw DriverError("no screen for the flash window") }
         self.queue = queue
         self.firstSample = firstSample
         NSApplication.shared.setActivationPolicy(.accessory)
-        let frame = NSScreen.screens.first?.frame ?? .zero
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = true

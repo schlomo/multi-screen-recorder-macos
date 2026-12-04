@@ -72,6 +72,9 @@ final class AudioRelay {
     /// When each loud sound the tap heard started (`AudioRelayLine.onsets`).
     var onsets: [Double] { line.mutex.withLock { $0.onsets } }
 
+    /// When the relay wrote each onset's sound into the loopback device (`AudioRelayLine.copies`).
+    var copies: [Double] { line.mutex.withLock { $0.copies } }
+
     func start() throws {
         let line = self.line
         try add(aggregate) { input, inputTime, _, _ in

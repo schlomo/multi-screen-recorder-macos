@@ -103,3 +103,35 @@ public enum FfprobeFrames {
         csv.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: ",").first.flatMap { Double($0) } }
     }
 }
+
+/// How many of a scenario's checks of one kind were judged, and why the others were not: a skip is the rig's (the
+/// VM's audio shifted, the relay's tap went unheard), so skips alone never make a scenario pass.
+public struct JudgedCount: Sendable, Equatable {
+    public enum Kind: String, Sendable, CaseIterable {
+        case cameraRuns = "camera runs"
+        case microphoneRuns = "microphone runs"
+        case clickLineUp = "click line-up"
+        case lipSync = "lip sync"
+    }
+
+    public var kind: Kind
+    public private(set) var judged = 0
+    public private(set) var skips: [String] = []
+
+    public init(_ kind: Kind) { self.kind = kind }
+
+    public mutating func judge() { judged += 1 }
+    public mutating func skip(_ why: String) { skips.append(why) }
+
+    /// "microphone runs: 5 judged, 1 skipped (the VM's audio shifted)".
+    public var line: String {
+        "\(kind.rawValue): \(judged) judged, \(skips.count) skipped" + (skips.isEmpty ? "" : " (\(skips.joined(separator: "; ")))")
+    }
+
+    /// The failure when fewer than `least` were judged.
+    public func failure(least: Int) -> String? {
+        guard judged < least else { return nil }
+        return "\(kind.rawValue): too few judged: \(judged) of \(judged + skips.count), at least \(least), the rig's: "
+            + (skips.isEmpty ? "none skipped" : skips.joined(separator: "; "))
+    }
+}

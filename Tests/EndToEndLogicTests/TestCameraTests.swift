@@ -87,6 +87,15 @@ import Testing
         #expect(zero.next() == 0xE220_A839_7B1D_CDAF)
     }
 
+    /// The recording after calibration lines up only what a delay moves by more than the tolerance: with a picture
+    /// delay of one frame (seed 11, 2026-12-04) a delay not applied in the camera file still lined up.
+    @Test func theRecordedRunsDelaysAreLargeEnoughThatOneNotAppliedShows() {
+        #expect(EndToEndValues.recordedFeedDelays.lowerBound > 2 * EndToEndValues.cameraCalibrationTolerance)
+        #expect(EndToEndValues.recordedRelayDelays.lowerBound > 2 * EndToEndValues.microphoneCalibrationTolerance)
+        #expect(EndToEndValues.feedDelays.contains(EndToEndValues.recordedFeedDelays.lowerBound))
+        #expect(EndToEndValues.relayDelays.contains(EndToEndValues.recordedRelayDelays.lowerBound))
+    }
+
     @Test func aFeedFrameShowsTheNewestCaptureAtOrBeforeItsTimeLessTheDelay() {
         let captured = [1.0, 1.033, 1.066]
         #expect(FeedFrameSchedule.shown(at: 0.99, captured: captured) == nil)
@@ -164,6 +173,45 @@ import Testing
         #expect(abs(line.largestSlip - 0.023) < 1e-9)
     }
 
+    /// Each loud sound's copy: when the relay wrote it into the loopback device, by that device's time stamps, so its
+    /// delay per sound is that less its onset; a tap block re-timed after it moves the copy, not the onset (seed 12,
+    /// 2026-12-04: a run's tones relayed 66 ms early from the third on).
+    @Test func theAudioRelayLineKeepsWhenItWroteEachLoudSoundsCopy() {
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 1, noise: 0, seed: 1, longestBlock: 4)
+        var output = [Float](repeating: 0, count: 4)
+        line.write([0, 0, 0.9, 0], frames: 4, at: 1.0)
+        line.read(&output, frames: 4, at: 1.3)
+        #expect(line.onsets == [1.2])
+        #expect(line.copies == [1.5])
+        line.write([0, 0, 0, 0], frames: 4, at: 1.4)
+        line.write([0, 0, 0, 0.9], frames: 4, at: 1.8)
+        line.write([0, 0, 0, 0], frames: 4, at: 2.2 + 0.2)
+        line.read(&output, frames: 4, at: 2.1)
+        line.read(&output, frames: 4, at: 2.5)
+        #expect(line.onsets == [1.2, 2.1])
+        #expect(line.copies.count == 2 && abs(line.copies[1] - 2.6) < 1e-9, "the later block's time stamp, 0.2 s late, moved it 0.2 s later")
+    }
+
+    /// A calibration tone peaks at 0.3 of full scale (`CalibrationAnalysis.toneLevel`): the relay must hear it start,
+    /// as at 0.5 it heard none (2026-12-04, every run "copied no sound").
+    @Test func theAudioRelayLineHearsACalibrationTone() {
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 1, noise: 0, seed: 1, longestBlock: 4)
+        line.write([0, 0, 0.29, -0.3], frames: 4, at: 1.0)
+        #expect(line.onsets == [1.2])
+    }
+
+    /// The relay's delay over a run's tones is the median of each copy less its onset; a run whose tones the relay
+    /// delayed apart by more than half a frame has none (seed 12, 2026-12-04: saved 0.2655 s against 0.3316 s).
+    @Test func theRelaysDelayOverARunIsJudgedOnlyWhenItsTonesAgree() {
+        let even = RelayDelay.measure(onsets: [1, 2, 3], copies: [1.3, 2.3001, 3.2999])
+        #expect(even.delay.map { abs($0 - 0.3) < 1e-9 } == true)
+        let apart = RelayDelay.measure(onsets: [1, 2, 3], copies: [1.3, 2.3, 3.234])
+        #expect(apart.delay == nil)
+        #expect(abs(apart.spread - 0.066) < 1e-9)
+        #expect(RelayDelay.measure(onsets: [1, 2], copies: [1.3]).delay.map { abs($0 - 0.3) < 1e-9 } == true, "a copy not yet written")
+        #expect(RelayDelay.measure(onsets: [], copies: []).delay == nil)
+    }
+
     /// The tap stamps what it hears about 21 ms later than the output plays it (once 11 ms earlier, measured
     /// 2026-12-04): the line keeps when each loud sound starts by the tap's time stamps, to measure that per start.
     @Test func theAudioRelayLineKeepsWhenEachLoudSoundStarts() {
@@ -198,12 +246,39 @@ import Testing
     @Test func eachTonesShiftIsItsSystemAudioOnsetLessItsAimedTimeAndTheTapOffset() {
         let aimed = [5.0, 6.4, 7.7]
         let onsets = [5.0213, 5.4, 6.4210, 7.6894, 7.9]
-        let shifts = AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: 0.0213)
+        let shifts = AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: 0.0213, from: 0)
         #expect(shifts.count == 3)
         #expect(zip(shifts, [0, -0.0003, -0.0319]).allSatisfy { abs($0 - $1) < 1e-9 })
-        #expect(AudioShift.shifts(aimed: [9.0], onsets: onsets, tapOffset: 0.0213).isEmpty, "a tone not heard")
+        #expect(AudioShift.shifts(aimed: [9.0], onsets: onsets, tapOffset: 0.0213, from: 0).isEmpty, "a tone not heard")
         #expect(AudioShift.shifted(shifts).map { abs($0 + 0.0319) < 1e-9 } == true)
         #expect(AudioShift.shifted([0.001, -0.002]) == nil, "within half a frame")
+    }
+
+    /// A tone the system audio carries only later than its place, with nothing at its place, moved too: seed 12 lost
+    /// the originals from the third tone on and showed only the relay's copies, 240 ms after the aimed times, while the
+    /// loopback device heard every tone 66 ms early (2026-12-04).
+    @Test func aToneHeardOnlyLateInTheSystemAudioShifted() {
+        let shifts = AudioShift.shifts(aimed: [5.120, 8.049], onsets: [5.1416, 5.4516, 8.289], tapOffset: 0.0216, from: 0)
+        #expect(shifts.count == 2)
+        #expect(AudioShift.shifted(shifts).map { abs($0 - 0.2184) < 1e-9 } == true)
+        #expect(AudioShift.shifts(aimed: [5.120], onsets: [6.4], tapOffset: 0.0216, from: 0).isEmpty, "the next tone's is no part of it")
+    }
+
+    /// A click played before the system audio file starts is no part of it, though the relay's copy of it is: the
+    /// default output is the loopback device, so the system audio carries the relay's copies too, and the recording of
+    /// 2026-12-04 began between a click and its copy 606 ms later.
+    @Test func aClickWhosePlaceIsBeforeTheFileIsNotLookedFor() {
+        let onsets = [9.629, 10.021, 10.629]
+        #expect(AudioShift.shifts(aimed: [9.0, 10.0], onsets: onsets, tapOffset: 0.021, from: 9.5) == [0])
+        #expect(AudioShift.heard(aimed: [9.0, 10.0], onsets: onsets, tapOffset: 0.021, from: 9.5) == [10.021])
+    }
+
+    /// A recording's file is placed by its timecode, whole frames, so against times of day the clicks keep one
+    /// offset up to a frame (-26.7 ms on 2026-12-04, every click alike); what moved is a click away from the others.
+    @Test func aClickMovedIsOneAwayFromTheOthersNotTheFilesPlace() {
+        #expect(AudioShift.movedApart([-0.0267, -0.0265, -0.0268]) == nil)
+        #expect(AudioShift.movedApart([-0.0267, -0.0265, 0.0100]).map { abs($0 - 0.0365) < 1e-9 } == true)
+        #expect(AudioShift.movedApart([]) == nil)
     }
 
     /// The helper's output: when its tone's first sample played, and for each flash when its first frame went out and
@@ -266,6 +341,31 @@ import Testing
         tally.add("camera dark", .refused)
         tally.add("audio input noise", .wrong)
         #expect(tally.lines == ["audio input noise: 0 right, 0 refused, 1 wrong", "camera dark: 1 right, 1 refused, 0 wrong"])
+    }
+
+    /// A check the rig skipped is no pass: below the least judged, the scenario fails and names the skips.
+    @Test func tooFewJudgedFailsNamingTheSkips() {
+        var count = JudgedCount(.microphoneRuns)
+        count.judge()
+        count.skip("run 2: the VM's audio shifted")
+        count.skip("run 4: the relay's tap went unheard")
+        #expect(count.line == "microphone runs: 1 judged, 2 skipped (run 2: the VM's audio shifted; run 4: the relay's tap went unheard)")
+        #expect(count.failure(least: 1) == nil)
+        #expect(count.failure(least: 2) == "microphone runs: too few judged: 1 of 3, at least 2, the rig's: run 2: the VM's audio shifted; run 4: the relay's tap went unheard")
+        #expect(JudgedCount(.lipSync).failure(least: 1) == "lip sync: too few judged: 0 of 0, at least 1, the rig's: none skipped")
+    }
+
+    /// Every kind has its least for each calibration scenario, never above the checks it makes.
+    @Test func eachScenarioNeedsSomeOfEachKindJudged() {
+        for kind in JudgedCount.Kind.allCases {
+            let recorded = EndToEndValues.leastJudged(kind, runs: 2, records: true)
+            #expect(recorded >= 1)
+            let fuzz = EndToEndValues.leastJudged(kind, runs: 6, records: false)
+            #expect(fuzz <= 6)
+        }
+        #expect(EndToEndValues.leastJudged(.lipSync, runs: 6, records: false) == 0)
+        #expect(EndToEndValues.leastJudged(.microphoneRuns, runs: 6, records: false) >= 3)
+        #expect(EndToEndValues.leastJudged(.cameraRuns, runs: 6, records: false) >= 5)
     }
 
     @Test func aFlashStartsWhereTheBrightnessRisesThroughTheMiddle() {

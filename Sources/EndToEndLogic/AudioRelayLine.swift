@@ -24,10 +24,14 @@ public struct AudioRelayLine: Sendable {
     public private(set) var largestSlip = 0.0
     static let slipTolerance = 0.001
     /// When each loud sound the tap heard started, by its time stamps: one at `loud` or more after `quiet` seconds
-    /// below it; at most `onsetCapacity`, so keeping one never allocates.
+    /// below it, half a calibration tone's peak of 0.3; at most `onsetCapacity`, so keeping one never allocates.
     public private(set) var onsets: [Double] = []
+    /// When each onset's sample was written into the loopback device, by its time stamps: the relay's delay of that
+    /// sound is it less the onset, whatever slipped between.
+    public private(set) var copies: [Double] = []
+    private var onsetIndexes: [Int] = []
     private var quietSamples = Int.max
-    static let loud: Float = 0.5
+    static let loud: Float = 0.15
     static let quiet = 0.1
     static let onsetCapacity = 64
 
@@ -41,6 +45,8 @@ public struct AudioRelayLine: Sendable {
         buffer = [Float](repeating: 0, count: Int((delay + 1) * sampleRate) + longestBlock)
         noiseState = seed | 1
         onsets.reserveCapacity(Self.onsetCapacity)
+        copies.reserveCapacity(Self.onsetCapacity)
+        onsetIndexes.reserveCapacity(Self.onsetCapacity)
     }
 
     /// Keeps `frames` mono samples the tap heard, the first at host time `time` (seconds).
@@ -56,7 +62,10 @@ public struct AudioRelayLine: Sendable {
                 quietSamples = quietSamples == .max ? .max : quietSamples + 1
                 continue
             }
-            if quietSamples >= quietLeast, onsets.count < Self.onsetCapacity { onsets.append(time + Double(frame) / sampleRate) }
+            if quietSamples >= quietLeast, onsets.count < Self.onsetCapacity {
+                onsets.append(time + Double(frame) / sampleRate)
+                onsetIndexes.append(written + frame)
+            }
             quietSamples = 0
         }
         latest = (written, time)
@@ -70,6 +79,14 @@ public struct AudioRelayLine: Sendable {
         let count = buffer.count, written = self.written, gain = self.gain, noise = self.noise
         var state = noiseState
         let first = latest.map { $0.index + Int(((time - delay - $0.time) * sampleRate).rounded()) }
+        if let first {
+            for frame in 0..<frames where copies.count < onsetIndexes.count {
+                let index = first + frame
+                if index < written, index >= written - count, index >= onsetIndexes[copies.count] {
+                    copies.append(time + Double(frame) / sampleRate)
+                }
+            }
+        }
         buffer.withUnsafeBufferPointer { ring in
             for frame in 0..<frames {
                 var heard: Float = 0
@@ -119,6 +136,18 @@ public enum TapOffset {
         }
         guard let low = offsets.min(), let high = offsets.max(), high - low <= agreement else { return nil }
         return offsets.sorted()[offsets.count / 2]
+    }
+}
+
+/// The relay's delay over a run's sounds, each its copy less its onset (`AudioRelayLine.copies`): the microphone's
+/// truth is it plus the tap offset, from the relay's own time stamps, judged only when the sounds agree within
+/// `AudioShift.limit`, as a slip may move it mid-run.
+public enum RelayDelay {
+    /// The median delay, nil when none was copied or they spread more than the limit; and their spread.
+    public static func measure(onsets: [Double], copies: [Double]) -> (delay: Double?, spread: Double) {
+        let delays = zip(copies, onsets).map { $0 - $1 }.sorted()
+        guard let low = delays.first, let high = delays.last else { return (nil, 0) }
+        return (high - low <= AudioShift.limit ? delays[delays.count / 2] : nil, high - low)
     }
 }
 

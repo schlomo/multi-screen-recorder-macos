@@ -6,8 +6,10 @@ public enum AudioShift {
     /// The loudness a tone's start reaches, and how long before it the system audio stays below it.
     static let threshold: Float = 0.05
     static let quiet = 0.15
-    /// How far from where it should start a tone is looked for.
-    static let reach = 0.1
+    /// How far before and after where it should start a tone is looked for: after up to 0.8 s, short of the next
+    /// tone (1.2 s or more apart), as the system audio may lose the original and carry only the relay's copy.
+    static let reachBefore = 0.1
+    static let reachAfter = 0.8
     /// The most a tone may move: half a frame, as the audio input delay's tolerance.
     public static let limit = 1.0 / 60
 
@@ -22,16 +24,35 @@ public enum AudioShift {
         return found
     }
 
-    /// For each aimed tone heard, its first onset within `reach` of the aimed time plus `tapOffset`, less that.
-    public static func shifts(aimed: [Double], onsets: [Double], tapOffset: Double) -> [Double] {
-        aimed.compactMap { time in
-            let expected = time + tapOffset
-            return onsets.first { abs($0 - expected) <= reach }.map { $0 - expected }
+    /// For each aimed tone whose place (its aimed time plus `tapOffset`) is at or after `start`, the system audio
+    /// file's first sample, its first onset from `reachBefore` before its place to `reachAfter` after: the relay's
+    /// copy of a tone placed before the file must not count as that tone.
+    public static func heard(aimed: [Double], onsets: [Double], tapOffset: Double, from start: Double) -> [Double] {
+        matches(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: start).map(\.onset)
+    }
+
+    /// Each tone `heard` less its place.
+    public static func shifts(aimed: [Double], onsets: [Double], tapOffset: Double, from start: Double) -> [Double] {
+        matches(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: start).map { $0.onset - $0.place }
+    }
+
+    private static func matches(aimed: [Double], onsets: [Double], tapOffset: Double,
+                                from start: Double) -> [(place: Double, onset: Double)] {
+        aimed.map { $0 + tapOffset }.filter { $0 >= start }.compactMap { place in
+            onsets.first { $0 >= place - reachBefore && $0 <= place + reachAfter }.map { (place, $0) }
         }
     }
 
     /// The largest shift beyond `limit`; nil when every tone kept its place.
     public static func shifted(_ shifts: [Double]) -> Double? {
         shifts.max { abs($0) < abs($1) }.flatMap { abs($0) > limit ? $0 : nil }
+    }
+
+    /// The largest shift beyond `limit` from the median of `shifts`: for a file placed by its timecode, whose place
+    /// against times of day is off by up to a frame, all its tones alike.
+    public static func movedApart(_ shifts: [Double]) -> Double? {
+        guard !shifts.isEmpty else { return nil }
+        let median = shifts.sorted()[shifts.count / 2]
+        return shifted(shifts.map { $0 - median })
     }
 }

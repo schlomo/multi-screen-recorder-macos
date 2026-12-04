@@ -61,6 +61,19 @@ public enum SignalAnalysis {
         return clicks
     }
 
+    /// The seconds each click in `samples` starts: its first sample above half the loudest one after `gap` seconds
+    /// without one, so a louder sound within the gap after it (the relay's copy) neither splits nor moves it.
+    public static func clickStarts(_ samples: [Float], sampleRate: Double, gap: Double) -> [Double] {
+        guard let loudest = samples.lazy.map(abs).max(), loudest > 0 else { return [] }
+        var starts: [Double] = [], last = -Double.infinity
+        for (index, sample) in samples.enumerated() where abs(sample) >= loudest / 2 {
+            let time = Double(index) / sampleRate
+            if time - last > gap { starts.append(time) }
+            last = time
+        }
+        return starts
+    }
+
     /// The level in dBFS of the samples outside `margin` seconds around
     /// each click, from `skip` seconds after the start to `skip` before the end.
     public static func toneLevel(_ samples: [Float], sampleRate: Double, clicks: [Double], margin: Double = 0.01,
