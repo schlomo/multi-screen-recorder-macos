@@ -39,7 +39,9 @@ public struct CalibrationResultRow: Equatable, Sendable {
     public var agreement: CalibrationAnalysis.Agreement?
     /// How many signals were looked for; nil when none could be.
     public var signals: Int?
-    public var result: Result
+    public let result: Result
+    /// A camera's frame rate when it is below the recording's: a camera not calibrated may not calibrate at that rate.
+    public var slowFramesPerSecond: Double?
 
     /// A source whose signals were looked for, judged by its agreement and the values a calibration run keeps.
     public init(source: SourceCell, agreement: CalibrationAnalysis.Agreement?, signals: Int, range: ClosedRange<Double>) {
@@ -62,9 +64,9 @@ public struct CalibrationResultRow: Equatable, Sendable {
         self.agreement = agreement
         self.signals = signals
         result = switch refusal {
-        case .sawNoFlash: .noSignal
-        case .atTwoDelays: .flashesAtTwoDelays
-        case .uneven: .flashesUneven
+        case .noSignal: .noSignal
+        case .flashesAtTwoDelays: .flashesAtTwoDelays
+        case .flashesUneven: .flashesUneven
         }
     }
 
@@ -90,6 +92,15 @@ public struct CalibrationResultRow: Equatable, Sendable {
     public var agreeText: String { signals.map { "\(agreement?.agreeing ?? 0) of \($0)" } ?? Self.none }
 
     public var resultText: String {
+        let slowHint = switch (result, slowFramesPerSecond) {
+        case (.noSignal, let rate?), (.disagree, let rate?), (.flashesAtTwoDelays, let rate?), (.flashesUneven, let rate?):
+            String(format: "; at %g frames per second it may not calibrate", rate)
+        default: ""
+        }
+        return resultTextWithoutHint + slowHint
+    }
+
+    private var resultTextWithoutHint: String {
         let isCamera = source.kind == .camera
         return switch result {
         case .calibrated: "calibrated"
@@ -99,7 +110,7 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noSignal: "heard no calibration tone: is it on and can it hear the speaker?"
         case .disagree: isCamera ? "saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again" : "the calibration tones disagree: calibrate again"
         case .flashesAtTwoDelays: "saw the flashes at two delays: keep still, keep a second screen out of view and calibrate again"
-        case .flashesUneven: "saw the flashes unevenly: keep still and calibrate again; a camera at less than 30 frames per second may not calibrate"
+        case .flashesUneven: "saw the flashes unevenly: keep still and calibrate again"
         case .notPlausible(let delay): "not plausible (\(Self.ms(delay)) ms): calibrate again"
         case .noTonePlayed: "no calibration tone played: the sound output is not built in or wired"
         case .noPictureRecorded: "no picture recorded: calibrate again"

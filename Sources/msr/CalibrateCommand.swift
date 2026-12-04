@@ -15,7 +15,7 @@ extension CommandLineInterface {
                 + "It prints a table of each camera, audio input and the system audio with its delay, how many signals agreed and the result. "
                 + "What it measured goes into the calibration file beside the settings. A camera without a value is recorded as it comes. "
                 + "Exits 0 when the run completed and saved what it measured, whichever sources were measured (the calibration file has the detail), "
-                + "1 when not ready or the run stopped by itself before the flashes' result (\(CalibrationRun.Stopped.waitLimitMinutes) minutes at the prompt, or low disk space), "
+                + "1 when not ready (its ready check also needs the screen unlocked), when the screen was locked as the flashes were to start, or when the run stopped by itself before the flashes' result (\(CalibrationRun.Stopped.waitLimitMinutes) minutes at the prompt, or low disk space), "
                 + "3 when the run failed (it could not record or could not save), 130 when Ctrl-C, SIGTERM or SIGHUP ended it (the folder deleted). "
                 + "With msr --debug calibrate it keeps the throwaway recording folder, prints its path and, per source, what it looked for and found.")
 
@@ -72,7 +72,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             return CommandLineInterface.exitCode(for: error).rawValue
         }
         let facts = await probeReadyCheckFacts(proof: .captureOneFrame, settings: settings, homeFolder: home)
-        let result = ReadyCheck.evaluate(facts, settings: settings)
+        let result = ReadyCheck.evaluate(facts, settings: settings).calibrating(screenIsLocked: CalibrationSignals.screenIsLocked)
         printError(runningVersion.banner + WhatWillBeRecorded(settings: settings, facts: facts).text + "\n" + result.text)
         guard result.isReady else { return CalibrateCommandSteps.notReadyExitCode }
         if !CalibrationSignals.outputIsWired {
@@ -107,19 +107,16 @@ final class CalibrateCommandSteps {
     private let run: CalibrationRun
     private let unattended: Bool
     private let tell: @MainActor (String) -> Void
-    private let screenIsLocked: @MainActor () -> Bool
     private let pressReturn: @Sendable () async -> Void
     private var stopRequests = StopRequests()
 
     init(
         run: CalibrationRun, unattended: Bool, tell: @escaping @MainActor (String) -> Void,
-        screenIsLocked: @escaping @MainActor () -> Bool = { CalibrationSignals.screenIsLocked },
         pressReturn: @escaping @Sendable () async -> Void = { await Task.detached { _ = readLine() }.value }
     ) {
         self.run = run
         self.unattended = unattended
         self.tell = tell
-        self.screenIsLocked = screenIsLocked
         self.pressReturn = pressReturn
     }
 
@@ -142,15 +139,10 @@ final class CalibrateCommandSteps {
         }
     }
 
-    /// The run, to its exit status: 0 measured and saved, 1 not ready (a locked screen) or stopped by itself, 3 failed,
-    /// 130 interrupted.
+    /// The run, to its exit status: 0 measured and saved, 1 not ready (the screen locked as the flashes are to start) or
+    /// stopped by itself, 3 failed, 130 interrupted.
     func calibrate(startRecording: CalibrationRun.StartRecording, save: (Calibration) throws -> Void) async -> Int32 {
         guard !stopRequests.isStopping else { return Self.interruptedExitCode }
-        // Also refused as the flashes are to start; a person at the prompt can still unlock meanwhile.
-        if unattended && screenIsLocked() {
-            tell("Error: \(ErrorDetail(ScreenLocked()).text)\n")
-            return Self.notReadyExitCode
-        }
         defer {
             if let line = run.keptFolderLine { tell(line + "\n") }
         }

@@ -114,11 +114,11 @@ extension GlobalRecordingLog {
             return manifest
         }
 
-        private func measure(_ manifest: RecordingManifest, from: Double, flashes: [Double] = flashes) async -> CalibrationOutcome {
+        private func measure(_ manifest: RecordingManifest, from: Double, flashes: [Double] = flashes, framesPerSecond: Double = 30) async -> CalibrationOutcome {
             await CalibrationMeasurement.measure(
                 folder: folder, manifest: manifest, cameras: [], audioSources: [], flashes: flashes,
                 tones: flashes, from: from,
-                formats: [Self.cameraFile: CameraFormat(size: Self.frameSize, maxFramesPerSecond: 30)], day: "2026-12-03")
+                formats: [Self.cameraFile: CameraFormat(size: Self.frameSize, maxFramesPerSecond: framesPerSecond)], day: "2026-12-03")
         }
 
         /// Also from a countdown off the recording's tick grid, as the countdown's moment is.
@@ -234,11 +234,11 @@ extension GlobalRecordingLog {
             }
         }
 
-        private func measureTheCameraAlone() async -> CalibrationOutcome {
+        private func measureTheCameraAlone(framesPerSecond: Double = 30) async -> CalibrationOutcome {
             var manifest = manifest
             manifest.files = []
             manifest.audioFiles = []
-            return await measure(manifest, from: 0)
+            return await measure(manifest, from: 0, framesPerSecond: framesPerSecond)
         }
 
         /// A camera refused is never calibrated, however many of the flashes its chosen brightness agrees on: its row
@@ -272,15 +272,31 @@ extension GlobalRecordingLog {
         }
 
         /// A camera whose picture falls back from each flash later than `flashFallFrames` after it, here lit for 6
-        /// frames, sees no flash.
+        /// frames, sees no flash; recorded at 15 frames per second, its row says it may not calibrate at that rate.
         @Test func aCameraFallingBackTooLateSeesNoFlash() async throws {
             try await writeCameraFile { _ in [(0, 220, 0.09..<0.29)] }
             defer { try? FileManager.default.removeItem(at: folder) }
             let outcome = await measureTheCameraAlone()
             #expect(outcome.rows.map(\.result) == [.noSignal], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "0 of 10", "\(outcome.rows)")
+            #expect(outcome.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it")
             #expect(outcome.calibration.cameras.isEmpty)
             #expect(outcome.details.first == "\(Self.cameraFile): no part of its picture follows the flashes", "\(outcome.details)")
+            let slow = await measureTheCameraAlone(framesPerSecond: 15)
+            #expect(slow.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it; at 15 frames per second it may not calibrate")
+        }
+
+        /// The corner brightening by 3 levels for 8 frames from 0.085 s after each flash, and 4 frames into it by 8
+        /// more for 3 frames: it follows the flashes at that pulse, as the brightening stays up, while its flashes are
+        /// timed at the brightening's rise, 4 frames earlier. Refused, never calibrated at either delay.
+        @Test func aCameraWhoseFlashesAgreeAwayFromItsFollowingDelayIsRefused() async throws {
+            try await writeCameraFile { _ in [(0, 43, 0.085..<0.352), (0, 51, 0.218..<0.318)] }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let outcome = await measureTheCameraAlone()
+            #expect(outcome.rows.map(\.result) == [.flashesAtTwoDelays], "\(outcome.rows) \(outcome.details)")
+            #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
+            #expect(outcome.calibration.cameras.isEmpty)
+            #expect(outcome.details.first == "\(Self.cameraFile): its flashes agree on +0.100 s, more than a frame from 4 of 144 regions, following the flashes at +0.233 s", "\(outcome.details)")
         }
 
         @Test func anAudioFileIsReadOnlyFromTheCountdownOn() async throws {

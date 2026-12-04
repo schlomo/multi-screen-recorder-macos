@@ -17,11 +17,11 @@ import Testing
     private var saved = 0
     private let (presses, press) = AsyncStream<Void>.makeStream()
 
-    private func makeSteps(unattended: Bool = false, screenIsLocked: Bool = false) -> CalibrateCommandSteps {
+    private func makeSteps(unattended: Bool = false) -> CalibrateCommandSteps {
         let presses = presses
         let run = CalibrationRun(signals: signals.run, waitLimit: waitLimit.wait) { _ in }
         let steps = CalibrateCommandSteps(
-            run: run, unattended: unattended, tell: { self.told.append($0) }, screenIsLocked: { screenIsLocked },
+            run: run, unattended: unattended, tell: { self.told.append($0) },
             pressReturn: { for await _ in presses { return } })
         return steps
     }
@@ -201,14 +201,8 @@ import Testing
         #expect(saved == 0)
     }
 
-    /// `--unattended` on a locked screen is refused before the recording starts.
-    @Test func unattendedOnALockedScreenIsRefusedBeforeTheRecordingStarts() async {
-        #expect(await calibrating(makeSteps(unattended: true, screenIsLocked: true)).value == CalibrateCommandSteps.notReadyExitCode)
-        #expect(recordings.started == 0)
-        #expect(told == ["Error: The screen is locked: unlock it to calibrate.\n"])
-    }
-
-    /// The screen locked as the flashes are to start: not ready, like a locked screen before, not a failed run.
+    /// The screen locked as the flashes are to start, after the ready check found it unlocked (a person locked it at
+    /// the prompt): not ready, as the ready check's screen unlocked would be, not a failed run; the message says when.
     @Test func aScreenLockedAsTheFlashesStartIsNotReady() async throws {
         let calibrating = calibrating(makeSteps(unattended: true))
         try await wait("the recording") { self.recording != nil }
@@ -216,6 +210,6 @@ import Testing
         recording?.commonStartPassed = true
         #expect(await calibrating.value == CalibrateCommandSteps.notReadyExitCode)
         #expect(saved == 0)
-        #expect(told.last == "Error: The screen is locked: unlock it to calibrate.\n")
+        #expect(told.last == "Error: The screen was locked as the flashes were to start: unlock it and calibrate again.\n")
     }
 }

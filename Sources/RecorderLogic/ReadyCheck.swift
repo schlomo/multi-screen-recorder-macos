@@ -102,6 +102,15 @@ public struct ReadyCheckResult: Equatable, Sendable {
     }
 }
 
+extension ReadyCheckResult {
+    /// `msr calibrate`'s ready check: this one and the screen unlocked, as no window shows over the lock screen.
+    public func calibrating(screenIsLocked: Bool) -> ReadyCheckResult {
+        ReadyCheckResult(items: items + [ReadyCheckItem(
+            title: "Screen unlocked", passed: !screenIsLocked,
+            fix: "unlock it: no window shows over the lock screen, so no camera sees a flash")])
+    }
+}
+
 public enum ReadyCheck {
     static let screenRecordingTitle = "Screen & System Audio Recording permission"
     static let microphoneTitle = "Microphone permission"
