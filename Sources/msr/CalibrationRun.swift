@@ -283,5 +283,5 @@ final class CalibrationRun: RecorderObserver {
 
 /// No window shows over the lock screen, so no camera would see a flash.
 struct ScreenLocked: LocalizedError {
-    var errorDescription: String? { "The screen is locked: unlock it to calibrate." }
+    var errorDescription: String? { "The screen was locked as the flashes were to start: unlock it and calibrate again." }
 }

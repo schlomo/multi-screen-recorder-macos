@@ -195,7 +195,7 @@ public struct CameraFormat: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// Whether it delivers the tick grid's frame rate, a rate rounded to whole frames per second.
-    var deliversTheTickRate: Bool { maxFramesPerSecond.rounded() >= Double(TickGrid.recording.framesPerSecond) }
+    public var deliversTheTickRate: Bool { maxFramesPerSecond.rounded() >= Double(TickGrid.recording.framesPerSecond) }
 
     /// One format per frame size, smallest first (of equal pixel counts the
     /// narrower, then the lower), of a camera's formats as listed: the

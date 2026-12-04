@@ -94,6 +94,18 @@ import Testing
             + "If it is still missing after that, " + ReadyCheck.restartNote + ReadyCheck.terminalNote)
     }
 
+    /// `msr calibrate`'s ready check adds the screen being unlocked: no window shows over the lock screen, so no
+    /// camera would see a flash.
+    @Test func calibratingNeedsTheScreenUnlocked() {
+        let unlocked = ReadyCheck.evaluate(facts(), settings: .manual).calibrating(screenIsLocked: false)
+        #expect(unlocked.isReady)
+        #expect(unlocked.text.hasSuffix("\nok    Screen unlocked\nReady.\n"))
+        let locked = ReadyCheck.evaluate(facts(), settings: .manual).calibrating(screenIsLocked: true)
+        #expect(!locked.isReady)
+        #expect(locked.text.hasSuffix(
+            "\nFAIL  Screen unlocked\n      Fix: unlock it: no window shows over the lock screen, so no camera sees a\n           flash\nNot ready.\n"))
+    }
+
     @Test func allGoodIsReady() {
         let result = ReadyCheck.evaluate(facts(), settings: .manual)
         #expect(result.isReady)

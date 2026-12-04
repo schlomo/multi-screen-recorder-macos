@@ -707,14 +707,16 @@ within 3 frames, halfway up within 2, to a top as far above the
 brightness just before the search window, with no frame between more
 than a quarter of the rise needed below it, and fall at least halfway
 back after their top within 4 frames of the halfway frame, as a flash of
-0.1 s does (the owner's Osmo is at that limit: 23 of 790 of its single
-regions' flashes took 5 to 7 frames, and a camera falling back later
-sees no flash), while at no delay more than 3 frames away a rise passing
-these same rules reaches a quarter of their median rise: where someone moves or a
-lamp flickers, the brightness rises at other delays too, an auto-
-exposure's rebound climbs out of a dip, and a person reacting stays
-brighter longer. The delay kept, the picture delay, is the one the
-flashes found in the chosen brightness agree on (D94).
+0.1 s does (the owner's Osmo is at that limit: of its single regions'
+flashes, 23 of 790 took 5 to 7 frames at 20:54 and 21 of 561 took 5 to
+6 at 21:25, and a camera falling back later sees no flash), while at no
+delay more than 3 frames away a rise passing these same rules reaches a
+quarter of their median rise: where someone moves or a lamp flickers,
+the brightness rises at other delays too, an auto-exposure's rebound
+climbs out of a dip, and a person reacting stays brighter longer. The
+delay kept, the picture delay, is the one the flashes found in the
+chosen brightness agree on, and only when it is a frame at most from its
+following delay (D94).
 
 ## Region
 
@@ -730,13 +732,15 @@ needed, is at least half the strongest one's, or in the whole picture
 when it follows them as early and shows them at least as strongly. The
 camera is refused when no part of the picture follows the flashes (it
 saw no flash), when the mean of the regions kept does not follow them
-(it saw them unevenly; the brightness chosen is then the strongest of
+(it saw them unevenly; the chosen brightness is then the strongest of
 those regions), or when a fainter follower, a part following them with
-half its rise needed, follows them more than a frame earlier, or regions
-following later show them more strongly (it saw them at two delays): a
-reaction, a blink or a rebound may be what follows first. A camera
-refused is never calibrated; its row shows how many flashes of the
-brightness chosen agree (D94).
+half its rise needed, follows them more than a frame earlier, regions
+following later show them more strongly, or the chosen brightness's
+flashes agree on a delay more than a frame from its following delay (it
+saw them at two delays): a reaction, a blink or a rebound may be what
+follows first. "A frame at most" is 1.25 frames, as two such delays
+differ by whole or half frames. A camera refused is never calibrated;
+its row shows how many flashes of the chosen brightness agree (D94).
 
 ## Calibration tone
 
@@ -826,7 +830,9 @@ The check before Start: the permissions the recording needs, the
 screens (at least one, each readable; at the recording resolution None
 only with the system audio, which needs a main screen), the chosen audio sources, that something is recorded at all,
 the output folder (created if missing, and written to), and free disk
-space there for the required recording hours (D14, D28, D62).
+space there for the required recording hours (D14, D28, D62). `msr
+calibrate`'s ready check adds the screen being unlocked, as no window
+shows over the lock screen (D94).
 
 ## Required recording hours
 

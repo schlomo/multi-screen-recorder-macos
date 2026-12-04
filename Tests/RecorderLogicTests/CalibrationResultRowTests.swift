@@ -32,19 +32,28 @@ import Testing
             "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it",
         ])
         let calibratedAgreement = CalibrationAnalysis.Agreement(delay: 0.19, agreeing: 10)
-        let twoDelays = CalibrationResultRow(source: osmo, refusal: .atTwoDelays, agreement: calibratedAgreement, signals: 10)
+        let twoDelays = CalibrationResultRow(source: osmo, refusal: .flashesAtTwoDelays, agreement: calibratedAgreement, signals: 10)
         #expect(twoDelays.cells == [
             "Camera 1 - OsmoPocket4P", "–", "10 of 10",
             "saw the flashes at two delays: keep still, keep a second screen out of view and calibrate again",
         ])
         #expect(twoDelays.keptDelay == nil)
-        let uneven = CalibrationResultRow(source: osmo, refusal: .uneven, agreement: .init(delay: 0.19, agreeing: 7), signals: 10)
+        let uneven = CalibrationResultRow(source: osmo, refusal: .flashesUneven, agreement: .init(delay: 0.19, agreeing: 7), signals: 10)
         #expect(uneven.cells == [
             "Camera 1 - OsmoPocket4P", "–", "7 of 10",
-            "saw the flashes unevenly: keep still and calibrate again; a camera at less than 30 frames per second may not calibrate",
+            "saw the flashes unevenly: keep still and calibrate again",
         ])
         #expect(uneven.keptDelay == nil)
-        let noFlash = CalibrationResultRow(source: osmo, refusal: .sawNoFlash, agreement: calibratedAgreement, signals: 10)
+        var slowUneven = uneven
+        slowUneven.slowFramesPerSecond = 7.5
+        #expect(slowUneven.resultText == "saw the flashes unevenly: keep still and calibrate again; at 7.5 frames per second it may not calibrate")
+        var slowTooFew = camera(0.2, agreeing: 3)
+        slowTooFew.slowFramesPerSecond = 15
+        #expect(slowTooFew.resultText.hasSuffix("calibrate again; at 15 frames per second it may not calibrate"))
+        var slowCalibrated = camera(0.1884, agreeing: 10)
+        slowCalibrated.slowFramesPerSecond = 15
+        #expect(slowCalibrated.resultText == "calibrated")
+        let noFlash = CalibrationResultRow(source: osmo, refusal: .noSignal, agreement: calibratedAgreement, signals: 10)
         #expect(noFlash.result == .noSignal)
         #expect(noFlash.keptDelay == nil)
         let unread = CalibrationResultRow(source: osmo, result: .noPictureRecorded)

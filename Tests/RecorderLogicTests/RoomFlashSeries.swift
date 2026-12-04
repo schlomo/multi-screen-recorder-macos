@@ -2,7 +2,7 @@
 /// 20:54 (Europe/Berlin) while 10 flashes were aimed, no paper held up: each region's mean brightness (0 to 255) per 30
 /// fps frame, read as `CalibrationReader` reads it, on the 16 by 9 grid of regions, numbered row by row from the top
 /// left. Read so, the whole picture rose only 0.034 to 0.039 (BRIO) and 0.018 to 0.029 (Osmo) at each flash; of all 144
-/// regions, the choice keeps 2 for the BRIO, rising 0.21 to 0.23 (86 ms), and 4 for the Osmo, rising 0.08 to 0.13 (186
+/// regions, the choice keeps 3 for the BRIO, rising 0.18 to 0.19 (86 ms), and 5 for the Osmo, rising 0.08 to 0.13 (186
 /// ms). Kept here are the regions facing the screens and some of the rest, the most restless first: for the BRIO enough
 /// that their mean, as the whole picture does, shows too few flashes at a screen's rise needed. The series starts at
 /// 5.0 s on the shared clock (its file started at 3.0 s), just before the first flash, to keep it short: read from the

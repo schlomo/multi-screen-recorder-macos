@@ -63,11 +63,12 @@ public enum CalibrationMeasurement {
                 outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
                     .map { "\(file.name): \($0.text)" }
             }
-            let row = if let refusal {
+            var row = if let refusal {
                 CalibrationResultRow(source: source, refusal: refusal.kind, agreement: agreement, signals: flashes.count)
             } else {
                 CalibrationResultRow(source: source, agreement: agreement, signals: flashes.count, range: Calibration.pictureDelays)
             }
+            if !format.deliversTheTickRate { row.slowFramesPerSecond = format.maxFramesPerSecond }
             if let delay = row.keptDelay {
                 outcome.calibration.cameras.append(Calibration.Camera(
                     uniqueID: file.cameraUniqueID, name: file.camera, format: format.description, pictureDelay: delay, measured: day))
