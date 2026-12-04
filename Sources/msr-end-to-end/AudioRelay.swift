@@ -4,7 +4,7 @@ import EndToEndLogic
 import Foundation
 import Synchronization
 
-/// The audio relay, the audio twin of the test camera's feed (docs/design/end-to-end-tests.md, "The audio relay"):
+/// The audio relay, the audio twin of the test camera's feed (docs/design/vm-test-devices.md):
 /// the VM has no microphone, so the driver takes the system audio through a Core Audio tap and plays it, delayed,
 /// scaled and with noise (`AudioRelayLine`), into the loopback device, whose input the recorder records as a
 /// microphone; the clicks it relays come from the flash helper, another process. The tap is read through a private

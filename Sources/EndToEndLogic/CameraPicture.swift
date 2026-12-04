@@ -15,7 +15,7 @@ public struct PixelRect: Sendable, Equatable {
     }
 }
 
-/// What the test camera's picture shows and where (docs/design/end-to-end-tests.md, "The test camera"): the VM's
+/// What the test camera's picture shows and where (docs/design/vm-test-devices.md): the VM's
 /// screen as the camera sees it, landscape the whole screen, portrait its middle; in a frame of the other orientation
 /// the picture is boxed between black bars across the long side, as a DJI Osmo Pocket delivers it (D76).
 public enum CameraPicture {

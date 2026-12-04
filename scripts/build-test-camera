@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the test camera (docs/design/end-to-end-tests.md, "The test camera"):
+# Builds the test camera (docs/design/vm-test-devices.md):
 # compiles the camera extension (TestCamera) and the driver (msr-end-to-end),
 # assembles build-test-camera/MSR Test Camera.app with the extension inside
 # and the driver as its main program, whose install-test-camera asks macOS to

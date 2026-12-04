@@ -920,8 +920,8 @@ The end-to-end tests' camera, a camera extension installed only in the
 end-to-end VM: "MSR Test Camera" (USB, so auto mode records it), "MSR
 Test Camera Virtual" (virtual) and the feed device. The driver feeds it
 the VM's own screen in feed frames, at a feed delay drawn from the seed
-([design/end-to-end-tests.md](design/end-to-end-tests.md), "The test
-camera").
+([design/vm-test-devices.md](design/vm-test-devices.md), the authority
+on the test devices).
 
 ## Feed frame
 
@@ -952,9 +952,16 @@ to find a repeated or missing frame.
 
 ## Audio relay
 
-The end-to-end driver's stand-in microphone: it takes the VM's system
-audio through a Core Audio tap and plays it into the loopback device
-after the relay delay, with a microphone effect.
+What makes the test microphone: the end-to-end driver takes the VM's
+system audio through a Core Audio tap and plays it into the loopback
+device after the relay delay, with a microphone effect.
+
+## Test microphone
+
+The end-to-end VM's microphone with a known audio input delay: the
+loopback device BlackHole 2ch as the recorder records it, fed by the
+audio relay; its true audio input delay is the relay delay plus the
+tap offset ([design/vm-test-devices.md](design/vm-test-devices.md)).
 
 ## Relay delay
 

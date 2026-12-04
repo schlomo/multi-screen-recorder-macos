@@ -1,5 +1,5 @@
 // The test camera: a Core Media I/O camera extension, installed only in the end-to-end VM
-// (docs/design/end-to-end-tests.md, "The test camera"). A relay with no logic of its own: frames
+// (docs/design/vm-test-devices.md). A relay with no logic of its own: frames
 // the driver writes into the feed device's input stream go out of the camera's output stream
 // unchanged, with the driver's timestamp; while no driver feeds it, the camera sends its own moving
 // pattern stamped now. The feed is a device of its own, so the driver feeding it never counts as

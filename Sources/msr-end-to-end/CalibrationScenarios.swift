@@ -276,8 +276,9 @@ extension Driver {
     /// frame, and the clicks in the loopback device's file and the system audio's within half a frame, each file
     /// placed by its timecode; the camera's and the loopback device's files carry the values the calibration saved.
     /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame of
-    /// the physical offset, the flash helper's flashes as macOS presented them against its clicks as played plus the
-    /// tap offset; not judged without those or when the system audio's clicks moved (`AudioShift`).
+    /// the physical offset, the flash helper's flashes as macOS presented them against its clicks as played (the
+    /// loopback device's calibrated value takes the tap offset out); not judged without those or when the system
+    /// audio's clicks moved against the clicks played plus the tap offset (`AudioShift`).
     func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated) throws -> [String] {
         var failures: [String] = []
         func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }

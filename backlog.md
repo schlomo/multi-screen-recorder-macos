@@ -2,6 +2,24 @@
 
 ## Next session starts here
 
+**PR #37 (item 22, branch `camera-calibration`), state on 2026-12-04
+(Europe/Berlin):** the calibration rule and the VM test devices are
+built, reviewed in rounds and merged on the branch; read
+[docs/design/calibration.md](docs/design/calibration.md) and
+[docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first
+(intent, history, what was tried and ruled out). Left before ready:
+the calibration-fuzz on 3 seeds and the full
+suite on the merged head; one top-tier delta review of everything
+after 590e83d; a live `msr calibrate` on the owner's Mac (older
+calibration files hold camera values measured against the aimed
+times, longer by the screens' lag: calibrate again), then a clap test
+on a recording with the new values (camera picture against microphone
+sound; the last one, 2026-12-02, predates the screen-file reference); the PR
+description rewritten from the diff; one green full end-to-end run on
+an idle Mac (the owner lends the laptop; ClamXAV paused, no aerial
+wallpaper, no local builds or labs running: host load stalls the VM's
+audio); then one unmarked commit for CI, wait, mark ready.
+
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are
 starting to hurt the main and regular use cases"). PR #35, the first
@@ -60,18 +78,19 @@ Still open from D34: what AGC does and whether it is on in auto mode;
 
 - **Item 22, A/V sync by measured delays** (D94, revived by the owner
   2026-12-02, branch `camera-calibration`): a calibration run measures
-  each camera's picture delay and each microphone's audio input delay
-  against the host clock, and the system audio's delay against the
-  screens' flashes; a calibrated camera's frames and a calibrated
+  each camera's picture delay against the screen files' flashes (16
+  to 65 ms after the aimed times on the owner's screens), each
+  microphone's audio input delay against the calibration tones' aimed
+  times, and the system audio's delay against the screen files'
+  flashes; a calibrated camera's frames and a calibrated
   input's or the system audio's sound are shifted in their files, the
   guide track's zero stays the earliest input (D80), every file starts
   at the common start and ends at the stop moment, and start cues
   confirm each recorded screen (D94, amended 2026-12-03). A laptop's
-  own camera is calibrated by the screen's reflection. Left on the
-  PR: the per-entry reading of the calibration file, if the owner
-  agrees to the resilience principle; reviews, live checks and the
-  end-to-end tests. Then: end-to-end tests with a camera (a camera
-  extension in the tart VM).
+  own camera is calibrated by the screen's reflection. What is left on
+  the PR: see "Next session starts here". The end-to-end tests with a
+  camera are built (the VM test devices: a camera extension and an
+  audio relay in the tart VM).
 
 - **The lid close sleeps the Mac** (the owner, 2026-11-27): closing
   the lid with external screens now sleeps it briefly and locks it,

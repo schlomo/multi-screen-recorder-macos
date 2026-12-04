@@ -57,7 +57,7 @@ public enum EndToEndValues {
     public static let holeSeconds = 0.001
 
     /// The feed delay a run draws for the test camera, in seconds: about the picture delays real cameras show (a
-    /// Logitech BRIO about 70 ms, a DJI Osmo Pocket about 190 ms, the owner's Mac).
+    /// Logitech BRIO about 70 ms, a DJI Osmo Pocket about 167 ms, the owner's Mac).
     public static let feedDelays = 0.030...0.300
     /// The audio relay's delay a run draws, in seconds, before the relay's own latency: the loopback device's audio input delay is it and that latency.
     public static let relayDelays = 0.0...0.600
@@ -84,7 +84,7 @@ public enum EndToEndValues {
     public static let cameraCalibrationTolerance = 1.0 / 30 + 0.001
     public static let microphoneCalibrationTolerance = 1.0 / 60 + 0.001
     /// How far the screen file's flashes may lie from those the feed saw in its own screenshots: two frames, as a
-    /// screenshot is up to 1/15 s late; the medians of 30 runs lay between −15 and +25 ms (2026-12-04).
+    /// screenshot is up to 1/15 s late; the medians of 36 runs lay between −20 and +25 ms (2026-12-04).
     public static let screenFileLagLimit = 2.0 / 30
     /// How long one `msr calibrate` may take, its ready check and about 20 s of flashes included, in seconds.
     public static let calibrationRunLimit = 180.0

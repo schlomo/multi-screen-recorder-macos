@@ -103,7 +103,7 @@ public struct ManifestExpectation: Sendable {
         public var resolution: String
         public var audioMode: String
         public var systemAudio: Bool
-        /// `real` records the test camera, `all-cameras` its virtual device too (docs/design/end-to-end-tests.md, "The test camera").
+        /// `real` records the test camera, `all-cameras` its virtual device too (docs/design/vm-test-devices.md).
         public var cameraMode: String
         public var limitCameras: Bool
 

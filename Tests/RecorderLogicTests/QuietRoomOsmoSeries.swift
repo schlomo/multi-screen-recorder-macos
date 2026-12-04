@@ -2,11 +2,16 @@
 /// (Europe/Berlin) while 10 flashes were aimed, no paper held up: each region's mean brightness (0 to 255) per 30 fps
 /// frame, on the 16 by 9 grid of regions, numbered row by row from the top left. Its best regions rise only about
 /// 0.02 at each flash, but cleanly: between the flashes they hardly move. The series starts at 5.0 s on the shared
-/// clock (its file started at 3.0 s), its screen files showing the flashes at frames 66, 111, 152, 192, 239, 284,
-/// 331, 376, 420 and 458 of that file.
+/// clock (its file started at 3.0 s).
 enum QuietRoomOsmoSeries {
     static let start = 5.0
     static let aimed = [5.164, 6.656, 8.031, 9.365, 10.924, 12.432, 13.983, 15.483, 16.942, 18.234]
+    /// The frames, as ticks of the shared clock (30 a second), in which the run's Wacom One 13T screen file shows each
+    /// flash: 33 to 58 ms after its aimed time. Its frames 66 to 458 (from 3.0 s, so ticks 156 to 548), found as the
+    /// first frame of the whole picture above mid-grey; read the same way, the 20:54 and 21:25 runs' Wacom files give
+    /// exactly their `screenTicks`. The run's DELL P3421W file was not read, and the run's folder is gone.
+    static let screenTicks = [[156, 201, 242, 282, 329, 374, 421, 466, 510, 548]]
+    static let screens = screenTicks.map { $0.map { Double($0) / 30 } }
     static let times = (0..<osmo.count).map { start + Double($0) / 30 }
     /// The regions kept: the first 9 see the flashes best, 126 and 24 hardly at all.
     static let osmoRegions = [101, 62, 78, 113, 131, 82, 96, 100, 72, 126, 24]
