@@ -459,7 +459,12 @@ the same. The recorder's own capture saw its own flash windows on time.
 [CONJECTURE] the VM's window server composites another process's
 window rarely when the Mac is busy, as with the mode switch failure
 ("Run them on an idle Mac"). Not tried: an idle Mac, the VM with a
-window (`tart run` without `--no-graphics`).
+window (`tart run` without `--no-graphics`). In the full run of 2026-12-04 at
+about 00:30 Europe/Berlin (seed 20261204, a load of 50 to 90) the feed
+again saw the flashes on a one-second grid; the recorder refused the
+test camera in 7 of its 9 runs and saved no wrong value, and saved the
+loopback device's audio input delay within 0.1 ms of the truth in all
+8 runs that played a tone, refusing the silent one.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly
