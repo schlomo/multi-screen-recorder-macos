@@ -92,7 +92,7 @@ public enum EndToEndValues {
     /// How often the probe is tried, `probeRetryWait` apart, before the scenario is not run.
     public static let probeTries = 3
     public static let probeRetryWait = 20.0
-    /// Around each of the flash helper's clicks, from this much before to this much after, the test camera's feed takes
+    /// Around each of the flash helper's flashing clicks, from this much before to this much after, the test camera's feed takes
     /// its screenshots back to back: a flash comes 0 to 60 ms after its click in the VM (2026-12-04), so its first
     /// screenshot falls inside, and lip sync's tolerance is one frame and the largest gap reached there.
     public static let lipSyncDenseBefore = 0.05

@@ -332,8 +332,8 @@ extension Driver {
     /// delay, within one frame, each file placed by its timecode; the camera's and the loopback device's files carry
     /// the values the calibration saved.
     /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame and the
-    /// screenshots' spacing of
-    /// the physical offset, the flashes as the test camera's feed first saw them against the helper's clicks as played (the
+    /// screenshots' spacing of the physical offset, the flashes as the test camera's feed first saw them against the
+    /// helper's clicks as played (the
     /// loopback device's calibrated value takes the tap offset out); not judged without those or when the system
     /// audio's clicks moved against the clicks played plus the tap offset (`AudioShift`).
     func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated, feed: TestCameraFeed?) throws -> [String] {
@@ -499,7 +499,7 @@ extension Driver {
         guard let feed else { return ["\(what): the recording has no test camera feed to see the light"] }
         // The light as the test camera's input saw it: the feed's first screenshot showing each flash.
         let seen = feed.flashesSeenHostTimes.filter { $0 >= toneStart }
-        let clicks = (0...Int((helper.flashes.max()! - toneStart).rounded(.up))).map { toneStart + Double($0) }
+        let clicks = (0...Int((helper.flashes.max()! - toneStart) / EndToEndValues.flashPeriod)).map { toneStart + Double($0) * EndToEndValues.flashPeriod }
         let recording = SignalAnalysis.clickOffsets(loopbackClicks, cameraFlashes).sorted()
         guard !recording.isEmpty, let physical = LipSync.physicalOffset(seen: seen, toneStart: toneStart),
               let spacing = ScreenshotPace.spacing(times: feed.screenshotTimes, clicks: clicks) else {

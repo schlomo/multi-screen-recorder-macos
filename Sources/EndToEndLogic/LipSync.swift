@@ -40,7 +40,7 @@ public enum LipSync {
     }
 }
 
-/// When the test camera's feed takes its screenshots: back to back around each of the flash helper's clicks, so a
+/// When the test camera's feed takes its screenshots: back to back around each click the flash helper flashes at, so a
 /// flash's first sight is precise, and `ScreenFeed.interval` apart elsewhere, as back to back starves the VM's audio.
 public enum ScreenshotPace {
     public static func isDense(at time: Double, clicks: [Double]) -> Bool {
