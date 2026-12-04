@@ -176,8 +176,16 @@ run draws delays of at least 3 frames (100 ms), so a delay the
 recording fails to apply moves its flashes or clicks visibly; its relay
 delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
 
+**A shifted click in the recording fails closed.** The relay does not run
+during the recording, so no stamps or tap offset corroborate a click of
+the system audio file that moved apart from the others (`movedApart`):
+the click line-up is judged all the same, a wrong one fails, and the
+run log notes the shift. Only the last calibration run's own skipped
+microphone (rig evidence) still skips the line-up and lip sync.
+
 **A skip never passes.** A check the VM test devices could not judge
-(the VM's audio shifted, the relay heard nothing) is skipped, and too
+(the VM's audio shifted with the rig's own evidence, the relay heard
+nothing) is skipped, and too
 few judged fails the scenario: `too few judged: N of M, at least L, the
 rig's: …` (`JudgedCount`, `EndToEndValues.leastJudged`). At least:
 every camera run; 4 of 6 test-microphone runs in the fuzz, 1 of 2 in

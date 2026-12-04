@@ -367,7 +367,7 @@ extension Driver {
         }
 
         var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], loopbackClicks: [Double] = []
-        var audioNotJudged = calibrated.microphoneSkipped.map { "the last calibration run's microphone not judged (\($0))" }
+        let audioNotJudged = calibrated.microphoneSkipped.map { "the last calibration run's microphone not judged (\($0))" }
         var clickLineUp = JudgedCount(.clickLineUp), lipSync = JudgedCount(.lipSync)
         let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")
         let screen = files.first { if case .screen = $0.source { true } else { false } }
@@ -424,7 +424,12 @@ extension Driver {
             case _ where audioNotJudged != nil:
                 clickLineUp.skip(audioNotJudged!)
                 details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(audioNotJudged!), not judged")
-            case .heard(let clicks, let tapOffset):
+            case .heard(let clicks, let tapOffset, let shift):
+                // The relay does not run during the recording, so nothing on the rig's side corroborates a shifted click:
+                // it may be the recorder's, and the line-up is judged all the same.
+                if let shift {
+                    details.append(String(format: "the clicks of %@: a click of %@ moved by %+.1f ms from the others, with no evidence from the rig: judged", loopback.name, system.name, shift * 1000))
+                }
                 // The system audio stamps a click its tap offset after it played, and its file moves it by the delay
                 // saved against the screen files (none when not saved); the loopback device's file, on the delay saved
                 // against the tones' aimed times, places it where it played (calibration.md, "Two references"). Both by
@@ -434,11 +439,6 @@ extension Driver {
                 lineUp("the clicks of \(loopback.name) against \(system.name) less its tap offset and delay (\(String(format: "%+.1f ms", late * 1000)))",
                        clicks.map { $0 - late }, loopbackClicks, within: EndToEndValues.microphoneCalibrationTolerance)
                 clickLineUp.judge()
-            case .shifted(let shift):
-                let why = String(format: "the VM's audio shifted mid-run (a click by %+.1f ms from the others)", shift * 1000)
-                audioNotJudged = why
-                clickLineUp.skip(why)
-                details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(why), not judged")
             case .unknown(let why):
                 failures.append("the clicks of \(loopback.name) against \(system.name): \(why)")
                 clickLineUp.skip(why)
@@ -456,8 +456,8 @@ extension Driver {
     }
 
     enum SystemClicks {
-        case heard([Double], tapOffset: Double)
-        case shifted(Double)
+        /// The clicks, the tap offset, and how far a click moved apart from the others beyond `AudioShift.limit`, if any.
+        case heard([Double], tapOffset: Double, shift: Double?)
         case unknown(String)
     }
 
@@ -473,10 +473,8 @@ extension Driver {
         guard let tapOffset = calibratedTapOffset else { return .unknown("the audio relay's tap did not hear its marks alike (marks-recording.out)") }
         let played = (0..<Int((last - toneStart).rounded(.up))).map { timeOfDay(hostTime: toneStart + Double($0)) }
         let clicks = clickStarts(system)
-        if let shift = AudioShift.movedApart(AudioShift.shifts(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt)) {
-            return .shifted(shift)
-        }
-        return .heard(AudioShift.heard(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt), tapOffset: tapOffset)
+        return .heard(AudioShift.heard(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt), tapOffset: tapOffset,
+                      shift: AudioShift.movedApart(AudioShift.shifts(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt)))
     }
 
     /// A track's click starts as times of day.
