@@ -5,7 +5,7 @@ import Testing
 
 /// What a calibration run tells when files cannot be read (D94): the rows say what could not be measured, the errors
 /// say why, and no unreadable file fails the others' measurement.
-@Suite struct CalibrationMeasurementTests {
+@Suite(.timeLimit(.minutes(3))) struct CalibrationMeasurementTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "calibration-measurement-\(UUID().uuidString)", directoryHint: .isDirectory)
 
     private static let tones = (0..<10).map { 0.2 + 0.3 * Double($0) }

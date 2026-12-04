@@ -4,7 +4,7 @@ import Testing
 
 /// A camera's flashes are found in the mean brightness of the regions that follow them, or in the whole picture; in
 /// none when no part of the picture follows them (D94).
-@Suite struct FlashSignalTests {
+@Suite(.timeLimit(.minutes(3))) struct FlashSignalTests {
     static let aimed = [2.0, 3.4, 4.9, 6.2, 7.7, 9.0, 10.5, 11.8, 13.3, 14.6]
     static let times = (0..<480).map { Double($0) / 30 }
 
@@ -581,7 +581,7 @@ import Testing
 
 /// A camera's flashes against the screen files' flashes are both on ticks: delays differ by whole frames, plus float
 /// rounding that depends on the file's start and on the tick. Through `FlashSignal.agreement`, as the recorder calls it.
-@Suite struct CameraAgreementTests {
+@Suite(.timeLimit(.minutes(3))) struct CameraAgreementTests {
     /// Starts of files, 0 to 12 s every 0.1 s, among them 3.0 and 3.7.
     static let starts = (0...120).map { Double($0) / 10 }
 

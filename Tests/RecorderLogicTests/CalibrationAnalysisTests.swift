@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RecorderLogic
 
-@Suite struct CalibrationAnalysisTests {
+@Suite(.timeLimit(.minutes(3))) struct CalibrationAnalysisTests {
     static let aimed = [2.0, 3.4, 4.9, 6.2, 7.7, 9.0, 10.5, 11.8, 13.3, 14.6]
     /// The rise needed these series are read with: a screen's, the most a camera ever needed before its rise needed
     /// followed its quiet rise. Read with its own (see `FlashSignalTests.oneRegionIsTheWholePicture`), lower, a BRIO
