@@ -273,8 +273,9 @@ extension Driver {
     }
 
     /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one
-    /// frame, and the clicks in the loopback device's file and the system audio's within half a frame, each file
-    /// placed by its timecode; the camera's and the loopback device's files carry the values the calibration saved.
+    /// frame, and the clicks in the loopback device's file and the system audio's, less its tap offset and its saved
+    /// delay, within one frame, each file placed by its timecode; the camera's and the loopback device's files carry
+    /// the values the calibration saved.
     /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame of
     /// the physical offset, the flash helper's flashes as macOS presented them against its clicks as played (the
     /// loopback device's calibrated value takes the tap offset out); not judged without those or when the system
@@ -334,11 +335,13 @@ extension Driver {
             loopbackClicks = try track(loopback).map(clickStarts) ?? []
             switch try systemOriginals(track(system), helper: helper) {
             case .heard(let clicks, let tapOffset):
-                // The system audio stamps a click its tap offset after it played, less any delay saved for it;
-                // the loopback device's file, on its saved delay, where it played.
+                // The system audio stamps a click its tap offset after it played, and its file moves it by the delay
+                // saved against the screen files (none when not saved); the loopback device's file, on the delay saved
+                // against the tones' aimed times, places it where it played (calibration.md, "Two references"). The
+                // system audio delay is right within a frame, as a camera's: frame-timed against the screen files.
                 let late = tapOffset - (system.delay ?? 0)
-                lineUp("the clicks of \(loopback.name) against \(system.name) less its tap offset (\(String(format: "%+.1f ms", late * 1000)))",
-                       clicks.map { $0 - late }, loopbackClicks, within: EndToEndValues.microphoneCalibrationTolerance)
+                lineUp("the clicks of \(loopback.name) against \(system.name) less its tap offset and delay (\(String(format: "%+.1f ms", late * 1000)))",
+                       clicks.map { $0 - late }, loopbackClicks, within: EndToEndValues.cameraCalibrationTolerance)
             case .shifted(let shift):
                 systemShift = shift
                 details.append(String(format: "the clicks of %@ against %@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms from the others), not judged",

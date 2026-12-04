@@ -35,7 +35,8 @@ public struct ListedFile: Sendable, Equatable {
     public var state: String
     /// `calibration`, `full` or `basic`, of a camera or audio file; nil for a screen file.
     public var calibration: String? = nil
-    /// The delay its calibration applied: a camera file's `pictureDelay`, an audio input's `audioInputDelay`.
+    /// The delay its calibration applied: a camera file's `pictureDelay`, an audio input's `audioInputDelay`,
+    /// the system audio's `systemAudioDelay`.
     public var delay: Double? = nil
 }
 
@@ -207,7 +208,7 @@ public struct ManifestCheck {
             }
         }
         return ListedFile(name: name, source: source, label: label, start: start, end: end, timecode: timecode, state: state,
-                          calibration: entry["calibration"]?.string, delay: (entry["pictureDelay"] ?? entry["audioInputDelay"])?.number)
+                          calibration: entry["calibration"]?.string, delay: (entry["pictureDelay"] ?? entry["audioInputDelay"] ?? entry["systemAudioDelay"])?.number)
     }
 
     private mutating func source(of entry: JSONValue, name: String) -> ListedFile.Source? {

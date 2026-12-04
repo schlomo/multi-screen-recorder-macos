@@ -170,6 +170,16 @@ struct SampleRecording {
         #expect(SampleRecording().check().failures.isEmpty)
     }
 
+    /// Each listed file's delay: the system audio file's is its `systemAudioDelay`, as an input's is its `audioInputDelay`.
+    @Test func theSystemAudioFilesDelayIsListed() {
+        var sample = SampleRecording()
+        sample.files[1]["systemAudioDelay"] = -0.0204
+        sample.files[2]["audioInputDelay"] = 0.1073
+        let files = sample.check().files
+        #expect(files.first { $0.source == .systemAudio }?.delay == -0.0204)
+        #expect(files.first { $0.name.hasSuffix("BlackHole 2ch.mov") }?.delay == 0.1073)
+    }
+
     @Test func aMissingOrExtraKeyFails() {
         var sample = SampleRecording()
         sample.manifest["extra"] = 1
