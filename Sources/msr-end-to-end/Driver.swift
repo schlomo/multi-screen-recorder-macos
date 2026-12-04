@@ -164,6 +164,7 @@ final class Driver {
         var feed: TestCameraFeed?
         var takeover: CameraTakeover?
         var relay: AudioRelay?
+        var soundsBeforeRecording = (heard: 0, copied: 0)
         var flashes: ChildProcess?
         defer {
             flashes.map { $0.signal(SIGTERM); _ = $0.wait(seconds: 5); try? restorer.ended($0) }
@@ -179,6 +180,7 @@ final class Driver {
             relay = try AudioRelay(delay: calibrated.run.relayDelay, effect: calibrated.run.microphone, seed: seed)
             try relay?.start()
             self.calibratedTapOffset = try relay.flatMap { try relayTapOffset($0, logs: logs, name: "marks-recording") }
+            soundsBeforeRecording = (relay?.onsets.count ?? 0, relay?.copies.count ?? 0)
             let helper = try ChildProcess(executable: ownExecutable, arguments: ["flash"], environment: ProcessInfo.processInfo.environment,
                                           standardOutput: logs.appending(path: "flash.out"), standardError: logs.appending(path: "flash.err"))
             try restorer.started(helper, stopSignal: SIGTERM)
@@ -293,6 +295,10 @@ final class Driver {
             _ = helper.wait(seconds: 5)
             try? restorer.ended(helper)
             flashes = nil
+        }
+        if let relay {
+            // Tells a VM that played nothing apart from a recording that lost what was played.
+            details.append("the audio relay heard \(relay.onsets.count - soundsBeforeRecording.heard) sounds and copied \(relay.copies.count - soundsBeforeRecording.copied) during the recording")
         }
         relay?.stop()
         relay = nil
