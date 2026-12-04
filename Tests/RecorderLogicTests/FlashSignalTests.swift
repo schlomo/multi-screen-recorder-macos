@@ -80,14 +80,15 @@ import Testing
     /// brightness levels high, but its picture is still between them. For the BRIO of `RoomFlashSeries` the mean of all
     /// the regions kept shows too few at a screen's rise needed, as the whole picture did before regions were chosen.
     @Test(arguments: [
-        ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.06667, true),
-        ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.osmo, "3 of 17 regions", 0.16667, false),
-        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.screens, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.13333, false),
-        ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.06667, false),
-        ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.osmo, "12 of 14 regions", 0.16667, false),
+        ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.06667, true, 10),
+        ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.osmo, "3 of 17 regions", 0.16667, false, 10),
+        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.screens, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.13333, false, 10),
+        ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.06667, false, 10),
+        // Its delays span 4 to 6 frames: the span rule (decisions log, 2026-12-04) keeps 9 of 10, the same delay.
+        ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.osmo, "12 of 14 regions", 0.16667, false, 9),
     ])
     func aCameraFacingTheRoomIsCalibratedByTheRegionsFacingTheScreens(
-        camera: String, times: [Double], aimed: [Double], screens: [[Double]]?, regions: [[Double]], used: String, delay: Double, wholeFails: Bool
+        camera: String, times: [Double], aimed: [Double], screens: [[Double]]?, regions: [[Double]], used: String, delay: Double, wholeFails: Bool, agreeing: Int
     ) throws {
         let signal = try #require(CalibrationAnalysis.flashSignal(times: times, regions: regions, aimed: aimed).signal)
         #expect(signal.text == used, "\(camera)")
@@ -95,7 +96,7 @@ import Testing
             signal.agreement(times: times, aimed: aimed, screenFlashes: CalibrationAnalysis.screenFlashes($0, aimed: aimed))
         } ?? signal.agreement(times: times, aimed: aimed))
         #expect(CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "\(camera): \(found)")
-        #expect(found.agreeing == 10, "\(camera): \(found)")
+        #expect(found.agreeing == agreeing, "\(camera): \(found)")
         #expect(abs(found.delay - delay) < 0.001, "\(camera): \(found)")
         guard wholeFails else { return }
         let whole = CalibrationAnalysis.wholePicture(regions)
