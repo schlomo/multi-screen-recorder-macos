@@ -579,34 +579,51 @@ import Testing
 }
 
 /// A camera's flashes against the screen files' flashes are both on ticks: delays differ by whole frames, plus float
-/// rounding that depends on the file's start and on the tick.
+/// rounding that depends on the file's start and on the tick. Through `FlashSignal.agreement`, as the recorder calls it.
 @Suite struct CameraAgreementTests {
     /// Starts of files, 0 to 12 s every 0.1 s, among them 3.0 and 3.7.
     static let starts = (0...120).map { Double($0) / 10 }
 
-    /// Ten screen flashes on the ticks of a file starting at `start`, which of them `tick` spreads over the file; the
-    /// camera sees the first five `lateByFrames.0` frames later, the rest `lateByFrames.1`.
-    private func agreement(start: Double, lateByFrames: (Int, Int)) -> CalibrationAnalysis.Agreement? {
-        let offset = Int(start * 1000) % 37
-        let ticks = (0..<10).map { 60 + 43 * $0 + offset }
-        let screen = ticks.map { start + Double($0) / 30 }
-        let camera = ticks.enumerated().map { start + Double($1 + ($0 < 5 ? lateByFrames.0 : lateByFrames.1)) / 30 }
-        return CalibrationAnalysis.delay(of: camera, aimed: screen, within: CalibrationAnalysis.agreementOfCameraFrameTimes)
+    /// What the recorder's `FlashSignal.agreement` finds for a camera file starting at `start` seeing each of ten screen
+    /// flashes `late[i]` frames after the screens' tick (ticks spread over the file by the start).
+    private func agreement(start: Double, late: [Int]) -> CalibrationAnalysis.Agreement? {
+        let ticks = (0..<10).map { 60 + 43 * $0 + Int(start * 1000) % 37 }
+        let times = (0..<700).map { start + Double($0) / 30 }
+        var lumas = [Double](repeating: 0, count: times.count)
+        for (tick, frames) in zip(ticks, late) { for frame in (tick + frames)..<(tick + frames + 3) { lumas[frame] = 0.2 } }
+        let screens = ticks.map { start + Double($0) / 30 }
+        let signal = CalibrationAnalysis.FlashSignal(lumas: lumas, regionsUsed: 1, regionsInPicture: 1, quiet: 0, needed: 0.04, followingDelay: 0)
+        return signal.agreement(times: times, aimed: screens.map { $0 - 0.05 }, screenFlashes: screens)
     }
+
+    private func split(_ low: Int, _ high: Int) -> [Int] { Array(repeating: low, count: 5) + Array(repeating: high, count: 5) }
 
     @Test func aSplitOverTwoAdjacentFramesAlwaysAgrees() throws {
         for start in Self.starts {
-            for lateByFrames in [(2, 3), (5, 6), (6, 5), (3, 2)] {
-                let found = try #require(agreement(start: start, lateByFrames: lateByFrames))
-                #expect(found.agreeing == 10, "start \(start), \(lateByFrames): \(found)")
+            for late in [split(2, 3), split(5, 6), split(6, 5), split(3, 2)] {
+                let found = try #require(agreement(start: start, late: late))
+                #expect(found.agreeing == 10, "start \(start), \(late): \(found)")
             }
         }
     }
 
     @Test func aSplitTwoFramesApartNeverMerges() throws {
         for start in Self.starts {
-            let found = try #require(agreement(start: start, lateByFrames: (2, 4)))
+            let found = try #require(agreement(start: start, late: split(2, 4)))
             #expect(found.agreeing == 5, "start \(start): \(found)")
+        }
+    }
+
+    /// A chain of delays one frame apart is no agreement: 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10
+    /// and saved 4, but 2 and 4 are two frames apart; the largest group spans at most two adjacent frames.
+    @Test func aChainOfDelaysOneFrameApartDoesNotAgree() throws {
+        for start in Self.starts {
+            let found = try #require(agreement(start: start, late: [2, 2, 2, 2, 3, 4, 4, 4, 4, 4]))
+            #expect(found.agreeing == 6, "start \(start): \(found)")
+            let fewer = try #require(agreement(start: start, late: [2, 2, 2, 2, 2, 3, 4, 4, 4, 4]))
+            #expect(fewer.agreeing == 6, "start \(start): \(fewer)")
+            let even = try #require(agreement(start: start, late: [2, 2, 2, 3, 3, 3, 4, 4, 4, 4]))
+            #expect(even.agreeing == 7, "start \(start): \(even)")
         }
     }
 }

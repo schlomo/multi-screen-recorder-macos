@@ -60,7 +60,11 @@ driver's
 ([end-to-end-tests.md](design/end-to-end-tests.md)); with
 `--release` or `--snapshot <n>` it runs that published app instead of
 the built one. They need an idle Mac: another VM, video editing, a
-virus scan or a backup running can make them fail. Before a PR
+virus scan or a backup running can make them fail, so the script first
+runs `msr-end-to-end wait-for-quiet-host`, which waits up to 600 s for a
+quiet host and else says `not run: host busy` and exits 3 (neither a
+pass nor a fail; a scenario whose probe of the VM's audio finds it
+disturbed is not run the same way). Before a PR
 that touches the recorder or the end-to-end driver is marked ready,
 the architect runs `scripts/end-to-end-test` on the PR's head and
 records the commit and the result in the PR description. The

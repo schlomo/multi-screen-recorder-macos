@@ -96,11 +96,14 @@ public struct Scenario: Sendable {
         /// A clean run and this many more, each with a scene effect and a microphone effect; no recording.
         case fuzz(runs: Int)
 
-        /// Whether a refused value fails the run: always when the recording needs it, in the fuzz only on its clean run 0.
+        /// The number of the run every scenario starts with, the clean one (`Driver.calibrationRuns` builds it first).
+        public static let cleanRunNumber = 0
+
+        /// Whether a refused value fails the run: always when the recording needs it, in the fuzz only on its clean run.
         public func failsOnRefusal(runNumber: Int) -> Bool {
             switch self {
             case .thenRecords: true
-            case .fuzz: runNumber == 0
+            case .fuzz: runNumber == Self.cleanRunNumber
             }
         }
     }

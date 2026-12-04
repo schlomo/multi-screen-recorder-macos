@@ -55,6 +55,10 @@ struct RecorderDevices: Sendable {
     var watchAudioInputs: @MainActor @Sendable (_ changed: @escaping @MainActor @Sendable () -> Void) throws(DeviceReadError) -> AudioInputWatch =
         { changed throws(DeviceReadError) in try AudioInputWatch(changed: changed) }
 
+    /// Follows the screens' changes, calling `changed` after each ends.
+    var watchScreens: @MainActor @Sendable (_ changed: @escaping @MainActor () -> Void) throws(DeviceReadError) -> ScreenChangeWatch =
+        { changed throws(DeviceReadError) in try ScreenChangeWatch(changed: changed) }
+
     /// Follows the lid, calling `changed` with whether it is now closed at each change.
     var watchLid: @MainActor @Sendable (_ changed: @escaping @MainActor (_ isClosed: Bool) -> Void) throws(DeviceReadError) -> LidWatch =
         { changed throws(DeviceReadError) in try LidWatch(changed: changed) }
@@ -557,9 +561,9 @@ public final class Recorder {
     private func registerForChanges() {
         if readsScreens {
             do {
-                screenChangeWatch = try ScreenChangeWatch { [weak self] in self?.screensReconfigured() }
+                screenChangeWatch = try devices.watchScreens { [weak self] in self?.screensReconfigured() }
             } catch {
-                RecorderLog.error("Changes of the screens cannot be followed, the screens stay as read at the start: \(ErrorDetail(error).text)", category: "recorder")
+                tell("Changes of the screens cannot be followed", error: ErrorDetail(error), kind: .screenChangesNotFollowed)
             }
         }
         let center = NSWorkspace.shared.notificationCenter

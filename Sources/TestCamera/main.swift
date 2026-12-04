@@ -147,8 +147,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         queue.async { self.vanish(request) }
     }
 
-    /// The driver waits for the device to vanish and return: say why it will not, in the system log the driver saves
-    /// (`SystemLog`), rather than let it time out.
+    /// The driver waits for the device to vanish and return and times out when it does not: the cause is logged here, to
+    /// the system log the driver saves with a failed scenario (`SystemLog`).
     private static func fail(_ step: String, _ error: Error) {
         Logger(subsystem: TestCameraProtocol.logSubsystem, category: "vanish").error("\(step, privacy: .public) failed: \(error, privacy: .public)")
     }

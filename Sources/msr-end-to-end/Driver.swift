@@ -34,6 +34,9 @@ final class Driver {
     var details: [String] = []
     /// The audio relay's tap offset while the recording on full calibration runs (`TapOffset`).
     var calibratedTapOffset: Double?
+    /// What the recording's relay shows of the VM's audio moving during the recording: its largest slip and its tap
+    /// offset measured after the recording (nil: not heard alike), as a calibration run's (`AudioShift.rigMoved`).
+    var recordingRelay: (slipLargest: Double, tapOffsetAfter: Double?)?
     /// The run's seed: every draw comes from it (`SeededDraws`).
     let seed: UInt64
     /// The last scenario's recording, for its review files.
@@ -179,6 +182,7 @@ final class Driver {
         if let calibrated {
             relay = try AudioRelay(delay: calibrated.run.relayDelay, effect: calibrated.run.microphone, seed: seed)
             try relay?.start()
+            recordingRelay = nil
             self.calibratedTapOffset = try relay.flatMap { try relayTapOffset($0, logs: logs, name: "marks-recording") }
             soundsBeforeRecording = (relay?.onsets.count ?? 0, relay?.copies.count ?? 0)
             let helper = try ChildProcess(executable: ownExecutable, arguments: ["flash"], environment: ProcessInfo.processInfo.environment,
@@ -299,6 +303,13 @@ final class Driver {
         if let relay {
             // Tells a VM that played nothing apart from a recording that lost what was played.
             details.append("the audio relay heard \(relay.onsets.count - soundsBeforeRecording.heard) sounds and copied \(relay.copies.count - soundsBeforeRecording.copied) during the recording")
+            let tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-recording-after")
+            recordingRelay = (relay.slips.largest, tapOffsetAfter)
+            let measured = RelayDelay.measure(onsets: Array(relay.onsets.dropFirst(soundsBeforeRecording.heard)),
+                                              copies: Array(relay.copies.dropFirst(soundsBeforeRecording.copied)))
+            details.append(String(format: "the audio relay's time stamps slipped %d times, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
+                                  relay.slips.count, relay.slips.largest * 1000, measured.spread * 1000,
+                                  tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"))
         }
         relay?.stop()
         relay = nil

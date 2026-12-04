@@ -653,8 +653,9 @@ the run's end, and the default output plays a calibration tone with each
 flash, then the picture delay of each camera, the audio input delay of
 each microphone and the system audio delay are measured and merged into
 the calibration file. A value needs at least 6 of the 10 signals (flashes and calibration tones) agreeing
-either way of their group's center: within one frame of the recording, 1/30 s, for signals timed by a file's
-frames (a camera's flashes, the system audio's calibration tones against the screen files' flashes), within half
+either way of their group's center, or, for a camera's flashes, within a span of at most 1.25 frames, two adjacent frames
+(both its frames and the screen files' are on ticks): within one frame of the recording, 1/30 s, for the system audio's
+calibration tones against the screen files' flashes, within half
 a frame, 1/60 s, for a microphone's calibration tones, timed to the sample; the result, a table with a row
 per source, says how many agreed. A source not
 measured keeps its earlier value (D94). The run's recording starts before
@@ -1019,9 +1020,12 @@ copies, so the run's microphone is not judged.
 
 ## Not run
 
-An end-to-end run that exits 3 because the host was busy
-(`not run: host busy`): nothing failed and nothing was judged, so it is
-neither a pass nor a fail.
+A scenario the end-to-end driver did not run because the host was busy
+(`not run: host busy`): nothing was judged, so it is neither a pass nor
+a fail. A run exits 3 when no scenario failed and at least one was not
+run; other scenarios of it may have passed. The host gate before the VM
+is cloned (`msr-end-to-end wait-for-quiet-host`) waits up to 600 s and
+says the same for the whole run.
 
 ## Error class
 

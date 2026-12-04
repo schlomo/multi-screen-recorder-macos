@@ -230,7 +230,7 @@ extension GlobalRecordingLog {
 
         private func start(
             readsScreens: Bool = false, cameraMode: CameraMode = .none, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
-            inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
+            inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, screensFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
             unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter, calibration: Calibration = Calibration(),
             startGate: StartGate = .open, cameraFrameTap: (@Sendable (_ uniqueID: String, _ frame: CMSampleBuffer) -> Void)? = nil
         ) throws {
@@ -282,6 +282,9 @@ extension GlobalRecordingLog {
                 })
             var devicesUsed = devices
             if let lidWatch { devicesUsed.watchLid = lidWatch }
+            if !screensFollowed {
+                devicesUsed.watchScreens = { _ throws(DeviceReadError) in throw DeviceReadError("the stand-in's registration failed") }
+            }
             if !audioInputsFollowed {
                 devicesUsed.watchAudioInputs = { _ throws(DeviceReadError) in throw DeviceReadError("the stand-in's listener failed") }
             }
@@ -598,6 +601,15 @@ extension GlobalRecordingLog {
             // Its call to action includes "report it": the window names the files for a report (D91).
             #expect(recorder.problemsAskToReportIt)
             #expect(recorder.problemLines() == ["Changes of the audio inputs not followed since 0:00: the stand-in's listener failed"])
+            _ = await stop()
+        }
+
+        /// The screens' changes that cannot be followed: told like the audio inputs', so the person and the recording log know.
+        @Test func screenChangesThatCannotBeFollowedAreALine() async throws {
+            try start(readsScreens: true, screensFollowed: false)
+            #expect(observer.problems.map(\.problem.problem) == ["Changes of the screens cannot be followed"])
+            #expect(observer.callsToAction.map(\.problem) == ["Changes of the screens cannot be followed"])
+            #expect(recorder.problemLines() == ["Changes of the screens not followed since 0:00: the stand-in's registration failed"])
             _ = await stop()
         }
 

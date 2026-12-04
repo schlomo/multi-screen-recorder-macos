@@ -187,6 +187,11 @@ import Testing
     @Test func aShiftedToneIsTheRigsOnlyWithTheRigsOwnEvidence() {
         #expect(AudioShift.rigMoved(slipLargest: 0.032, tapOffset: 0.0212, tapOffsetAfter: 0.0212))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0822))
+        // The tap offset moved by 0.5 ms to half a frame: it moves that much without a shift, so it is no evidence.
+        #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + 0.002))
+        #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit))
+        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit + 0.001))
+        #expect(AudioShift.tapOffsetMoved(0.0212, after: nil))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: nil))
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0213))
     }

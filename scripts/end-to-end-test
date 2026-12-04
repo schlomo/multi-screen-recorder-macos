@@ -4,7 +4,9 @@
 # the driver (msr-end-to-end, never in the app bundle) on this Mac, clones a throwaway VM from the image scripts/end-to-end-setup built,
 # runs the driver there in the GUI session, copies its scratch folder back and
 # deletes the VM, also when the run fails. Nothing records or plays sound on
-# this Mac. The exit status is the driver's.
+# this Mac. The exit status is the driver's: 0 passed, 1 a scenario failed, 3
+# the host stayed busy for 600 s (`not run: host busy`) or a scenario was not
+# run for it and none failed.
 set -euo pipefail
 
 me="scripts/end-to-end-test"
@@ -20,6 +22,8 @@ if [[ ${1-} == -h || ${1-} == --help ]]; then
                   still built here), downloaded with scripts/install-app into a scratch folder
   --snapshot <n>  runs the zip of PR <n>'s snapshot release (tag pr-<n>) instead, likewise
   $me --help      prints this, also -h; msr-end-to-end run --help for the driver's own
+The host must be quiet: before the VM is cloned the driver waits up to 600 s for it, else
+it says 'not run: host busy' and the exit status is 3 (neither a pass nor a fail).
 Needs tart on the PATH and the VM msr-end-to-end (scripts/end-to-end-setup); --release and
 --snapshot also need gh."
     exit 0

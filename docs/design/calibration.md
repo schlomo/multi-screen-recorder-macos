@@ -145,9 +145,11 @@ directly: does the frame where the hands meet line up with the clap?
   the hands meet, the BRIO about a frame and the Osmo about half a
   frame before the sound. Both cameras are within a frame of the sound;
   finer than a frame this method cannot tell.
-- **Not verified:** lip sync in the end-to-end VM (its check is being
-  corrected to the test camera's own screenshot times); the VM cannot
-  test the system audio's delay, nor screens that flash apart.
+- **Not verified:** the VM cannot test the system audio's delay, nor
+  screens that flash apart. Its lip sync check is the test camera's feed's
+  first sight of each flash against the click played, one-sided and not
+  judged when the screenshots lie more than 0.1 s apart
+  ([vm-test-devices.md](vm-test-devices.md)).
 
 ## Why it refuses rather than guesses
 
@@ -161,8 +163,10 @@ coverage").
 So every rule asks "is this certainly a flash, and certainly the screen's
 light?", and a doubt is a refusal:
 
-- at least 6 of the 10 signals must agree within one frame (cameras,
-  system audio) or half a frame (microphones, timed to the sample);
+- at least 6 of the 10 signals must agree: a camera's within a span of at
+  most 1.25 frames (two adjacent frames), the system audio's within one
+  frame either way, a microphone's within half a frame either way
+  (timed to the sample);
 - the value must be plausible: a picture delay 0 to 400 ms, an audio
   input delay -20 to 800 ms, a system audio delay -100 to 200 ms;
 - a camera whose picture follows the flashes at two delays, follows them
@@ -341,7 +345,7 @@ is 1/30 s.
 | `flashEarliest` | 1 frame before (flashes) | no camera sees a flash before a screen shows it; a page moving just before a flash once outbid it |
 | `signalsNeeded` | 6 of 10 | a majority a chance group cannot reach; the Osmo's microphone wanders by tens of ms within a run |
 | `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals against times off the ticks: a camera's flashes against the aimed times (its following delay), and the system audio measured against the screen files. Frames sit on 1/30 s ticks and the flashes do not, so one delay is found up to a frame early or late |
-| `agreementOfCameraFrameTimes` | 1.25 frames either way | a camera's flashes against the screen files' flashes, both on ticks: two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start |
+| `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on ticks: two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start; a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now 6 agree) |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
 | `Calibration.pictureDelays` | 0 to 400 ms | a camera's frames wait at most this long for their tick |
@@ -551,7 +555,12 @@ Round 4 (08b6dea) brought two more changes:
 
 Round 5 restored the check as `agreesNear` and moved every frame-count
 limit between whole frames: 1.25 frames for the first followers and for
-`agreesNear`, and for the fainter follower's lead too, at first.
+`agreesNear`, and for the fainter follower's lead too, at first. One
+comparison was still at exactly a frame: a camera's flashes against the
+screen files' agreed within `frameDuration`, both on ticks, and a 5/5
+split over adjacent frames was refused in about 4 % of file starts (found
+in the final review, fixed after it: a span of 1.25 frames, tested over
+file starts of 0 to 12 s).
 
 **Rounds 6 and 7, against the screen files (d640073 at 05:51, its
 decisions entry 590e83d at 05:56; 61c5f18 at 07:03, 92739e7 at
@@ -569,8 +578,10 @@ refusals for screens too far apart and for too few screen flashes;
 92739e7 narrowed the window to 0.1 s (C7). The ready check gained "Screen unlocked" in round 5.
 
 Calibrations saved before round 6 are about 20 to 31 ms too long and
-should be measured again. No live run on the owner's Mac was found after
-590e83d, so the live spread on the current rule is not yet measured.
+should be measured again. A live calibration on the owner's Mac at 15:13
+on 2026-12-04 (BRIO 33 ms, Osmo 167 ms, system audio -33 ms, three
+microphones; the clap test of 4 claps, above) measured on the screen-file
+reference.
 
 ### C. Hypotheses, proved and disproved
 
@@ -627,7 +638,11 @@ should be measured again. No live run on the owner's Mac was found after
    one frame earlier was calibrated in 277 runs and refused in 123 of
    400, depending only on the file's start, through float rounding.
    Every frame-count limit now lies between whole frames (1.25, 0.75),
-   tested at file starts of 0, 0.1234, 3.7 and 12.58 s.
+   tested at file starts of 0, 0.1234, 3.7 and 12.58 s. One was missed: a
+   camera's flashes against the screen files' agreed within exactly one
+   frame (both on ticks), refusing a 5/5 split over adjacent frames at
+   about 4 % of file starts; it is now a span of 1.25 frames, tested
+   through `FlashSignal.agreement` at file starts of 0 to 12 s.
 7. **"A 0.15 s screen flash window is safe."** Disproved by a review lab:
    a screen file 0.1 s late counted 8 of 10, and a camera of 350 ms
    agreed on 267 ms. The window is now 0.1 s.
@@ -743,8 +758,8 @@ screen files.
   (microphone) of the truth, or refused; a wrong value fails. Its
   microphone's right values lay within 1.0 ms of the truth where judged.
   One was wrong at 8d2cccf (seed 12: 0.2655 s against 0.3316 s), as the
-  relay's own delay stepped under load; a per-tone relay truth is being
-  built to close it. Its fuzz runs found the aimed-time error (C5), one
+  relay's own delay stepped under load; the per-tone relay truth
+  (`RelayDelay`) closes it. Its fuzz runs found the aimed-time error (C5), one
   reaction saved wrong (0.026 s saved, 0.169 s true; weak evidence, from
   a starved test camera feed and an older truth) and recorder bugs at a
   camera file's

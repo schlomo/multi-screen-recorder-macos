@@ -176,12 +176,17 @@ run draws delays of at least 3 frames (100 ms), so a delay the
 recording fails to apply moves its flashes or clicks visibly; its relay
 delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
 
-**A shifted click in the recording fails closed.** The relay does not run
-during the recording, so no stamps or tap offset corroborate a click of
-the system audio file that moved apart from the others (`movedApart`):
-the click line-up is judged all the same, a wrong one fails, and the
-run log notes the shift. Only the last calibration run's own skipped
-microphone (rig evidence) still skips the line-up and lip sync.
+**A shifted click in the recording is skipped only with the rig's evidence.**
+The relay runs during the recording too. A click of the system audio file
+that moved apart from the others (`movedApart`) is the rig's only when
+the relay shows it as in a calibration run (`AudioShift.rigMoved`): its
+stamps slipped beyond half a frame, or the tap offset the marks measured
+after the recording differs from the one before by more than half a
+frame (or went unheard). Then the click line-up and lip sync are not
+judged. Without that evidence the shift may be the recorder's: the click
+line-up is judged, a wrong one fails, and the run log says so. The run
+log also has the recording relay's slips, its sounds' delay spread and its
+tap offset after the recording.
 
 **A skip never passes.** A check the VM test devices could not judge
 (the VM's audio shifted with the rig's own evidence, the relay heard
@@ -261,7 +266,7 @@ than the recorder; its messages call that "the rig's":
   moved more than half a frame from its aimed time plus the tap offset,
   and the rig shows it too: the relay's stamps slipped beyond half a
   frame, or the tap offset the marks measured after the run differs from
-  the one before (or went unheard). The truth moved with it, so the test
+  the one before by more than half a frame (or went unheard). The truth moved with it, so the test
   microphone is not counted. This is the host's load, not a recorder
   fault. A moved tone without that evidence may be the recorder's: the
   value is judged, and a wrong one fails.
@@ -517,7 +522,9 @@ the protocol number.
   copy − onset, none when they spread more than 1/60 s);
   `TapOffset.measure` (every mark heard once within 0.1 s, all
   agreeing within 0.5 ms, the median); `MicrophoneEffect`.
-- `AudioShift.swift`: tone onsets in the system audio file (≥ 0.05
+- `AudioShift.swift`: `rigMoved` (a slip beyond `limit`, or a tap offset
+  moved by more than `limit` or unheard: the rig's own evidence that the
+  audio moved); tone onsets in the system audio file (≥ 0.05
   after 0.15 s quiet); each tone placed at aimed + tap offset, at or
   after the file's first sample, its onset looked for 0.1 s before to
   0.8 s after; beyond 1/60 s is shifted (`shifted`), or for a file
@@ -529,8 +536,11 @@ the protocol number.
   checks of one kind, and the `too few judged` failure.
 - `LipSync.swift`: `FlashHelperOutput`; `physicalOffset(seen:toneStart:)`
   = median of the feed's first sight of each flash − the click played
-  at or before it; `holds` within `cameraCalibrationTolerance` plus the
-  spacing; `ScreenshotPace` (`isDense`, `spacing`: the widest gap
+  at or before it; `holds` one-sided: the recording's offset at most
+  `cameraCalibrationTolerance` above the physical one and at most that
+  plus the spacing below it (the feed's first sight is only ever late);
+  `judgeable` (spacing at most `lipSyncSpacingLimit`, 0.1 s);
+  `ScreenshotPace` (`isDense`, `spacing`: the widest gap
   between screenshots around the clicks).
 - `HostBusy.swift`: `load` (above `hostLoadLimit`, 6) and `audio` (more
   than `probeSlipLimit`, 1, slips); `RunTally.notRun` and its verdict
@@ -810,7 +820,8 @@ it. Fault-free, lip sync held in 2 of 3 runs.
 
 **Lip sync by the feed** (since e648a37): screenshots around the
 flashing clicks 68 to 78 ms apart at most, so the tolerance was about
-100 to 112 ms. Fault-free judged runs passed; faults d and g failed it.
+100 to 112 ms, both ways (since 0ee1149 one frame above and one frame plus
+the spacing below, and not judged above 0.1 s). Fault-free judged runs passed; faults d and g failed it.
 
 **The recording's other checks:** click line-up residual about 1 ms
 fault-free (1.0 to 1.1 ms), fault f 26.6 to 34 ms off; the camera

@@ -621,9 +621,11 @@ One row per entry, the error text exactly as in the entry.
 - **Error:** `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`;
   also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`,
   `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged`, and detail
-  lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms), so the audio input delay (…) is not judged`.
+  lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms, the relay's stamps or the tap offset moved too), so the audio input delay (…) is not judged`.
   From e590c1c the same load shows as `microphone runs: too few judged: 0 of 2, at least 1, the rig's: run 0: …`
   and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
+  In the recording's click line-up: `the clicks of BlackHole 2ch against System audio: the rig's: the VM's audio shifted during the recording (a click of … moved by … ms from the others; the relay's stamps or the tap offset moved too), not judged`
+  with the rig's evidence, and `a click of … moved by … ms from the others, but neither the relay's stamps nor the tap offset moved: the recorder's, so judged` without it.
 - **Symptom:** `scripts/end-to-end-test --scenario calibration-fuzz` or
   `--scenario calibration` fails or judges no test microphone; the
   calibration tones go unheard, or a test-microphone value is off by 20 to

@@ -18,7 +18,7 @@ final class ScreenChangeWatch {
         self.remove = remove
         let status = register(Self.callback, Unmanaged.passUnretained(self).toOpaque())
         guard status == .success else {
-            throw DeviceReadError("the screen changes cannot be watched (CoreGraphics error \(ErrorDetail.codeText(Int(status.rawValue))))")
+            throw DeviceReadError("the screen changes cannot be followed (CoreGraphics error \(ErrorDetail.codeText(Int(status.rawValue))))")
         }
         registered = true
     }

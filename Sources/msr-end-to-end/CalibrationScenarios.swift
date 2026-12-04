@@ -43,6 +43,7 @@ extension Driver {
                            scene: scene.map { SceneEffect.draw($0, using: &draws) },
                            microphone: MicrophoneEffect.draw(microphone, using: &draws))
         }
+        // The first run, number `Scenario.Calibrates.cleanRunNumber`, is the clean one.
         var runs = [drawnRun(scene: nil, microphone: .clean)]
         switch calibrates {
         case .thenRecords:
@@ -140,7 +141,7 @@ extension Driver {
                                                   run.microphone.description, truth, Self.measured(microphone.measured), microphone.verdict.rawValue))
                     if microphone.verdict == .wrong || (microphone.verdict == .refused && calibrates.failsOnRefusal(runNumber: number)) {
                         // The tap's offset can move, the recorder's system audio with it (61 ms, seen 2026-12-04); it also moves at the run's end.
-                        let moved = tapOffsetAfter.map { abs($0 - tapOffset) > TapOffset.agreement } ?? true
+                        let moved = AudioShift.tapOffsetMoved(tapOffset, after: tapOffsetAfter)
                         outcome.failures.append(String(format: "calibration %@ (%@): the audio input delay of %@ %@, truth %.4f s%@", label,
                                                        run.microphone.kind.rawValue, Machine.loopbackName, Self.measured(microphone.measured), truth,
                                                        moved ? "; the tap offset moved or went unheard by the run's end (\(after)): maybe the rig's" : ""))
@@ -344,7 +345,8 @@ extension Driver {
     /// below it, the screenshots' spacing of the physical offset, the flashes as the test camera's feed first saw them
     /// against the helper's clicks as played (the loopback device's calibrated value takes the tap offset out); not
     /// judged without those, when the screenshots' spacing is above `EndToEndValues.lipSyncSpacingLimit`, or when the
-    /// system audio's clicks moved against the clicks played plus the tap offset (`AudioShift`).
+    /// system audio's clicks moved against the clicks played plus the tap offset and the recording's relay shows the
+    /// VM's audio moved too (`AudioShift.rigMoved`); a moved click without that evidence is judged.
     func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated, feed: TestCameraFeed?) throws -> [String] {
         var failures: [String] = []
         func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }
@@ -367,7 +369,7 @@ extension Driver {
         }
 
         var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], loopbackClicks: [Double] = []
-        let audioNotJudged = calibrated.microphoneSkipped.map { "the last calibration run's microphone not judged (\($0))" }
+        var audioNotJudged = calibrated.microphoneSkipped.map { "the last calibration run's microphone not judged (\($0))" }
         var clickLineUp = JudgedCount(.clickLineUp), lipSync = JudgedCount(.lipSync)
         let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")
         let screen = files.first { if case .screen = $0.source { true } else { false } }
@@ -425,10 +427,21 @@ extension Driver {
                 clickLineUp.skip(audioNotJudged!)
                 details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(audioNotJudged!), not judged")
             case .heard(let clicks, let tapOffset, let shift):
-                // The relay does not run during the recording, so nothing on the rig's side corroborates a shifted click:
-                // it may be the recorder's, and the line-up is judged all the same.
+                // A click of the system audio file that moved apart from the others is the rig's only when the recording's
+                // relay shows it too (`AudioShift.rigMoved`); else it may be the recorder's, and the line-up is judged.
                 if let shift {
-                    details.append(String(format: "the clicks of %@: a click of %@ moved by %+.1f ms from the others, with no evidence from the rig: judged", loopback.name, system.name, shift * 1000))
+                    let rigMoved = recordingRelay.map {
+                        AudioShift.rigMoved(slipLargest: $0.slipLargest, tapOffset: tapOffset, tapOffsetAfter: $0.tapOffsetAfter)
+                    } ?? false
+                    let moved = String(format: "a click of %@ moved by %+.1f ms from the others", system.name, shift * 1000)
+                    if rigMoved {
+                        let why = "the VM's audio shifted during the recording (\(moved); the relay's stamps or the tap offset moved too)"
+                        audioNotJudged = why
+                        clickLineUp.skip(why)
+                        details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(why), not judged")
+                        break
+                    }
+                    details.append("the clicks of \(loopback.name): \(moved), but neither the relay's stamps nor the tap offset moved: the recorder's, so judged")
                 }
                 // The system audio stamps a click its tap offset after it played, and its file moves it by the delay
                 // saved against the screen files (none when not saved); the loopback device's file, on the delay saved

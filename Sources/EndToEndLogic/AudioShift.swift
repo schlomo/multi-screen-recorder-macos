@@ -18,10 +18,15 @@ public enum AudioShift {
 
     /// Whether the rig itself shows that the VM's audio moved in the run, as only the recorder's own system audio file
     /// shows a tone shifted: the relay's stamps slipped beyond `limit`, or the tap offset the marks measured after the run
-    /// differs from the one before by more than `TapOffset.agreement`, or went unheard. A shift without it may be the
+    /// differs from the one before by more than `limit`, or went unheard. A shift without it may be the
     /// recorder's fault, so the value is judged.
     public static func rigMoved(slipLargest: Double, tapOffset: Double, tapOffsetAfter: Double?) -> Bool {
-        slipTooLarge(slipLargest) || tapOffsetAfter.map { abs($0 - tapOffset) > TapOffset.agreement } ?? true
+        slipTooLarge(slipLargest) || tapOffsetMoved(tapOffset, after: tapOffsetAfter)
+    }
+
+    /// Whether the tap offset after a run differs from the one before by more than `limit`, or went unheard.
+    public static func tapOffsetMoved(_ before: Double, after: Double?) -> Bool {
+        after.map { abs($0 - before) > limit } ?? true
     }
 
     /// Where each sound starts, in seconds from `startsAt`: a sample at `threshold` or above after `quiet` below it.

@@ -6,15 +6,17 @@ import Accelerate
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing: most of the 10 a run shows, so a chance group cannot pass.
     public static let signalsNeeded = 6
-    /// Signals timed by a file's frames agree within one frame of the recording either way of their group's center, in
-    /// seconds: a camera file's or a screen file's frames are on the recording's ticks whatever the camera's own rate
-    /// while the aimed times are not, so one delay is found up to a frame early or late. For the system audio, measured
-    /// against the screen files' flashes, and a camera's flashes against the aimed times (its following delay).
+    /// Signals agree within one frame of the recording either way of their group's center, in seconds, where they are
+    /// timed against times off the recording's ticks (a camera file's or a screen file's frames are on the ticks
+    /// whatever the camera's own rate, the aimed times and the system audio's tones are not), so one delay is found up
+    /// to a frame early or late: the system audio's tones against the screen files' flashes, and a camera's flashes
+    /// against the aimed times (its following delay).
     public static let agreementOfFrameTimes = frameDuration
     /// A camera's flashes against the screen files' flashes: both on ticks, so two delays differ by whole frames, plus
     /// float rounding that depends on the file's start. A limit at exactly a frame would be decided by that rounding:
-    /// it sits between one and two frames (`oneFrameAtMost`), so a frame apart agrees and two frames apart never do.
-    public static let agreementOfCameraFrameTimes = oneFrameAtMost * frameDuration
+    /// the span of an agreeing group sits between one and two frames (`oneFrameAtMost`), so a group is at most two
+    /// adjacent frames: a frame apart agrees, two frames apart never do, and no chain of frames agrees.
+    public static let spanOfCameraFrameTimes = oneFrameAtMost * frameDuration
     /// A frame of the recording, in seconds: a camera file's and a screen file's frames are on its ticks.
     public static let frameDuration = 1.0 / Double(RecorderValues.framesPerSecond)
     /// Two following delays, or a following delay and an agreed delay, at most this many frames apart are a frame apart
@@ -272,7 +274,7 @@ public enum CalibrationAnalysis {
         public func agreement(times: [Double], aimed: [Double], screenFlashes: [Double]) -> Agreement? {
             CalibrationAnalysis.delay(
                 of: CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: aimed, needed: needed), aimed: screenFlashes,
-                within: agreementOfCameraFrameTimes)
+                spanningAtMost: spanOfCameraFrameTimes)
         }
 
         /// The delay its flashes (see `flashes`) agree on (see `delay`) against the aimed times, as its following delay
@@ -495,7 +497,8 @@ public enum CalibrationAnalysis {
     }
 
     /// The delay most signals agree on: the median of the largest group within an agreement window
-    /// (`agreementOfFrameTimes`, `agreementOfSampleTimes`) either way of one of them, with how many are in it.
+    /// (`agreementOfFrameTimes`, `agreementOfSampleTimes`) either way of one of them, or a group spanning at most
+    /// `spanOfCameraFrameTimes`, with how many are in it.
     public struct Agreement: Equatable, Sendable {
         public var delay: Double
         public var agreeing: Int
@@ -508,10 +511,21 @@ public enum CalibrationAnalysis {
 
     /// Each signal paired with the aimed time it comes after within the search window; the largest group within
     /// `agreement` either way of one of them, nil without signals. The caller picks `agreement` by what times its
-    /// signals: `agreementOfFrameTimes` or `agreementOfSampleTimes`.
+    /// signals: `agreementOfFrameTimes` or `agreementOfSampleTimes`; a camera's, both on ticks, is
+    /// `delay(of:aimed:spanningAtMost:)`.
     public static func delay(of signals: [Double], aimed: [Double], within agreement: Double) -> Agreement? {
         let delays = aimed.compactMap { delay(of: signals, after: $0) }.sorted()
-        let groups = delays.map { center in delays.filter { abs($0 - center) <= agreement } }
+        return largest(of: delays.map { center in delays.filter { abs($0 - center) <= agreement } })
+    }
+
+    /// As `delay(of:aimed:within:)`, but a group's members all lie within `span` of each other, from its lowest to its
+    /// highest: a chain of delays each within the window of the next is no agreement.
+    public static func delay(of signals: [Double], aimed: [Double], spanningAtMost span: Double) -> Agreement? {
+        let delays = aimed.compactMap { delay(of: signals, after: $0) }.sorted()
+        return largest(of: delays.map { lowest in delays.filter { $0 >= lowest && $0 - lowest <= span } })
+    }
+
+    private static func largest(of groups: [[Double]]) -> Agreement? {
         guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
         return Agreement(delay: group[group.count / 2], agreeing: group.count)
     }

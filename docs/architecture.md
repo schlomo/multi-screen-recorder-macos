@@ -125,9 +125,10 @@ D28).
   earliest such delay, against the camera's own quiet between the
   flashes; a camera whose picture follows nothing is refused, never
   given a guessed delay. A screen's flash is the first brightness rise
-  of at least 0.04 within 3 frames. Flashes and the system audio
-  agree within a frame either way, a microphone's calibration tones
-  within half a frame. With
+  of at least 0.04 within 3 frames. A camera's flashes agree within a
+  span of at most 1.25 frames (two adjacent frames), the system audio's
+  tones within a frame either way, a microphone's calibration tones
+  within half a frame either way. With
   the laptop's lid closed its built-in camera and the internal
   microphone (by UID) are left out, as a suspended camera is; they join
   when it opens (the lid watch, beside the camera and audio input

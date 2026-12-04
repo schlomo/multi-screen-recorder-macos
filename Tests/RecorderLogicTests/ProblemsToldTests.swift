@@ -72,7 +72,7 @@ import Testing
     @Test(arguments: [
         (ProblemKind.cameraPermissionMissing, true), (.diskFull, true), (.recordingLogNotWritten, true), (.manifestNotWritten, true),
         (.audioInputSilentAfterGaps("A"), true), (.audioFileLost("f"), true), (.videoFileLost("f"), true),
-        (.audioInputChangesNotFollowed, true), (.screenNotCaptured("S"), true), (.cameraNotCaptured("C"), true),
+        (.audioInputChangesNotFollowed, true), (.screenChangesNotFollowed, true), (.screenNotCaptured("S"), true), (.cameraNotCaptured("C"), true),
         (.audioSourceFailed("A"), true), (.audioFileFailed("f"), true), (.audioInputNotRecordable("A"), true),
         (.cameraStalled("C"), false), (.dockIconNotShown, false), (.inputVolumeNotSet("A"), false),
         (.inputVolumeNotFollowed("A"), false), (.timelineFileNotWritten, false), (.guideTracksCut("f"), false),
@@ -289,7 +289,7 @@ import Testing
             .screenNotCaptured("U"), .cameraNotCaptured("C"), .audioSourceFailed("Mic"), .audioFileFailed("a.mov"),
             .audioInputNotRecordable("Mic"),
         ]
-        for kind in failing + [.audioInputChangesNotFollowed] { #expect(kind.callToAction == .startAgainAndReportIt) }
+        for kind in failing + [.audioInputChangesNotFollowed, .screenChangesNotFollowed] { #expect(kind.callToAction == .startAgainAndReportIt) }
         let none: [ProblemKind] = [
             .cameraStalled("C"), .guideTracksCut("v.mov"), .dockIconNotShown,
             .inputVolumeNotSet("Mic"), .inputVolumeNotFollowed("Mic"), .screensNotRead, .audioInputsNotRead, .freeSpaceNotRead,
