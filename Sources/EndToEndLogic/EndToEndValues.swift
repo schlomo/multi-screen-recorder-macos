@@ -65,7 +65,9 @@ public enum EndToEndValues {
     /// 3 frames, so a delay the recording does not apply, or applies twice, moves its flashes or clicks by more than
     /// the line-up's tolerance.
     public static let recordedFeedDelays = 0.100...0.300
-    public static let recordedRelayDelays = 0.100...0.600
+    /// The relay's from 0.25 s: the system audio carries the relay's copy of each tone too, and a copy within the
+    /// system audio delay's reach (up to 0.2 s) was saved as that delay (0.172 s for a relay of 0.171 s, seed 11).
+    public static let recordedRelayDelays = 0.250...0.600
     /// The least of a calibration scenario's checks of `kind` that must be judged, of `runs` runs, so a scenario the
     /// rig skipped proves nothing and fails: every camera run (one without a truth fails on its own); the microphone
     /// runs less 2, as the VM's audio shifted in 1 run of 6 under load (seeds 11, 12 and 20261204, 2026-12-04), and
