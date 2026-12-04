@@ -59,3 +59,34 @@ public enum FlashOnsets {
         }
     }
 }
+
+/// The test camera's true picture delay, picture against picture: when its file first shows each flash, less when the
+/// screen file showed it, both on the recording's time; the feed's own delay leaves out its capture's lag.
+public enum PictureDelayTruth {
+    /// How long after a screen file's flash a camera's may come to be taken for it.
+    static let longest = 0.8
+
+    /// The median over the camera's flashes of each less the latest screen flash at most `longest` before it; nil
+    /// when fewer than half of them have one.
+    public static func delay(cameraFlashes: [Double], screenFlashes: [Double]) -> Double? {
+        let delays = cameraFlashes.compactMap { camera in
+            screenFlashes.last { $0 <= camera && camera - $0 <= longest }.map { camera - $0 }
+        }.sorted()
+        guard !delays.isEmpty, delays.count * 2 >= cameraFlashes.count else { return nil }
+        return delays[delays.count / 2]
+    }
+
+    /// The time of the first frame whose frame counter is each tick or later (a frame may be missing), read by
+    /// `FrameCounter.read`.
+    public static func frameTimes(ofTicks ticks: [Int], counters: [Int?], times: [Double]) -> [Double] {
+        ticks.compactMap { tick in counters.firstIndex { ($0 ?? .min) >= tick }.map { times[$0] } }
+    }
+}
+
+/// ffprobe's list of a video track's frame times, `-show_entries frame=pts_time -of csv=p=0`.
+public enum FfprobeFrames {
+    /// Each frame's time, the line's first field: a key frame's line ends in a comma.
+    public static func times(csv: String) -> [Double] {
+        csv.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: ",").first.flatMap { Double($0) } }
+    }
+}

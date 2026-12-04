@@ -177,6 +177,26 @@ import Testing
         #expect(FlashOnsets.onsets(brightness: [0.1, 0.2, 0.1], times: Array(times.prefix(3))).isEmpty)
     }
 
+    /// The truth is picture against picture: each flash's first camera frame less the screen file's flash before it.
+    @Test func thePictureDelayIsTheMedianOfTheCameraFlashesLessTheScreenFlashesBeforeThem() {
+        let screen = [5.0, 6.5, 8.0, 9.5]
+        let camera = [5.2, 6.7333, 8.2, 12.0]
+        #expect(abs(PictureDelayTruth.delay(cameraFlashes: camera, screenFlashes: screen)! - 0.2) < 1e-9)
+        #expect(PictureDelayTruth.delay(cameraFlashes: [], screenFlashes: screen) == nil)
+        #expect(PictureDelayTruth.delay(cameraFlashes: [4.9], screenFlashes: screen) == nil)
+    }
+
+    /// ffprobe ends a key frame's line with a comma (its side data's empty field).
+    @Test func everyFrameOfFfprobesListHasItsTime() {
+        #expect(FfprobeFrames.times(csv: "0.000000,\n0.033333\n\n2.000000,\n") == [0, 0.033333, 2])
+    }
+
+    @Test func theFirstFrameShowingAFlashIsTheFirstWithItsTickOrALaterOne() {
+        let counters: [Int?] = [10, 11, nil, 13, 14, 16]
+        let times = (0..<6).map { 3.0 + Double($0) / 30 }
+        #expect(PictureDelayTruth.frameTimes(ofTicks: [11, 12, 15, 20], counters: counters, times: times) == [times[1], times[3], times[5]])
+    }
+
     @Test func aFedCameraExpectsAFileOfTheTurnedSizeAfterATakeover() {
         let expectation = CameraExpectation.fed(
             startsHeld: .landscape, actions: [(ChangeTimes(asked: 4, done: 4.1), .takeOver)], latestStart: 2, tolerance: 0.5)

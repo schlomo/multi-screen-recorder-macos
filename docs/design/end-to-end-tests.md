@@ -421,7 +421,15 @@ the truth, only from outside (the decision above): a value within one frame of a
 camera (picture delay) or half of one (audio input delay), each plus a
 millisecond for rounding, is right; none saved is refused; any other is
 wrong and fails the scenario (`CalibrationJudge`). The picture delay's
-truth is the feed's D. The audio input delay's is the relay delay plus
+truth is picture against picture in the run's kept recording
+(`PictureDelayTruth`): the feed marks each tick whose frame first shows
+a flash it saw; the camera file's frames carrying those frame counters,
+less the screen file's flash before each (at most 0.8 s), their median.
+It is the camera's delay against what the recorder's screen files show,
+whatever a scene effect does to the picture, and it includes the feed's
+own capture lag, which its D leaves out. In a clean run the camera
+file's own flashes, less the screen file's, must give the same within
+half a frame, or the rig fails the run. The audio input delay's is the relay delay plus
 how late the tap hears the speaker against the recorder's aimed time,
 which only the recorder knows: the reference run, clean, measures it,
 and each later run's truth is the reference's saved value moved by the
@@ -490,16 +498,17 @@ now takes screenshots and sees every flash. `msr record` capturing
 another process's window (above) uses a stream too, so it may starve
 the same way in the VM; not tried.
 
-**Left open: the camera's truth** [KNOWN: the `calibration` and
-`calibration-fuzz` runs of 2026-12-04 from about 01:15 to 02:00
-Europe/Berlin, seeds 7, 20261204, 11 and 12, recorder of 08b6dea, loads
-of 6 to 53]: every picture delay saved was 27 to 71 ms above the
-feed's D, the truth the driver judges by, so each was judged wrong
-(tolerance one frame). The feed's own lag is in it: its flashes came
-5 to 38 ms after the recorder's aimed times, and its tick waits up to a
-frame for the next capture. Stamped with the time each screenshot was
-asked for instead, the excess fell to 22 and 42 ms (seed 7). Whether
-the truth is to take in the feed's measured lag is not decided.
+**The camera's truth, measured** [KNOWN: `calibration` with seed 7,
+2026-12-04 about 02:20 Europe/Berlin, load 14 to 94, recorder of
+e003387]: picture against picture the test camera's delay was 0.1667 s
+and 0.2333 s at feed delays of 0.146 s and 0.220 s, the camera file's
+own flashes agreeing exactly; the recorder saved 0.2101 s and 0.2933 s.
+Its picture delay is measured against its aimed flash times, and in
+the VM the screen files showed the flashes 27 to 60 ms after those
+(both runs, every flash, read from the kept recordings), so the saved
+value is the picture-against-picture delay plus the screen files' lag.
+Whether the screen files' lag is the VM's stream (above) or also on a
+real Mac is not known.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly

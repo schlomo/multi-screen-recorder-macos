@@ -20,6 +20,9 @@ final class TestCameraFeed: @unchecked Sendable {
     private let lock = NSLock()
     private var captured: [(time: Double, luma: [UInt8], chroma: [UInt8])] = []
     private var flashes = FlashTrail()
+    /// The capture time of the screen the latest tick showed.
+    private var lastShown = -Double.infinity
+    private var flashTickList: [Int] = []
     private var holding: CameraHolding
     private var effect: SceneEffect?
     private var stallUntil = -Double.infinity
@@ -58,6 +61,10 @@ final class TestCameraFeed: @unchecked Sendable {
         let midnight = Calendar.current.startOfDay(for: now)
         return onsets.map { now.addingTimeInterval($0 - host).timeIntervalSince(midnight) }
     }
+
+    /// The ticks whose frame first showed a flash the feed saw: their frame counters mark the flashes in the camera's file
+    /// whatever a scene effect does to its picture.
+    var flashTicks: [Int] { lock.withLock { flashTickList } }
 
     func start() {
         startedAt = (Self.now() / Self.tick).rounded(.up) * Self.tick + Self.tick
@@ -162,7 +169,12 @@ final class TestCameraFeed: @unchecked Sendable {
         let screenTime = t - pictureDelay
         let (shown, second, sinceFlash) = lock.withLock {
             let times = captured.map(\.time)
-            return (TickSchedule.shown(at: screenTime, captured: times).map { captured[$0] },
+            let shown = TickSchedule.shown(at: screenTime, captured: times).map { captured[$0] }
+            if let shown, shown.time > lastShown {
+                if flashes.onsets.contains(where: { $0 > lastShown && $0 <= shown.time }) { flashTickList.append(index) }
+                lastShown = shown.time
+            }
+            return (shown,
                     effect?.secondPicture.flatMap { TickSchedule.shown(at: screenTime - $0.lag, captured: times) }.map { captured[$0].luma },
                     flashes.sinceFlash(at: screenTime))
         }

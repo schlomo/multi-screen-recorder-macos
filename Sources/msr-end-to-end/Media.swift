@@ -66,7 +66,7 @@ struct Media {
     /// Each frame's time in a video file's first video track, in seconds of its own timeline.
     func frameTimes(_ file: URL) throws -> [Double] {
         let output = try run(ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", file.path])
-        return String(decoding: output.output, as: UTF8.self).split(whereSeparator: \.isNewline).compactMap { Double($0) }
+        return FfprobeFrames.times(csv: String(decoding: output.output, as: UTF8.self))
     }
 
     /// One frame of a video file at `seconds`, as a PNG.
