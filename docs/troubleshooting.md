@@ -640,15 +640,20 @@ One row per entry, the error text exactly as in the entry.
   ([design/vm-test-devices.md](design/vm-test-devices.md), "Known limits".)
 - **Fix:** rerun the same seed (`--seed <n>`, from `run.log`) on an idle
   Mac: no build, test lab, virus scan or other VM running, other
-  agents' work included; the rule used so far is a 1-minute load of at
-  most 6. Since e590c1c the test microphone's truth is the relay's own
+  agents' work included. Since 81fbb9d the run waits for a 1-minute load
+  of at most 6 and probes the VM's audio before each calibration
+  scenario, else `not run: host busy`, exit 3; load that rises after the
+  gates still turns a run red. Since bdde731 a run whose relay slipped
+  over half a frame is not judged. Since e590c1c the test microphone's truth is the relay's own
   per-sound delay, so a relay step no longer saves a wrong value
   unnoticed: the run is not judged instead.
 - **Verify:** `uptime` well below the number of cores before and after;
   the seed's run shows no `maybe the rig's` and no shift.
 - **Observed:** 2026-12-04, 8d2cccf (`calibration-fuzz` seed 12 failed
   as above; seeds 20261204 and 11 passed), tart with `--no-audio`; at
-  7642493 `calibration-fuzz` seed 11 passed; open (no load gate yet).
+  7642493 `calibration-fuzz` seed 11 passed; at 87d00bc the gates
+  exist, and a fault-free `calibration` still went red once on a
+  +241.5 ms mid-run shift at load 3 to 6: open.
 
 ## ffprobe's key frame lines drop frames from the timing
 
