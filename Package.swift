@@ -42,6 +42,12 @@ let package = Package(
             name: "EndToEndLogic",
             swiftSettings: strictSettings
         ),
+        // The test camera, a camera extension the VM's image installs (scripts/build-test-camera).
+        .executableTarget(
+            name: "TestCamera",
+            dependencies: ["EndToEndLogic"],
+            swiftSettings: strictSettings
+        ),
         .executableTarget(
             name: "msr-end-to-end",
             dependencies: [

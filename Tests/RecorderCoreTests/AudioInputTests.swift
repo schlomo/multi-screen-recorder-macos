@@ -56,6 +56,16 @@ import Testing
         #expect(listed.map(\.isLidClosed) == [lidClosed, false, false])
     }
 
+    /// Core Audio's own private aggregate, such as the "CADefaultDeviceAggregate-<pid>-0" a process playing sound
+    /// while it captures the system audio gets, is no audio input of the person's; an aggregate they made is.
+    @Test func aPrivateAggregateIsNoAudioInput() throws {
+        let listed = try audioInputs(
+            devices: [1, 2, 3], inputChannels: { _ in .count(1) }, name: { "Device \($0)" },
+            transport: { $0 == 1 ? .builtIn : .aggregate }, uid: { _ in nil }, defaultInput: { 1 },
+            isPrivateAggregate: { $0 == 2 })
+        #expect(listed.map(\.name) == ["Device 1", "Device 3"])
+    }
+
     @Test func aDeviceWithoutInputChannelsIsNotAskedForItsTransport() throws {
         let listed = try inputs([.count(0), .count(1)], transport: { id in
             #expect(id == 2, "asked for the transport of a device without input channels")

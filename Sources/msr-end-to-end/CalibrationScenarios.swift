@@ -1,0 +1,375 @@
+import CoreAudio
+import EndToEndLogic
+import Foundation
+
+/// The calibration scenarios' runs of `msr calibrate` (docs/design/end-to-end-tests.md, "The calibration scenarios"):
+/// the test camera fed at a drawn feed delay, the audio relay playing into the loopback device at a drawn delay,
+/// each saved value judged against the truth. The picture delay's truth is picture against picture in the run's own
+/// recording: the camera file's frames the feed marked as first showing each flash, less the screen file's flashes
+/// (`PictureDelayTruth`), as the feed delay leaves out the feed's capture lag; the audio input delay's is the
+/// relay's delay plus how much later its tap stamps what it hears than the output plays it, measured each run from
+/// the relay's marks (`TapOffset`) before `msr calibrate` starts, and again after it ends to see whether it moved.
+extension Driver {
+    struct CalibrationRun {
+        var feedDelay: Double
+        /// The audio relay's delay, before its own latency.
+        var relayDelay: Double
+        var scene: SceneEffect?
+        var microphone: MicrophoneEffect
+    }
+
+    /// The scenario's last run, for the recording that follows it: the feed's and the relay's delays, and what it saved.
+    struct Calibrated {
+        var run: CalibrationRun
+        var pictureDelay: Double
+        var audioInputDelay: Double
+    }
+
+    struct CalibrationOutcome {
+        var failures: [String] = []
+        var details: [String] = []
+        var calibrated: Calibrated?
+    }
+
+    /// The scenario's runs, each into `home`'s calibration file, deleted before.
+    func calibrationRuns(_ scenario: Scenario, _ calibrates: Scenario.Calibrates, home: URL, logs: URL,
+                         draws: inout SeededDraws) throws -> CalibrationOutcome {
+        func drawnRun(scene: SceneEffect.Kind?, microphone: MicrophoneEffect.Kind) -> CalibrationRun {
+            CalibrationRun(feedDelay: draws.rounded(in: EndToEndValues.feedDelays),
+                           relayDelay: draws.rounded(in: EndToEndValues.relayDelays),
+                           scene: scene.map { SceneEffect.draw($0, using: &draws) },
+                           microphone: MicrophoneEffect.draw(microphone, using: &draws))
+        }
+        var runs = [drawnRun(scene: nil, microphone: .clean)]
+        switch calibrates {
+        case .thenRecords:
+            runs.append(drawnRun(scene: nil, microphone: .clean))
+        case .fuzz(let count):
+            // Each run the next kind from a drawn start, so runs of different seeds cover every kind.
+            let scenes = SceneEffect.Kind.allCases, microphones = MicrophoneEffect.Kind.allCases
+            let sceneStart = Int(draws.next() % UInt64(scenes.count)), microphoneStart = Int(draws.next() % UInt64(microphones.count))
+            for index in 0..<count {
+                runs.append(drawnRun(scene: scenes[(sceneStart + index) % scenes.count],
+                                     microphone: microphones[(microphoneStart + index) % microphones.count]))
+            }
+        }
+
+        var outcome = CalibrationOutcome()
+        var tally = CalibrationTally()
+        var recorded = RecordedCalibration()
+        for (number, run) in runs.enumerated() {
+            try interruption.check()
+            let label = "run \(number)"
+            var seen: [Double] = [], captures = 0, flashFeedFrames: [Int] = [], stamps: [Double] = [], relaySlips = (count: 0, largest: 0.0)
+            var tapOffset: Double?, tapOffsetAfter: Double?
+            let calibration = try calibrateOnce(run, number: number, scenario: scenario, home: home, logs: logs, seen: &seen,
+                                                captures: &captures, flashFeedFrames: &flashFeedFrames, stamps: &stamps, relaySlips: &relaySlips,
+                                                tapOffset: &tapOffset, tapOffsetAfter: &tapOffsetAfter)
+            outcome.details.append("calibration \(label): the test camera's feed captured \(captures) screen frames, saw flashes at "
+                                   + seen.map(Self.clock).joined(separator: ", "))
+            let relayDelay = run.relayDelay
+            let sceneName = run.scene?.kind.rawValue ?? "clean"
+            let pictures = try pictureDelays(logs.appending(path: "calibration-\(number)"), flashFeedFrames: flashFeedFrames,
+                                             stamps: stamps, seen: seen)
+            outcome.details.append(String(format: "calibration %@: the feed delay %.3f s; picture against picture: %@, the camera file's own flashes %@; the feed frames' stamps against the screen file %@, the screen file's lag behind the feed's screenshots %@",
+                                          label, run.feedDelay, Self.seconds(pictures.truth), Self.seconds(pictures.direct),
+                                          Self.seconds(pictures.stamped), Self.seconds(pictures.lag)))
+            // Bounds no recorder code shares: the camera file's flashes where the feed stamped them (a frame placed on
+            // the tick grid moves by less than a frame), and the screen file near the feed's own screenshots.
+            if let truth = pictures.truth, let stamped = pictures.stamped, abs(truth - stamped) > EndToEndValues.cameraCalibrationTolerance {
+                outcome.failures.append(String(format: "calibration %@: the camera file's flashes lie %+.1f ms from where the feed stamped them",
+                                               label, (truth - stamped) * 1000))
+            }
+            if let lag = pictures.lag, abs(lag) > EndToEndValues.screenFileLagLimit {
+                outcome.failures.append(String(format: "calibration %@: the screen file's flashes lie %+.1f ms from the feed's screenshots", label, lag * 1000))
+            }
+            if run.scene == nil, let truth = pictures.truth, let direct = pictures.direct,
+               abs(truth - direct) > EndToEndValues.cameraCalibrationTolerance / 2 {
+                outcome.failures.append(String(format: "calibration %@: the rig's truth %.4f s and the camera file's own flashes %.4f s disagree",
+                                               label, truth, direct))
+            }
+            var camera: CalibrationJudge.Judged?
+            if let pictureTruth = pictures.truth {
+                let judged = CalibrationJudge.camera(calibration, uniqueID: TestCameraProtocol.camera.uniqueID, truth: pictureTruth)
+                camera = judged
+                tally.add("camera \(sceneName)", judged.verdict)
+                outcome.details.append(String(format: "calibration %@: truth %.4f s, scene %@: %@ %@", label, pictureTruth,
+                                              run.scene?.description ?? "clean", Self.measured(judged.measured), judged.verdict.rawValue))
+                if judged.verdict == .wrong || (calibrates == .thenRecords && judged.verdict == .refused) {
+                    outcome.failures.append(String(format: "calibration %@ (scene %@): the test camera's picture delay %@, truth %.4f s",
+                                                   label, sceneName, Self.measured(judged.measured), pictureTruth))
+                }
+            } else {
+                outcome.failures.append("calibration \(label): no picture delay truth: \(pictures.why ?? "too few flashes marked in the camera file match the screen file's")")
+            }
+
+            outcome.details.append(String(format: "calibration %@: the audio relay's time stamps slipped %d times, up to %.1f ms",
+                                          label, relaySlips.count, relaySlips.largest * 1000))
+            guard let tapOffset else {
+                outcome.failures.append("calibration \(label): the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
+                continue
+            }
+            let truth = relayDelay + tapOffset
+            let microphone = CalibrationJudge.microphone(calibration, uid: Machine.loopbackUID, truth: truth)
+            if let shift = try audioShift(logs.appending(path: "calibration-\(number)"), err: logs.appending(path: "calibration-\(number).err"),
+                                          tapOffset: tapOffset) {
+                outcome.details.append(String(format: "calibration %@: the rig's: the VM's audio shifted mid-run (a tone by %+.1f ms), so the audio input delay (%@) is not judged",
+                                              label, shift * 1000, Self.measured(microphone.measured)))
+            } else {
+                tally.add("audio input \(run.microphone.kind.rawValue)", microphone.verdict)
+                let after = tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"
+                outcome.details.append(String(format: "calibration %@: audio relay %.3f s, its tap %+.1f ms (after the run %@), %@, truth %.4f s: %@ %@",
+                                              label, relayDelay, tapOffset * 1000, after, run.microphone.description, truth, Self.measured(microphone.measured), microphone.verdict.rawValue))
+                if microphone.verdict == .wrong || (calibrates == .thenRecords && microphone.verdict == .refused) {
+                    // A slip of the relay's time stamps can move its delay (a step of 23 ms mid-run, seen 2026-12-04).
+                    // So can the tap's offset, the recorder's system audio shifted with it (61 ms, seen 2026-12-04); it also moves at the run's end.
+                    let slipped = relaySlips.count > 0
+                    let moved = tapOffsetAfter.map { abs($0 - tapOffset) > TapOffset.agreement } ?? true
+                    outcome.failures.append(String(format: "calibration %@ (%@): the audio input delay of %@ %@, truth %.4f s%@%@", label,
+                                                   run.microphone.kind.rawValue, Machine.loopbackName, Self.measured(microphone.measured), truth,
+                                                   slipped ? "; the relay slipped in this run: maybe the rig's" : "",
+                                                   moved ? "; the tap offset moved or went unheard by the run's end (\(after)): maybe the rig's" : ""))
+                }
+            }
+            if calibrates == .thenRecords {
+                recorded.ran(pictureDelay: camera?.measured, audioInputDelay: microphone.measured)
+                outcome.calibrated = recorded.last.map { Calibrated(run: run, pictureDelay: $0.pictureDelay, audioInputDelay: $0.audioInputDelay) }
+            }
+        }
+        if case .fuzz = calibrates { outcome.details += tally.lines.map { "calibration-fuzz \($0)" } }
+        if calibrates == .thenRecords, outcome.calibrated == nil, outcome.failures.isEmpty {
+            outcome.failures.append("calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with")
+        }
+        return outcome
+    }
+
+    /// A time of day, "23:34:35.533".
+    static func clock(_ seconds: Double) -> String {
+        String(format: "%02d:%02d:%06.3f", Int(seconds / 3600), Int(seconds / 60) % 60, seconds.truncatingRemainder(dividingBy: 60))
+    }
+
+    private static let keptPrefix = "The calibration run's recording is kept at "
+
+    private static func measured(_ value: Double?) -> String { value.map { String(format: "saved %.4f s", $0) } ?? "none saved" }
+
+    private static func seconds(_ value: Double?) -> String { value.map { String(format: "%.4f s", $0) } ?? "none" }
+
+    /// The test camera's picture delay in the run's kept recording, picture against picture: `truth` from the frames
+    /// whose frame counter is a feed frame the feed marked as first showing a flash, `direct` from the camera file's own
+    /// brightness (a scene effect may change it); each less the screen file's flashes. `stamped` from the feed frames'
+    /// own stamps instead, and `lag` the screen file's flashes against those the feed saw (`seen`, `stamps`: times of day).
+    private func pictureDelays(_ kept: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
+        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, why: String?) {
+        guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first else {
+            return (nil, nil, nil, nil, "no recording kept in \(kept.path)")
+        }
+        let recording = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))
+        guard let files = recording["files"]?.array, let started = recording["started"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else {
+            return (nil, nil, nil, nil, "no files or no start in \(folder.path)/recording.json")
+        }
+        let startedAt = started.timeIntervalSince(Calendar.current.startOfDay(for: started))
+        func file(_ key: String) -> (url: URL, start: Double, size: [Int])? {
+            guard let entry = files.first(where: { $0[key] != nil && ($0["cameraUniqueID"]?.string ?? TestCameraProtocol.camera.uniqueID) == TestCameraProtocol.camera.uniqueID }),
+                  let name = entry["name"]?.string, let start = entry["start"]?.number,
+                  let size = entry["frameSize"]?.array?.compactMap(\.number).map(Int.init), size.count == 2 else { return nil }
+            return (folder.appending(path: name), start, size)
+        }
+        guard let screen = file("screen"), let camera = file("camera") else { return (nil, nil, nil, nil, "no screen file or no camera file") }
+        func frames(_ file: (url: URL, start: Double, size: [Int]), crop: PixelRect, samples: Int) throws -> (strips: [[UInt8]], times: [Double]) {
+            let strips = try media.strip(file.url, crop: crop, samples: samples)
+            let times = try media.frameTimes(file.url).map { file.start + $0 }
+            guard strips.count == times.count else { throw DriverError("\(file.url.lastPathComponent): \(strips.count) frames decoded, \(times.count) timed") }
+            return (strips, times)
+        }
+        func flashes(_ file: (url: URL, start: Double, size: [Int])) throws -> [Double] {
+            let (strips, times) = try frames(file, crop: PixelRect(x: 0, y: 0, width: file.size[0], height: file.size[1]), samples: 1)
+            return FlashOnsets.onsets(brightness: strips.map { Double($0[0]) / 255 }, times: times)
+        }
+        let screenFlashes = try flashes(screen)
+        let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: camera.size[0], height: camera.size[1]))
+        let counted = try frames(camera, crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
+        let marked = PictureDelayTruth.frameTimes(ofFeedFrames: flashFeedFrames, counters: counted.strips.map(FrameCounter.read), times: counted.times)
+        return (PictureDelayTruth.delay(cameraFlashes: marked, screenFlashes: screenFlashes),
+                PictureDelayTruth.delay(cameraFlashes: try flashes(camera), screenFlashes: screenFlashes),
+                PictureDelayTruth.delay(cameraFlashes: stamps.map { $0 - startedAt }, screenFlashes: screenFlashes),
+                PictureDelayTruth.screenFileLag(screenFlashes: screenFlashes, seen: seen.map { $0 - startedAt }), nil)
+    }
+
+    /// One `msr --debug calibrate --unattended` with the feed and the relay as `run` says, its throwaway folder moved
+    /// into the logs: the calibration file it saved, nil when none.
+    private func calibrateOnce(_ run: CalibrationRun, number: Int, scenario: Scenario, home: URL, logs: URL,
+                               seen: inout [Double], captures: inout Int, flashFeedFrames: inout [Int], stamps: inout [Double],
+                               relaySlips: inout (count: Int, largest: Double), tapOffset: inout Double?, tapOffsetAfter: inout Double?) throws -> JSONValue? {
+        let file = home.appending(path: "Library/Application Support/Multi Screen Recorder/calibration.json")
+        try? FileManager.default.removeItem(at: file)
+        let feed = try TestCameraFeed(feedDelay: run.feedDelay, holding: .landscape, effect: run.scene)
+        feed.start()
+        defer { feed.stop() }
+        defer { seen = feed.flashesSeen; captures = feed.captures; flashFeedFrames = feed.flashFeedFrames; stamps = feed.flashFeedFrameStamps }
+        let relay = try AudioRelay(delay: run.relayDelay, effect: run.microphone, seed: seed &+ UInt64(number))
+        defer { relaySlips = relay.slips; relay.stop() }
+        try relay.start()
+        tapOffset = try relayTapOffset(relay, logs: logs, name: "marks-\(number)")
+
+        var environment = ProcessInfo.processInfo.environment
+        environment["HOME"] = home.path
+        let process = try ChildProcess(
+            executable: msr.path, arguments: ["--debug", "calibrate", "--unattended"] + scenario.flags, environment: environment,
+            standardOutput: logs.appending(path: "calibration-\(number).out"), standardError: logs.appending(path: "calibration-\(number).err"))
+        try restorer.started(process, stopSignal: SIGINT)
+        defer { try? restorer.ended(process) }
+        guard process.wait(seconds: EndToEndValues.calibrationRunLimit, interrupted: { interruption.happened }) else {
+            process.signal(SIGINT)
+            if !process.wait(seconds: 30) { process.signal(SIGKILL) }
+            try interruption.check()
+            throw DriverError("msr calibrate (run \(number)) did not end within \(Int(EndToEndValues.calibrationRunLimit)) s")
+        }
+        guard process.exit == .exited(0) else {
+            throw DriverError("msr calibrate (run \(number)) ended with \(process.exit.map { "\($0)" } ?? "no status"): \(process.errors())")
+        }
+        tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-\(number)-after")
+        // msr --debug keeps the run's recording in the temporary folder: into the logs with the rest.
+        if let line = process.errors().split(separator: "\n").last(where: { $0.hasPrefix(Self.keptPrefix) }) {
+            try FileManager.default.moveItem(at: URL(filePath: String(line.dropFirst(Self.keptPrefix.count))),
+                                             to: logs.appending(path: "calibration-\(number)"))
+        }
+        let calibration = FileManager.default.fileExists(atPath: file.path) ? try JSONValue(json: Data(contentsOf: file)) : nil
+        return calibration
+    }
+
+    /// How much later the relay's tap stamps what it hears than the default output plays it, from the marks the
+    /// `marks` helper plays (`TapOffset`); nil when it did not hear them alike.
+    func relayTapOffset(_ relay: AudioRelay, logs: URL, name: String) throws -> Double? {
+        let marks = try ChildProcess(executable: ownExecutable, arguments: ["marks"], environment: ProcessInfo.processInfo.environment,
+                                     standardOutput: logs.appending(path: "\(name).out"), standardError: logs.appending(path: "\(name).err"))
+        try restorer.started(marks, stopSignal: SIGTERM)
+        defer { try? restorer.ended(marks) }
+        guard marks.wait(seconds: 10, interrupted: { interruption.happened }) else {
+            marks.signal(SIGKILL)
+            try interruption.check()
+            throw DriverError("the relay's marks did not end within 10 s")
+        }
+        guard marks.exit == .exited(0) else { throw DriverError("the relay's marks ended with \(marks.exit.map { "\($0)" } ?? "no status"): \(marks.errors())") }
+        return TapOffset.measure(played: marks.output().split(separator: "\n").compactMap { Double($0) }, heard: relay.onsets)
+    }
+
+    /// The largest shift beyond half a frame of a calibration tone in the run's system audio file against its aimed
+    /// time (from `msr --debug`'s detail lines) plus the tap offset (`AudioShift`); nil when none moved.
+    private func audioShift(_ kept: URL, err: URL, tapOffset: Double) throws -> Double? {
+        guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first,
+              let files = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))["files"]?.array,
+              let entry = files.first(where: { $0["audioSource"]?.string == "System audio" }),
+              let name = entry["name"]?.string, let start = entry["start"]?.number else { return nil }
+        let aimed = try String(contentsOf: err, encoding: .utf8).split(separator: "\n").compactMap { line -> Double? in
+            guard line.hasPrefix("\(name): tone at "), let match = line.firstMatch(of: /tone at ([0-9.]+) s/) else { return nil }
+            return Double(match.1)
+        }
+        let url = folder.appending(path: name)
+        guard let stream = try media.probe(url).audio.first else { return nil }
+        let rate = stream.sampleRate ?? 48_000
+        let onsets = AudioShift.onsets(samples: try media.samples(url, stream: stream.index, sampleRate: rate), sampleRate: Double(rate),
+                                       startsAt: stream.firstSampleTime(fileStartsAt: start))
+        return AudioShift.shifted(AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: tapOffset))
+    }
+
+    /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one
+    /// frame, and the clicks in the loopback device's file and the system audio's within half a frame, each file
+    /// placed by its timecode; the camera's and the loopback device's files carry the values the calibration saved.
+    /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame of
+    /// the physical offset, the flash helper's flashes as macOS presented them against its clicks as played plus the
+    /// tap offset; not judged without those or when the system audio's clicks moved (`AudioShift`).
+    func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated) throws -> [String] {
+        var failures: [String] = []
+        func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }
+        func flashes(_ file: ListedFile, frameSize: [Int]) throws -> [Double] {
+            let url = folder.appending(path: file.name)
+            guard let start = timeOfDay(file), frameSize.count == 2 else { return [] }
+            let brightness = try media.strip(url, crop: PixelRect(x: 0, y: 0, width: frameSize[0], height: frameSize[1]), samples: 1)
+                .map { Double($0[0]) / 255 }
+            let times = try media.frameTimes(url).map { start + $0 }
+            guard brightness.count == times.count else { throw DriverError("\(file.name): \(brightness.count) frames decoded, \(times.count) timed") }
+            return FlashOnsets.onsets(brightness: brightness, times: times)
+        }
+        func lineUp(_ what: String, _ reference: [Double], _ other: [Double], within tolerance: Double) {
+            let offsets = SignalAnalysis.clickOffsets(reference, other)
+            if offsets.count < max(reference.count - 1, EndToEndValues.lineUpLeast) {
+                failures.append("\(what): \(offsets.count) of \(reference.count) found")
+            } else if let worst = offsets.max(by: { abs($0) < abs($1) }), abs(worst) > tolerance {
+                failures.append(String(format: "%@: one is %.1f ms off, more than %.1f ms", what, worst * 1000, tolerance * 1000))
+            }
+        }
+
+        var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], systemClicks: [Double] = [], loopbackClicks: [Double] = []
+        let screen = files.first { if case .screen = $0.source { true } else { false } }
+        let camera = files.first { if case .camera(TestCameraProtocol.camera.uniqueID, _, _, _) = $0.source { true } else { false } }
+        if let screen, case .screen(_, _, let screenSize, _) = screen.source, let camera, case .camera(_, _, let cameraSize, _) = camera.source {
+            if camera.calibration != "full" || camera.delay != calibrated.pictureDelay {
+                failures.append("\(camera.name): calibration \(camera.calibration ?? "-") with \(camera.delay.map { "\($0)" } ?? "no") picture delay, expected full with \(calibrated.pictureDelay)")
+            }
+            screenFlashes = try flashes(screen, frameSize: screenSize)
+            cameraFlashes = try flashes(camera, frameSize: cameraSize)
+            lineUp("the flashes of \(camera.name) against \(screen.name)", screenFlashes, cameraFlashes,
+                   within: EndToEndValues.cameraCalibrationTolerance)
+        } else {
+            failures.append("the recording has no screen file or no file of \(TestCameraProtocol.camera.name) to line up")
+        }
+
+        let loopback = files.first { if case .audioInput(Machine.loopbackUID, _, _) = $0.source { true } else { false } }
+        let system = files.first { $0.source == .systemAudio }
+        if let loopback, let system {
+            if loopback.calibration != "full" || loopback.delay != calibrated.audioInputDelay {
+                failures.append("\(loopback.name): calibration \(loopback.calibration ?? "-") with \(loopback.delay.map { "\($0)" } ?? "no") audio input delay, expected full with \(calibrated.audioInputDelay)")
+            }
+            func clicks(_ file: ListedFile) throws -> [Double] {
+                let url = folder.appending(path: file.name)
+                let probe = try media.probe(url)
+                guard let start = timeOfDay(file), let stream = probe.audio.first else { return [] }
+                let rate = stream.sampleRate ?? 48_000
+                return ToneCheck.Track(name: file.name, samples: try media.samples(url, stream: stream.index, sampleRate: rate),
+                                       sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start)).clicks
+            }
+            systemClicks = try clicks(system)
+            loopbackClicks = try clicks(loopback)
+            lineUp("the clicks of \(loopback.name) against \(system.name)", systemClicks, loopbackClicks,
+                   within: EndToEndValues.microphoneCalibrationTolerance)
+        } else {
+            failures.append("the recording has no file of \(Machine.loopbackName) or no system audio file to line up")
+        }
+        failures += lipSyncFailures(helper: FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? ""),
+                                    cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks, screenFlashes: screenFlashes,
+                                    systemClicks: systemClicks)
+        return failures
+    }
+
+    /// The lip sync check of `lineUpFailures`, on times of day; its numbers go into the run log.
+    private func lipSyncFailures(helper: FlashHelperOutput, cameraFlashes: [Double], loopbackClicks: [Double], screenFlashes: [Double],
+                                 systemClicks: [Double]) -> [String] {
+        let what = "lip sync of \(TestCameraProtocol.camera.name) and \(Machine.loopbackName)"
+        guard let toneStart = helper.toneStart, !helper.flashes.isEmpty else {
+            return ["\(what): the flash helper told no tone start or no flash's time (flash.out)"]
+        }
+        guard let tapOffset = calibratedTapOffset else { return ["\(what): the audio relay's tap did not hear its marks alike (marks-recording.out)"] }
+        // Host time to time of day, as the recording's timecodes count.
+        let now = Date(), host = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
+        let midnight = Calendar.current.startOfDay(for: now)
+        func timeOfDay(_ hostTime: Double) -> Double { now.addingTimeInterval(hostTime - host).timeIntervalSince(midnight) }
+        let clicksPlayed = (0..<Int((helper.flashes.max()! - toneStart).rounded(.up))).map { timeOfDay(toneStart + Double($0)) }
+        let presented = helper.flashes.map(timeOfDay)
+        let againstScreen = SignalAnalysis.clickOffsets(presented, screenFlashes).sorted()
+        details.append("lip sync: each flash's time from " + helper.sources.joined(separator: ", ")
+                       + "; the screen file's flashes less those: " + againstScreen.map { String(format: "%+.1f", $0 * 1000) }.joined(separator: ", ") + " ms")
+        if let shift = AudioShift.shifted(AudioShift.shifts(aimed: clicksPlayed, onsets: systemClicks, tapOffset: tapOffset)) {
+            details.append(String(format: "%@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged", what, shift * 1000))
+            return []
+        }
+        let recording = SignalAnalysis.clickOffsets(loopbackClicks, cameraFlashes).sorted()
+        guard !recording.isEmpty, let physical = LipSync.physicalOffset(presented: helper.flashes, toneStart: toneStart) else {
+            return ["\(what): no flash of the camera's file lies near a click of the loopback device's"]
+        }
+        let offset = recording[recording.count / 2]
+        details.append(String(format: "%@: the recording's offset %+.1f ms (camera flash less loopback click, median of %d), the physical %+.1f ms (presented less played)",
+                              what, offset * 1000, recording.count, physical * 1000))
+        return LipSync.holds(recordingOffset: offset, physicalOffset: physical) ? []
+            : [String(format: "%@: the recording's offset %+.1f ms, the physical %+.1f ms, more than a frame apart", what, offset * 1000, physical * 1000)]
+    }
+}

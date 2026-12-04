@@ -54,6 +54,8 @@ public struct Scenario: Sendable {
         /// A mode switch through the public interface, to one of its sizes.
         case switchScreenMode(serialNumber: UInt32, to: ScreenSize)
         case disconnectScreen(serialNumber: UInt32)
+        /// Something the driver does to the test camera.
+        case camera(CameraAction)
     }
 
     public enum Stop: Sendable, Equatable {
@@ -80,9 +82,24 @@ public struct Scenario: Sendable {
     public var stop: Stop
     /// When it stops, in seconds after the recording started.
     public var stopAt: Double
+    /// How the driver holds the test camera it feeds from the start; nil: it does not feed it, and the camera sends
+    /// its own moving pattern.
+    public var feedsCameraHeld: CameraHolding?
+    /// Whether every frame of the test camera's file shows the next feed frame's number (`FrameCounter`).
+    public var checksCameraCounter: Bool
+    /// The calibration runs before the recording, if any (docs/design/end-to-end-tests.md, "The calibration scenarios").
+    public var calibrates: Calibrates?
+
+    public enum Calibrates: Sendable, Equatable {
+        /// Two runs, clean, then the recording on full calibration, a flash and a click lined up.
+        case thenRecords
+        /// A clean run and this many more, each with a scene effect and a microphone effect; no recording.
+        case fuzz(runs: Int)
+    }
 
     public init(name: String, summary: String, flags: [String], debug: Bool = false, settings: ManifestExpectation.Settings,
-                playsTone: Bool = false, events: [(at: Double, event: Event)] = [], stop: Stop, stopAt: Double) {
+                playsTone: Bool = false, events: [(at: Double, event: Event)] = [], stop: Stop, stopAt: Double,
+                feedsCameraHeld: CameraHolding? = nil, checksCameraCounter: Bool = false, calibrates: Calibrates? = nil) {
         self.name = name
         self.summary = summary
         self.flags = flags
@@ -92,6 +109,9 @@ public struct Scenario: Sendable {
         self.events = events
         self.stop = stop
         self.stopAt = stopAt
+        self.feedsCameraHeld = feedsCameraHeld
+        self.checksCameraCounter = checksCameraCounter
+        self.calibrates = calibrates
     }
 
     /// When a recording ended by its duration stopped, in seconds after its start: `msr record --duration` counts from
@@ -137,6 +157,10 @@ extension Scenario {
     /// The tone scenarios record only the default microphone, which the driver makes the loopback device: the
     /// anchor is the first input whose file starts, a race between the VM's two inputs (D80).
     static let toneFlags = ["--resolution", "1080p", "--audio-mode", "default-microphone"]
+
+    /// The calibration scenarios record every input, the loopback device the audio relay plays into among them.
+    static let calibrationFlags = ["--audio-mode", "all-inputs"]
+    static let calibrationSettings = ManifestExpectation.Settings(resolution: "native", audioMode: "all-inputs", systemAudio: true)
 
     /// The stress scenario: its events built step by step, so no type inference has to solve them at once.
     static let stress: Scenario = {
@@ -192,6 +216,43 @@ extension Scenario {
         Scenario(
             name: "stop-by-kill", summary: "kill -9 leaves every file readable up to its last fragment",
             flags: [], settings: auto, stop: .kill, stopAt: 7),
+        Scenario(
+            name: "camera", summary: "the test camera fed the screen, frames held back 0.3 s once: 30 frames a second, none repeated or missing",
+            flags: [], settings: auto, events: [(5, .camera(.holdBack(seconds: 0.3)))], stop: .interrupt, stopAt: 12,
+            feedsCameraHeld: .landscape, checksCameraCounter: true),
+        Scenario(
+            name: "camera-all", summary: "the camera mode All records the test camera's virtual device too",
+            flags: ["--camera-mode", "all-cameras"],
+            settings: .init(resolution: "native", audioMode: "wired", systemAudio: true, cameraMode: "all-cameras"),
+            stop: .interrupt, stopAt: 8),
+        Scenario(
+            name: "camera-comes-and-goes", summary: "the test camera vanishes for 3 s and comes back held portrait",
+            flags: [], settings: auto,
+            events: [(4, .camera(.vanish(VanishRequest(milliseconds: 3000, reappearsHeld: .portrait))))], stop: .interrupt, stopAt: 16,
+            feedsCameraHeld: .landscape),
+        Scenario(
+            name: "camera-portrait", summary: "the test camera held portrait from the start, turned to landscape while recording (D76)",
+            flags: [], settings: auto, events: [(5, .camera(.turn(to: .landscape)))], stop: .interrupt, stopAt: 18,
+            feedsCameraHeld: .portrait),
+        Scenario(
+            name: "camera-stall", summary: "the test camera sends no frame for 3 s, later for 12 s",
+            flags: [], settings: auto,
+            events: [(4, .camera(.stall(seconds: 3))), (10, .camera(.stall(seconds: 12)))], stop: .interrupt, stopAt: 30,
+            feedsCameraHeld: .landscape),
+        Scenario(
+            name: "camera-taken-over", summary: "another app opens the test camera in its other format while it records",
+            flags: [], settings: auto, events: [(4, .camera(.takeOver))], stop: .interrupt, stopAt: 10,
+            feedsCameraHeld: .landscape),
+        Scenario(
+            name: "calibration",
+            summary: "msr calibrate measures the test camera's picture delay and the audio relay's delay; a recording on full calibration lines up a flash and a click",
+            flags: calibrationFlags, settings: calibrationSettings, stop: .interrupt, stopAt: 12,
+            feedsCameraHeld: .landscape, calibrates: .thenRecords),
+        Scenario(
+            name: "calibration-fuzz",
+            summary: "msr calibrate under scene and microphone effects: each value right or refused, never wrong",
+            flags: calibrationFlags, settings: calibrationSettings, stop: .interrupt, stopAt: 0,
+            feedsCameraHeld: .landscape, calibrates: .fuzz(runs: EndToEndValues.calibrationFuzzRuns)),
     ]
 }
 
@@ -242,6 +303,8 @@ extension Scenario {
                     files[index].endedBy = .init(change: event.times, kind: .immediate)
                 }
                 events.append(.init(event: "screen disconnected", expected: .init(change: event.times, kind: .immediate)))
+            case .camera:
+                break
             }
         }
         return (files, events)

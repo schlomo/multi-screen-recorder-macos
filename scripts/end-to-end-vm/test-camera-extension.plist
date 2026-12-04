@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>TestCamera</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.schapiro.multiscreenrecorder.testcamera.extension</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>MSR Test Camera Extension</string>
+    <key>CFBundlePackageType</key>
+    <string>SYSX</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CMIOExtension</key>
+    <dict>
+        <key>CMIOExtensionMachServiceName</key>
+        <string>org.schapiro.multiscreenrecorder.testcamera.extension</string>
+    </dict>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>NSSystemExtensionUsageDescription</key>
+    <string>The end-to-end tests' camera, fed by their driver.</string>
+</dict>
+</plist>

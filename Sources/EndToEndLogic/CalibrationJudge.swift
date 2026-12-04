@@ -1,0 +1,105 @@
+import Foundation
+
+/// What a calibration run saved for a source, against its true value (docs/design/end-to-end-tests.md, "The
+/// calibration scenarios"): right within the tolerance, refused when it saved no value, wrong otherwise. A wrong value
+/// fails the scenario; a refusal does not.
+public enum CalibrationVerdict: String, Sendable, CaseIterable {
+    case right, refused, wrong
+}
+
+public enum CalibrationJudge {
+    public struct Judged: Sendable, Equatable {
+        public var verdict: CalibrationVerdict
+        public var measured: Double?
+    }
+
+    /// The test camera's picture delay in the calibration file: within one frame of `truth`.
+    public static func camera(_ calibration: JSONValue?, uniqueID: String, truth: Double) -> Judged {
+        let entry = calibration?["cameras"]?.array?.first { $0["uniqueID"]?.string == uniqueID }
+        return judge(entry?["pictureDelay"]?.number, truth: truth, within: EndToEndValues.cameraCalibrationTolerance)
+    }
+
+    /// A microphone's audio input delay in the calibration file: within half a frame of `truth`; an entry the run
+    /// heard nothing from has none.
+    public static func microphone(_ calibration: JSONValue?, uid: String, truth: Double) -> Judged {
+        let entry = calibration?["microphones"]?.array?.first { $0["uid"]?.string == uid }
+        return judge(entry?["audioInputDelay"]?.number, truth: truth, within: EndToEndValues.microphoneCalibrationTolerance)
+    }
+
+    static func judge(_ measured: Double?, truth: Double, within tolerance: Double) -> Judged {
+        guard let measured else { return Judged(verdict: .refused, measured: nil) }
+        return Judged(verdict: abs(measured - truth) <= tolerance ? .right : .wrong, measured: measured)
+    }
+}
+
+/// The verdicts of a scenario's calibration runs, counted per effect, for the run log.
+public struct CalibrationTally: Sendable, Equatable {
+    public private(set) var counts: [String: [CalibrationVerdict: Int]] = [:]
+
+    public init() {}
+
+    public mutating func add(_ effect: String, _ verdict: CalibrationVerdict) { counts[effect, default: [:]][verdict, default: 0] += 1 }
+
+    /// "camera exposure-dip: 1 right, 0 refused, 1 wrong", one per effect, sorted.
+    public var lines: [String] {
+        counts.keys.sorted().map { effect in
+            "\(effect): " + CalibrationVerdict.allCases.map { "\(counts[effect]?[$0] ?? 0) \($0.rawValue)" }.joined(separator: ", ")
+        }
+    }
+}
+
+/// The flashes in a video file: the frames whose brightness rises through the middle between the file's darkest and
+/// brightest frame.
+public enum FlashOnsets {
+    public static func onsets(brightness: [Double], times: [Double]) -> [Double] {
+        guard let low = brightness.min(), let high = brightness.max(), high - low >= EndToEndValues.flashSeenRise else { return [] }
+        let middle = (low + high) / 2
+        return zip(brightness, brightness.dropFirst()).enumerated().compactMap { index, pair in
+            pair.0 < middle && pair.1 >= middle ? times[index + 1] : nil
+        }
+    }
+}
+
+/// The test camera's true picture delay, picture against picture: when its file first shows each flash, less when the
+/// screen file showed it, both on the recording's time; the feed's own delay leaves out its capture's lag.
+public enum PictureDelayTruth {
+    /// How long after a screen file's flash a camera's may come to be taken for it.
+    static let longest = 0.8
+
+    /// The median over the camera's flashes of each less the latest screen flash at most `longest` before it; nil
+    /// when fewer than half of them have one.
+    public static func delay(cameraFlashes: [Double], screenFlashes: [Double]) -> Double? {
+        let delays = cameraFlashes.compactMap { camera in
+            screenFlashes.last { $0 <= camera && camera - $0 <= longest }.map { camera - $0 }
+        }.sorted()
+        guard !delays.isEmpty, delays.count * 2 >= cameraFlashes.count else { return nil }
+        return delays[delays.count / 2]
+    }
+
+    /// The screen file's lag behind the flashes the feed saw in its own screenshots, which no recorder code times: the
+    /// median over the seen flashes of the nearest screen flash within `nearest`, less the seen one; nil when fewer
+    /// than half have one. A screenshot is up to 1/15 s late, so it may be negative.
+    public static func screenFileLag(screenFlashes: [Double], seen: [Double]) -> Double? {
+        let lags = seen.compactMap { flash in
+            screenFlashes.min { abs($0 - flash) < abs($1 - flash) }.flatMap { abs($0 - flash) <= nearest ? $0 - flash : nil }
+        }.sorted()
+        guard !lags.isEmpty, lags.count * 2 >= seen.count else { return nil }
+        return lags[lags.count / 2]
+    }
+
+    static let nearest = 0.5
+
+    /// The time of the first frame whose frame counter is each feed frame's number or later (a frame may be missing), read by
+    /// `FrameCounter.read`.
+    public static func frameTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {
+        feedFrames.compactMap { number in counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] } }
+    }
+}
+
+/// ffprobe's list of a video track's frame times, `-show_entries frame=pts_time -of csv=p=0`.
+public enum FfprobeFrames {
+    /// Each frame's time, the line's first field: a key frame's line ends in a comma.
+    public static func times(csv: String) -> [Double] {
+        csv.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: ",").first.flatMap { Double($0) } }
+    }
+}

@@ -134,5 +134,8 @@ instead and only copies them into the checkout (D82).
   (D67). They run nowhere else: GitHub's hosted runner stalls its own
   video encoder at a virtual screen's mode switch
   ([end-to-end-tests.md](design/end-to-end-tests.md), "Why the
-  VM"). The VM has no camera. A run records and plays sound inside the
+  VM"). The VM's camera is the test camera, a camera extension the
+  driver feeds with the VM's own screen, and its microphone the audio
+  relay into BlackHole ([end-to-end-tests.md](design/end-to-end-tests.md),
+  "The test camera", "The audio relay"). A run records and plays sound inside the
   VM only, never on the Mac; the VM takes about 30 GB of its disk.

@@ -1419,7 +1419,15 @@ never early. No tick is ever dropped: when the encoder is not ready, the
 tick is written late with its correct timestamp and counted in
 `framesRepeatedForLateness`. A tick written late carries the newest
 frame captured before the tick's own time, never one captured while it
-waited, so its picture is right and only its writing is late. At most
+waited, so its picture is right and only its writing is late. A
+camera's frames that come while its queue is busy, as when its file's
+writer is made, wait for it rather than being discarded
+(`alwaysDiscardsLateVideoFrames` off): a discarded one left its tick
+showing the frame before and the next a gap (the end-to-end `camera`
+scenario, 2026-12-04). In the VM at a load of about 43 the queue was
+busy up to 186 ms at once, up to 11 frames then came back to back, a
+frame was handed over up to 364 ms after its stamp (the feed's own
+stalls included), and none was dropped (2026-12-04). At most
 6 s of ticks wait (*data*, D53); a writer further behind ends its screen
 file with the event `screen file writer fell behind`, and a new
 screen file starts, as after a failing stream. The v1 gate's clock
@@ -1482,7 +1490,10 @@ screen, centred, the starting sign: "Starting the recording…" in white,
 corner radius 18 pt; a translucent one washed out over a bright
 desktop) with a soft shadow, from Start until the
 common start; our own windows are recorded as they are, and a screen
-file starts with the frame held from before the common start, so its
+file starts with the frame held from before the common start, at the
+common start even when its display time is a little later than its
+arrival (in the VM by 0.3 to 4.2 ms, which had started a file a tick
+late, the end-to-end tests 2026-12-04), so its
 first moments, up to about 0.2 s, show the starting sign. At the common start every screen recorded then shows the
 green dot: a filled circle 56 pt across, a calm green (sRGB `#3DBE6B`
 at 90 %) with a thin white ring (3 pt at 60 %) and a soft shadow, fading
@@ -1662,7 +1673,12 @@ the metadata items (see "Output on disk").
   Bluetooth headset's microphone switches to call quality when
   recorded, and a virtual microphone often carries a copy of other
   sound, so those are recorded only under `all-inputs` or as the
-  default microphone. Audio inputs are known by their Core Audio UID,
+  default microphone. A private aggregate (its composition's `private`
+  key set) is no audio input in any mode: Core Audio makes one for a
+  process, `CADefaultDeviceAggregate-<pid>-0` for ours as it plays the
+  calibration tones while it records the system audio, which `all-inputs`
+  recorded (the end-to-end `calibration` scenario, 2026-12-04); an
+  aggregate a person made is listed as before. Audio inputs are known by their Core Audio UID,
   which is also `AVCaptureDevice`'s `uniqueID`; one whose UID cannot be
   read cannot be recorded, which is a problem.
 - **Coming and going.** The recorder reads the audio inputs again

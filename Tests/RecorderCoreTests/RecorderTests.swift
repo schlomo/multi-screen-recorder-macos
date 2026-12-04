@@ -1607,6 +1607,7 @@ extension GlobalRecordingLog {
             try start(startGate: StartGate(minimum: .seconds(30), maximum: .seconds(60)))
             try await Task.sleep(for: .milliseconds(1100))
             #expect(recorder.status().line.hasPrefix("Recording 0:00:00 "))
+            _ = await stop()
         }
 
         @Test func aRecordingStoppedBeforeTheCommonStartSummarizesZeroSeconds() async throws {

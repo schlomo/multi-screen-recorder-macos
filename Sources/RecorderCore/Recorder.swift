@@ -133,6 +133,7 @@ public final class Recorder {
     private var notificationTokens: [any NSObjectProtocol] = []
     private var cameraWatch: CameraWatch?
     private var lidWatch: LidWatch?
+    private var screenChangeWatch: ScreenChangeWatch?
     private var isLowOnDisk = false
     private(set) var isStopped = false
     /// The moment the recording stopped, on the shared clock: where every audio file ends (D94).
@@ -555,7 +556,7 @@ public final class Recorder {
 
     private func registerForChanges() {
         if readsScreens {
-            CGDisplayRegisterReconfigurationCallback(screenReconfigured, Unmanaged.passUnretained(self).toOpaque())
+            screenChangeWatch = ScreenChangeWatch { [weak self] in self?.screensReconfigured() }
         }
         let center = NSWorkspace.shared.notificationCenter
         notificationTokens = [
@@ -581,7 +582,8 @@ public final class Recorder {
 
     private func unregisterForChanges() {
         if readsScreens {
-            CGDisplayRemoveReconfigurationCallback(screenReconfigured, Unmanaged.passUnretained(self).toOpaque())
+            screenChangeWatch?.cancel()
+            screenChangeWatch = nil
         }
         for token in notificationTokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
         notificationTokens = []
@@ -593,7 +595,7 @@ public final class Recorder {
     }
 
     /// macOS reported a screen change: read the screens on the next pass of the main loop, once for a burst.
-    fileprivate func screensReconfigured() {
+    private func screensReconfigured() {
         guard !screenChangePending, !isStopped else { return }
         screenChangePending = true
         DispatchQueue.main.async {
@@ -1657,13 +1659,4 @@ public final class Recorder {
             }
         }
     }
-}
-
-/// Called by macOS on the main thread, under `NSApplication.run()`, for every screen change.
-private func screenReconfigured(
-    _ screen: CGDirectDisplayID, _ flags: CGDisplayChangeSummaryFlags, _ userInfo: UnsafeMutableRawPointer?
-) {
-    guard let userInfo, !flags.contains(.beginConfigurationFlag) else { return }
-    let recorder = Unmanaged<Recorder>.fromOpaque(userInfo).takeUnretainedValue()
-    MainActor.assumeIsolated { recorder.screensReconfigured() }
 }

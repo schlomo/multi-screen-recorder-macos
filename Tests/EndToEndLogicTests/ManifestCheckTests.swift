@@ -517,3 +517,66 @@ struct SampleRecording {
         ])
     }
 }
+
+/// The sample recording with the test camera's file, as `msr record` writes it in auto mode with the test camera.
+@Suite struct ManifestCheckCameraTests {
+    static func withCamera(stalled: Bool = false, calibration: String = "basic", pictureDelay: Double? = nil) -> SampleRecording {
+        var sample = SampleRecording()
+        var camera: [String: Any] = [
+            "name": "2026-11-19 08.27.21 Camera 1 - MSR Test Camera.mov", "camera": "MSR Test Camera",
+            "cameraUniqueID": TestCameraProtocol.camera.uniqueID, "frameSize": [1280, 720], "start": 0.1333333, "end": 17.0333333,
+            "timecode": "08:27:21:25", "state": "finalized", "guideTracks": ["Audio inputs", "System audio"],
+            "framesRepeatedForLateness": 0, "calibration": calibration, "pictureDelay": pictureDelay ?? NSNull(),
+        ]
+        if stalled { camera["end"] = 17.0333333 }
+        sample.files.insert(camera, at: 3)
+        var events = sample.manifest["events"] as! [[String: Any]]
+        if stalled {
+            events.append(["at": 6.1, "event": "camera stalled", "camera": "MSR Test Camera"])
+            events.append(["at": 7.2, "event": "camera stall ended", "camera": "MSR Test Camera"])
+        }
+        sample.manifest["events"] = events
+        return sample
+    }
+
+    static func expectation(_ camera: CameraExpectation) -> ManifestExpectation {
+        var expectation = SampleRecording.expectation()
+        expectation.cameras = [camera]
+        return expectation
+    }
+
+    @Test func theTestCamerasFileAsExpectedPasses() {
+        let check = Self.withCamera().check(Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10)))
+        #expect(check.failures == [])
+        #expect(check.files[3].source == .camera(uniqueID: TestCameraProtocol.camera.uniqueID, name: "MSR Test Camera",
+                                                    frameSize: [1280, 720], guideTracks: ["Audio inputs", "System audio"]))
+    }
+
+    @Test func aCameraFileNotExpectedFails() {
+        #expect(Self.withCamera().check().failures.contains { $0.hasPrefix("camera MSR Test Camera (") && $0.contains("expected none") })
+    }
+
+    @Test func aMissingCameraFileFails() {
+        let failures = SampleRecording().check(Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10))).failures
+        #expect(failures.contains { $0.hasPrefix("camera MSR Test Camera has 0 files, expected 1") })
+    }
+
+    @Test func theWrongSizeOrCalibrationFails() {
+        let expected = CameraExpectation.whole(TestCameraProtocol.camera, frameSize: TestCameraProtocol.portrait, latestStart: 10,
+                                               pictureDelay: 0.1)
+        let failures = Self.withCamera().check(Self.expectation(expected)).failures
+        #expect(failures.contains { $0.hasSuffix("frameSize [1280, 720], expected [720, 1280]") })
+        #expect(failures.contains { $0.hasSuffix("calibration basic with the picture delay null, expected full with 0.1") })
+        #expect(Self.withCamera(calibration: "full", pictureDelay: 0.1).check(
+            Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10, pictureDelay: 0.1))).failures == [])
+    }
+
+    @Test func aProvokedStallIsNoFailureButAnUnprovokedOneIs() {
+        let stall = CameraExpectation.fed(startsHeld: .landscape, actions: [(ChangeTimes(asked: 4, done: 4), .stall(seconds: 3))],
+                                          latestStart: 10, tolerance: 0.5)
+        #expect(Self.withCamera(stalled: true).check(Self.expectation(stall)).failures == [])
+        let failures = Self.withCamera(stalled: true).check(Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10))).failures
+        #expect(failures.contains { $0.hasPrefix("a failure event:") && $0.contains("camera stalled") })
+        #expect(failures.contains { $0.contains("events are [\"camera stalled\", \"camera stall ended\"]") })
+    }
+}

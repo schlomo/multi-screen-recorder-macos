@@ -169,7 +169,8 @@ public final class VideoFileTicker<File: VideoFileEntry> {
         isStarted = true
         ticks = TickLoop(notBefore: max(captureStart, start), decisionDelay: decisionDelay.nanoseconds)
         if let stopMoment { ticks.end(before: stopMoment) }
-        if let held { ticks.receive(held.frame, capturedAt: held.time, arrivedAt: held.arrival) }
+        // Held, it arrived before the common start, so it was there then, whatever later display time it carries.
+        if let held { ticks.receive(held.frame, capturedAt: min(held.time, held.arrival), arrivedAt: held.arrival) }
         held = nil
     }
 

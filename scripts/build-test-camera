@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Builds the test camera (docs/design/end-to-end-tests.md, "The test camera"):
+# compiles the camera extension (TestCamera) and the driver (msr-end-to-end),
+# assembles build-test-camera/MSR Test Camera.app with the extension inside
+# and the driver as its main program, whose install-test-camera asks macOS to
+# activate it, and signs both ad hoc with their entitlements, the way
+# scripts/build-app signs the app. Only for the end-to-end VM, where SIP is
+# off; scripts/end-to-end-setup installs it there. Prints the bundle's path.
+set -euo pipefail
+
+me="scripts/build-test-camera"
+for tool in swift plutil codesign date; do
+    command -v "$tool" >/dev/null || { echo "$me: $tool is not on the PATH" >&2; exit 1; }
+done
+
+cd "$(dirname "$0")/.."
+vm_dir=scripts/end-to-end-vm
+app="build-test-camera/MSR Test Camera.app"
+extension="$app/Contents/Library/SystemExtensions/org.schapiro.multiscreenrecorder.testcamera.extension.systemextension"
+
+swift build -c release --product TestCamera >&2
+swift build -c release --product msr-end-to-end >&2
+bin_path="$(swift build -c release --show-bin-path)"
+
+rm -rf build-test-camera
+mkdir -p "$app/Contents/MacOS" "$extension/Contents/MacOS"
+cp "$vm_dir/test-camera-app.plist" "$app/Contents/Info.plist"
+cp "$vm_dir/test-camera-extension.plist" "$extension/Contents/Info.plist"
+# A newer build replaces an installed one only with a higher version: the build's time.
+plutil -replace CFBundleVersion -string "$(date +%s)" "$extension/Contents/Info.plist"
+plutil -lint -s "$app/Contents/Info.plist" "$extension/Contents/Info.plist"
+cp "$bin_path/msr-end-to-end" "$app/Contents/MacOS/msr-end-to-end"
+cp "$bin_path/TestCamera" "$extension/Contents/MacOS/TestCamera"
+
+codesign --force --options runtime --timestamp=none --entitlements "$vm_dir/test-camera-extension.entitlements" --sign - "$extension"
+codesign --force --options runtime --timestamp=none --entitlements "$vm_dir/test-camera-app.entitlements" --sign - "$app"
+codesign --verify --deep --strict "$app"
+echo "$app"

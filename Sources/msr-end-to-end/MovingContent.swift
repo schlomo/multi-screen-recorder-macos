@@ -26,11 +26,11 @@ final class MovingContent {
         follow()
         window.orderFrontRegardless()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            MainActor.assumeIsolated { self?.step() }
         }
     }
 
-    private func tick() {
+    private func step() {
         follow()
         view.frameCount += 1
         view.needsDisplay = true

@@ -28,14 +28,14 @@ public struct SystemLid: LidSensor {
 }
 
 /// Follows the lid: `changed` is called on the main actor with whether the lid is now closed, when it closed or
-/// opened, until `cancel`.
+/// opened, until `cancel` or until it is let go.
 @MainActor
 public final class LidWatch {
     private let changed: @MainActor (_ isClosed: Bool) -> Void
     private let lid: any LidSensor
     private var wasClosed: Bool
     private var port: IONotificationPortRef?
-    private var notification: io_object_t = 0
+    private(set) var notification: io_object_t = 0
 
     public init(lid: any LidSensor = SystemLid(), changed: @escaping @MainActor (_ isClosed: Bool) -> Void) throws(DeviceReadError) {
         self.lid = lid
@@ -68,6 +68,9 @@ public final class LidWatch {
         wasClosed = isClosed
         changed(isClosed)
     }
+
+    // IOKit holds the watch unretained: let go uncancelled, the root domain's next message would reach freed memory.
+    isolated deinit { cancel() }
 
     public func cancel() {
         if notification != 0 { IOObjectRelease(notification) }

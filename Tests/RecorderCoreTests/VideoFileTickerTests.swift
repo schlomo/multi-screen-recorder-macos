@@ -120,6 +120,19 @@ import Testing
         #expect(writer()?.written == [90, 91, 92])
     }
 
+    /// A frame that arrived before the common start was there before it, though its display time can be later (the VM
+    /// stamped them 0.3 to 4.2 ms after their arrival): the file still starts at the common start, not a tick later.
+    @Test func aFrameHeldFromBeforeTheCommonStartStartsTheFileThereWhateverItsDisplayTime() {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let (ticker, writer) = ticker(startGate: gate)
+        let arrival = grid.time(ofTick: 90) - 3_000_000
+        #expect(ticker.receive(frame, capturedAt: grid.time(ofTick: 90) + 10_000_000, arrivedAt: arrival) == .none)
+        guard case .fileStarted = ticker.startIfDue(now: grid.time(ofTick: 90)) else { Issue.record("no file"); return }
+        #expect(writer()?.firstTick == 90)
+        #expect(ticker.tick(now: grid.time(ofTick: 91)) == nil)
+        #expect(writer()?.written == [90, 91])
+    }
+
     /// A ticker that ends before its first frame is not waited for by the common start (D94).
     @Test func aTickerEndingWithoutAFrameIsNotWaitedFor() async {
         let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))

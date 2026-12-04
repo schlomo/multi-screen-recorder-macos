@@ -1,9 +1,9 @@
 #!/bin/bash
 # Runs as root INSIDE the VM (SIP disabled): grants Screen & System Audio
-# Recording and Microphone in the system and the admin user's TCC.db, row
+# Recording, Microphone and Camera in the system and the admin user's TCC.db, row
 # for row in the form actions/runner-images' configure-tccdb-macos.sh writes
 # for GitHub's runners (17 columns, client by path, allowed). Screen & System
-# Audio Recording, Microphone and Accessibility go to bash, sshd-keygen-wrapper
+# Audio Recording, Microphone, Camera and Accessibility go to bash, sshd-keygen-wrapper
 # (what ssh sessions are attributed to), the app's msr, the driver and the app's
 # bundle id; Automation (Apple events) from each of those clients to System
 # Events, Finder and the app. Not narrowed: in a SIP-disabled throwaway VM that
@@ -32,7 +32,7 @@ clients=(
     "'$app_root/msr-end-to-end',1,NULL"
     "'org.schapiro.multiscreenrecorder',0,NULL"
 )
-services=(kTCCServiceScreenCapture kTCCServiceMicrophone kTCCServiceAccessibility)
+services=(kTCCServiceScreenCapture kTCCServiceMicrophone kTCCServiceCamera kTCCServiceAccessibility)
 
 # Automation (Apple events): every client above may drive System Events (the appearance), Finder
 # (its window) and the app (its reopen event, which opens its status window).
@@ -55,6 +55,6 @@ for db in "$system_db" "$user_db"; do
         done
     done
     echo "$me: $db"
-    sqlite "$db" "SELECT service, client, indirect_object_identifier, auth_value FROM access WHERE service IN ('kTCCServiceScreenCapture','kTCCServiceMicrophone','kTCCServiceAccessibility','kTCCServiceAppleEvents');"
+    sqlite "$db" "SELECT service, client, indirect_object_identifier, auth_value FROM access WHERE service IN ('kTCCServiceScreenCapture','kTCCServiceMicrophone','kTCCServiceCamera','kTCCServiceAccessibility','kTCCServiceAppleEvents');"
 done
 chown admin:staff "$user_db"
