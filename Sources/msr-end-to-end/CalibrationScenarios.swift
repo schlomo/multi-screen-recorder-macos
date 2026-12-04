@@ -158,12 +158,15 @@ extension Driver {
                 outcome.failures.append("calibration \(label): the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
                 skipReason = .tapNotHeard
                 microphoneRuns.skip("\(label): the relay's tap did not hear its marks alike")
+            } else if relaySounds.copies.isEmpty {
+                // With the tap offset measured before the run, this can be `msr calibrate` playing no tone: a failure, not a skip.
+                outcome.failures.append("calibration \(label): the audio relay copied no sound, so no microphone is judged; `msr calibrate` may have played no calibration tone")
+                microphoneRuns.skip("\(label): the relay copied no sound")
             } else {
-                let why = relaySounds.copies.isEmpty ? "the relay copied no sound"
-                    : String(format: "the relay's delay varied %.1f ms between its %d sounds", relayMeasured.spread * 1000, relaySounds.copies.count)
+                let why = String(format: "the relay's delay varied %.1f ms between its %d sounds", relayMeasured.spread * 1000, relaySounds.copies.count)
                 let each = zip(relaySounds.copies, relaySounds.onsets).map { String(format: "%.3f %.4f", $1, $0 - $1) }
                 outcome.details.append("calibration \(label): the rig's: \(why), so the audio input delay (\(Self.measured(microphone.measured))) is not judged; each sound's onset (host seconds) and delay: \(each.joined(separator: ", "))")
-                skipReason = relaySounds.copies.isEmpty ? .relayCopiedNothing : .relayDelayVaried
+                skipReason = .relayDelayVaried
                 microphoneRuns.skip("\(label): \(why)")
             }
             if calibrates == .thenRecords {
@@ -172,7 +175,7 @@ extension Driver {
                 outcome.calibrated = recorded.last.map {
                     Calibrated(run: run, pictureDelay: $0.pictureDelay, audioInputDelay: $0.audioInputDelay, microphoneSkipped: skipped)
                 }
-                if number == runs.count - 1, calibrates.wantsAnotherRun(lastMicrophoneSkip: skipReason, extraRuns: extraRuns, failed: !outcome.failures.isEmpty) {
+                if number == runs.count - 1, calibrates.wantsAnExtraRun(lastMicrophoneSkip: skipReason, extraRuns: extraRuns, failed: !outcome.failures.isEmpty) {
                     extraRuns += 1
                     runs.append(drawnRun(scene: nil, microphone: .clean, recorded: true))
                     outcome.details.append("calibration \(label): the microphone was not judged on the rig's evidence (\(skipped!)), so extra run \(extraRuns) of \(EndToEndValues.extraCalibrationRuns) is made before the recording")

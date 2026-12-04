@@ -43,8 +43,14 @@ import Testing
     @Test func aSnapshotNeedsItsPRNumber() async throws {
         let outcome = try await run(repositoryRoot.appending(path: "scripts/end-to-end-test"),
                                     ["--scratch-folder", "/nonexistent/e2e-scratch", "--snapshot"])
-        #expect(outcome.status != 0)
+        #expect(outcome.status == 64)
         #expect(outcome.errors.contains("--snapshot needs a PR number"), "\(outcome.errors)")
+    }
+
+    @Test func aScratchFolderNeedsItsFolder() async throws {
+        let outcome = try await run(repositoryRoot.appending(path: "scripts/end-to-end-test"), ["--scratch-folder"])
+        #expect(outcome.status == 64)
+        #expect(outcome.errors.contains("--scratch-folder needs a folder"), "\(outcome.errors)")
     }
 
     @Test func theTestsNeedTart() async throws {

@@ -71,7 +71,7 @@ public enum EndToEndValues {
     /// The least of a calibration scenario's checks of `kind` that must be judged, of `runs` runs, so a scenario the
     /// rig skipped proves nothing and fails: every camera run (one without a truth fails on its own); the microphone
     /// runs less 2, as the VM's audio shifted in 1 run of 6 under load (seeds 11, 12 and 20261204, 2026-12-04), and
-    /// 1 of a scenario that records, which has 2 to 4 runs (`Scenario.Calibrates.wantsAnotherRun`); the recording's click line-up and lip sync, one each, where it records.
+    /// 1 of a scenario that records, which has 2 to 4 runs (`Scenario.Calibrates.wantsAnExtraRun`); the recording's click line-up and lip sync, one each, where it records.
     public static func leastJudged(_ kind: JudgedCount.Kind, runs: Int, records: Bool) -> Int {
         switch kind {
         case .cameraRuns: runs
@@ -102,8 +102,12 @@ public enum EndToEndValues {
     /// The widest spacing of those screenshots lip sync judges with: measured 68 to 78 ms (2026-12-04); a wider one is
     /// not judged, as its window would hide a fault.
     public static let lipSyncSpacingLimit = 0.1
-    /// How many more calibration runs `calibration` makes before its recording while its last run's microphone is skipped
-    /// on the rig's evidence (`Scenario.Calibrates.wantsAnotherRun`).
+    /// The most feed frames the test camera's feed may leave unsent, as a share of those it had to send, for a camera
+    /// scenario's frame counter to be judged: the unsent ones are the rig's, so more would leave a thin record (the run
+    /// of 2026-12-04 sent 375 of 377, 0.5 %; 2 % of a 40 s scenario's 1200 feed frames is 24).
+    public static let maxUnsentFeedFrameShare = 0.02
+    /// How many extra calibration runs `calibration` makes before its recording, only while nothing has failed and its
+    /// last run's microphone is skipped for the slip rule, `rigMoved` or a varied relay delay (`RigSkip`) (`Scenario.Calibrates.wantsAnExtraRun`).
     public static let extraCalibrationRuns = 2
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5

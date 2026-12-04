@@ -542,8 +542,11 @@ final class Driver {
                 guard case .camera(TestCameraProtocol.camera.uniqueID, _, let size, _) = file.source, size.count == 2 else { continue }
                 let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: size[0], height: size[1]))
                 let blocks = try media.strip(folder.appending(path: file.name), crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
-                failures += FrameCounter.failures(blocks.map(FrameCounter.read), file: file.name, unsent: unsent)
+                let found = FrameCounter.check(blocks.map(FrameCounter.read), file: file.name, unsent: unsent)
+                failures += found.failures
+                details += found.rig
             }
+            if let feed, let tooFew = FrameCounter.sentEnough(sent: feed.sent, of: feed.feedFrames) { failures.append(tooFew) }
         }
         if scenario.playsTone {
             failures += try toneFailures(check.files, probed: probed, folder: folder)

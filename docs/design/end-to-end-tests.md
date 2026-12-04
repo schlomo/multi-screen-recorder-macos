@@ -311,7 +311,7 @@ The named scenarios, each about 10 to 25 s of recording:
 | `camera-portrait` | the test camera held portrait from the start, turned to landscape at 5 s | the first file portrait (720 × 1280: the recorder turns a camera boxed at its start, D76), `camera orientation changed`, then a landscape file |
 | `camera-stall` | the feed sends nothing for 3 s at 4 s, for 12 s at 10 s | `camera stalled` and `camera stall ended` for the short stall; `camera stalled`, `camera stream failed` and a new file after the long one; these failure events expected, any other fails |
 | `camera-taken-over` | at 4 s another app (the driver) opens the test camera in portrait | `camera frame size changed` and a new file of the turned size |
-| `calibration` | two to four runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, both clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; the flashes in the test camera's file within a frame of those in the screen's file, the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
+| `calibration` | two to four runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, all clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; the flashes in the test camera's file within a frame of those in the screen's file, the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
 | `calibration-fuzz` | a clean run and `EndToEndValues.calibrationFuzzRuns` (5) more, each with a scene effect and a microphone effect, the next kind each run from a drawn start; no recording | each saved value right or refused, never wrong, and a refusal of the clean first run fails too; the run log counts right, refused and wrong per effect |
 
 The tone scenarios record only BlackHole, made the default microphone
@@ -353,8 +353,10 @@ in its other format; and the frame counter read back from the decoded
 file, so a repeated or missing frame is found. A feed frame the feed
 did not send, though no trouble asked it to (it fell behind under load,
 or its frame could not be made or queued), is kept; a repeat or gap in
-the file at such feed frames only is named the rig's (`rig: the feed
-did not send feed frame …`), still a failure. The driver stops with
+the file at such feed frames only is the rig's, a detail line (`the rig's:
+the feed did not send feed frame …`), not a failure; other repeats and gaps
+fail, and more than 2 % of the feed frames unsent fails the scenario as
+`too few frames sent` (`EndToEndValues.maxUnsentFeedFrameShare`). The driver stops with
 "run scripts/end-to-end-setup" when the VM's test camera speaks an
 older protocol than the checkout's.
 
@@ -386,7 +388,7 @@ the truth, only from outside (the decision above): a value within one
 frame of a 30 fps camera (picture delay) or half of one (audio input
 delay), each plus a millisecond for rounding, is right; none saved is
 refused; any other is wrong and fails the scenario (`CalibrationJudge`);
-in `calibration` a refusal fails too, and when the last run's microphone is skipped on the rig's evidence up to 2 more runs are made before the recording (`EndToEndValues.extraCalibrationRuns`; [vm-test-devices.md](vm-test-devices.md)), and in `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) does. The truths and their bounds, the
+in `calibration` a refusal fails too, and, only while nothing has failed and the last run's microphone is skipped for the slip rule, `rigMoved` or a varied relay delay, up to 2 extra runs are made before the recording (`EndToEndValues.extraCalibrationRuns`; [vm-test-devices.md](vm-test-devices.md)), and in `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) does. The truths and their bounds, the
 scene and microphone effects, the flash helper and the lip-sync check
 are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
 the history of how they were found. The recording that follows

@@ -170,8 +170,12 @@ start, so a handful of seeds covers every kind:
 
 Every random draw comes from the seed (`SeededDraws`). Each scenario
 draws from its own stream, so `--seed <n>` replays a run exactly, alone
-or in the full suite. `calibration` is stricter: two clean runs (up to two more, see
-"Rig-skipped microphone, more runs"), a refusal fails too, and then a recording on the last run's values. That
+or in the full suite, unless an extra run is made (below): it draws its
+delays from the same stream, so the draws after it, the recording's
+included, differ from a replay without it; whether one is made depends
+on the rig. `calibration` is stricter: two clean runs (up to two extra
+runs, see "Rig-skipped microphone, extra runs"), a refusal fails too,
+and then a recording on the last run's values. That
 run draws delays of at least 3 frames (100 ms), so a delay the
 recording fails to apply moves its flashes or clicks visibly; its relay
 delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
@@ -183,26 +187,29 @@ before it) skips the click line-up and lip sync as the rig's, as in a
 calibration run. A click of the system audio file that moved apart from
 the others (`movedApart`) is the rig's too when the tap offset the marks
 measured after the recording differs from the one before by more than
-half a frame (or went unheard; a failing marks helper counts as no
-evidence): `AudioShift.rigMoved`. Without evidence the shift may be the
+half a frame (or went unheard): `AudioShift.rigMoved`. A marks helper
+that fails after the recording is no rig evidence, and fails the scenario
+("the rig's: the marks after the recording failed: …"), which still goes on
+to its assertions and review files. Without evidence the shift may be the
 recorder's: the click line-up is judged, a wrong one fails, and the run
 log says so. The run log also has the recording relay's slips, its
 sounds' delay spread and its tap offset after the recording.
 
-**Rig-skipped microphone, more runs.** In `calibration`, when the last
+**Rig-skipped microphone, extra runs.** In `calibration`, when the last
 calibration run's microphone is skipped for the slip rule, `rigMoved` or
-a relay delay that varied between sounds it copied (`RigSkip`), and
-nothing has failed, up to 2 more runs are made before the recording
+a relay delay that varied between the sounds it copied (`RigSkip`), and
+nothing has failed, up to 2 extra runs are made before the recording
 (`EndToEndValues.extraCalibrationRuns`,
-`Scenario.Calibrates.wantsAnotherRun`), each judged like any run (a wrong
+`Scenario.Calibrates.wantsAnExtraRun`), each judged like any run (a wrong
 value fails) and logged `extra run N of 2 is made before the recording`.
-No retry when the relay copied no sound or the tap heard nothing (no
-audio input delay saved: red as before), or when something already
-failed. If the last run is still skipped, the recording's click line-up
-and lip sync stay unjudged and the scenario fails as too few judged. No
-check is dropped and every extra run is judged, but a scenario red only
-for a rig-skipped last microphone can now go green on an extra run. The
-fuzz makes no extra runs.
+No extra run when the tap heard nothing or the relay copied no sound: each
+appends a failure (the copied-no-sound one says `msr calibrate` may have
+played no calibration tone), so the scenario is red as before and nothing
+failed is hidden; nor when something already failed. If the last run is
+still skipped, the recording's click line-up and lip sync stay unjudged
+and the scenario fails as too few judged. No check is dropped and every
+extra run is judged, but a scenario red only for a rig-skipped last
+microphone can now go green on an extra run. The fuzz makes no extra runs.
 
 **A skip never passes.** A check the VM test devices could not judge
 (the VM's audio shifted with the rig's own evidence, the relay heard
@@ -303,9 +310,18 @@ than the recorder; its messages call that "the rig's":
 - **`the audio relay heard N sounds and copied M during the
   recording`** tells a VM that played nothing from a recording that
   lost the sound.
-- **`rig: the feed did not send feed frame N`.** The feed fell behind,
-  so a repeat or gap in the camera file there is not the recorder's.
-  It still fails the scenario.
+- **`… a repeat: the rig's: the feed did not send feed frame N`.** The
+  feed fell behind, so a repeat or gap in the camera file fully explained
+  by feed frames the feed's own record says it did not send is not the
+  recorder's: a detail line, not a failure (`FrameCounter.check`; the run
+  of 2026-12-04: frames 73 and 74 showed feed frames 167, 167, 169 with
+  168 unsent, 375 of 377 sent). A repeat where the next feed frame was
+  sent, a gap larger than the unsent run, or any other gap still fails.
+  More than 2 % of the feed frames unsent
+  (`EndToEndValues.maxUnsentFeedFrameShare`; the run above was 0.5 %)
+  fails the scenario as `too few frames sent: N of M feed frames`: the
+  rig's record is then too thin to judge on. Both apply to every
+  scenario that checks the frame counter.
 - **The bound failures:** `the camera file's flashes lie … from where
   the feed stamped them`, `the screen file's flashes lie … from the
   feed's screenshots` and `the rig's truth … and the camera file's own
@@ -314,7 +330,7 @@ than the recorder; its messages call that "the rig's":
 
 Kept per run: `calibration-<n>/` (the recording), `calibration-<n>.err`,
 `marks-<n>.out`, `marks-<n>-after.out`; after `calibration` also
-`flash.out`, `marks-recording.out` and `marks-recording-after.out`. A failed scenario keeps `logs/system.log`: dozens
+`flash.out`, `marks-recording.out` and `marks-recording-after.out`; in a `calibration` with extra runs, `calibration-<n>/` goes up to 3. A failed scenario keeps `logs/system.log`: dozens
 of `Audio IO Overload` in a run's 25 s mean a loaded host.
 
 ## Known limits
@@ -513,7 +529,7 @@ the protocol number.
 - `Driver.swift`: runs the relay through the recording after
   `calibration`, measures `marks-recording` before and
   `marks-recording-after` after it (a failing helper there is logged and
-  counts as no rig evidence), logs `the audio relay heard N sounds and
+  is no rig evidence and fails the scenario), logs `the audio relay heard N sounds and
   copied M during the recording`, the relay's slips during the recording
   only (`resetSlips` at its start), its sounds' delay spread and the tap
   offset after, and gives the feed the flashing clicks.

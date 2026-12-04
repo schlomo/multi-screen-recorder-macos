@@ -66,13 +66,39 @@ import Testing
         ])
     }
 
-    /// A feed frame the feed never sent leaves the recorder nothing but the frame before, then the next: the rig's gap.
+    /// A feed frame the feed never sent leaves the recorder nothing but the frame before, then the next: the rig's
+    /// repeat and gap, a detail line and no failure (the run of 2026-12-04: "frame 73 shows feed frame 167 after 167",
+    /// "frame 74 shows feed frame 169 after 167" with feed frame 168 not sent).
     @Test func theFrameCounterTellsTheFeedsGapFromTheRecorders() {
+        let found = FrameCounter.check([165, 166, 167, 167, 169, 170], file: "f", unsent: [168])
+        #expect(found.failures.isEmpty)
+        #expect(found.rig == [
+            "f: frame 3 shows feed frame 167 after 167, a repeat: the rig's: the feed did not send feed frame 168",
+            "f: frame 4 shows feed frame 169 after 167, a gap of 1: the rig's: the feed did not send feed frame 168",
+        ])
+        #expect(FrameCounter.failures([165, 166, 167, 167, 169, 170], file: "f", unsent: [168]).isEmpty)
+        #expect(FrameCounter.failures([65534, 65535, 65535, 1], file: "f", unsent: [65536]).isEmpty)
+    }
+
+    /// Anything the unsent feed frames do not explain still fails: a repeat where the next frame was sent, a gap larger
+    /// than the unsent run, a gap at other frames, an unreadable counter.
+    @Test func theFrameCounterStillFailsWhatTheFeedsGapDoesNotExplain() {
+        // Feed frame 191 unsent explains the repeat and the gap at frames 2 and 3; the repeat of 193 has 194 sent.
         #expect(FrameCounter.failures([189, 190, 190, 192, 193, 193], file: "f", unsent: [191, 65536 + 3]) == [
-            "f: frame 2 shows feed frame 190 after 190, a repeat: rig: the feed did not send feed frame 191",
-            "f: frame 3 shows feed frame 192 after 190, a gap of 1: rig: the feed did not send feed frame 191",
             "f: frame 5 shows feed frame 193 after 193, a repeat",
         ])
+        #expect(FrameCounter.failures([166, 167, 170], file: "f", unsent: [168]) == ["f: frame 2 shows feed frame 170 after 167, a gap of 2"])
+        #expect(FrameCounter.failures([166, 167, 169], file: "f", unsent: [200]) == ["f: frame 2 shows feed frame 169 after 167, a gap of 1"])
+        #expect(FrameCounter.failures([166, nil], file: "f", unsent: [167]) == ["f: frame 1 has no readable counter"])
+    }
+
+    /// A record too thin to judge on: more than `maxUnsentShare` of the feed frames unsent fails the scenario.
+    @Test func aFeedThatDroppedTooManyFramesIsTooFewFramesSent() {
+        #expect(FrameCounter.sentEnough(sent: 375, of: 377) == nil)
+        let limit = Int(Double(1000) * EndToEndValues.maxUnsentFeedFrameShare)
+        #expect(FrameCounter.sentEnough(sent: 1000 - limit, of: 1000) == nil)
+        #expect(FrameCounter.sentEnough(sent: 1000 - limit - 1, of: 1000)?.hasPrefix("too few frames sent: 979 of 1000") == true)
+        #expect(FrameCounter.sentEnough(sent: 0, of: 0) != nil)
     }
 
     @Test func theSameSeedDrawsTheSameAndEachStreamItsOwn() {
@@ -204,6 +230,8 @@ import Testing
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 - AudioShift.limit / 2))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit + 0.001))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 - AudioShift.limit - 0.001))
+        #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit - 0.001))
+        #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 - AudioShift.limit + 0.001))
         #expect(AudioShift.tapOffsetMoved(0.0212, after: nil))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: nil))
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0213))

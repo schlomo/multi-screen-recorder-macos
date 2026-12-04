@@ -1018,6 +1018,14 @@ from where the block before it ended; the relay counts them and keeps
 the largest step. One beyond half a frame (1/60 s) may move the relay's
 copies, so the run's microphone is not judged.
 
+## Extra run
+
+A calibration run `calibration` makes before its recording, beyond its
+two, when the last run's microphone was skipped on the rig's evidence
+(the slip rule, `rigMoved` or a varied relay delay) and nothing has
+failed; at most 2, each judged like any run
+([design/vm-test-devices.md](design/vm-test-devices.md)).
+
 ## Not run
 
 A scenario the end-to-end driver did not run because the host was busy

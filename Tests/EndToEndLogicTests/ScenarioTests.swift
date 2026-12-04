@@ -193,19 +193,19 @@ import Testing
         #expect(Scenario.Calibrates.thenRecords.failsOnRefusal(runNumber: 1))
     }
 
-    /// The `calibration` scenario makes up to 2 more runs while its last run's microphone was skipped for the slip rule,
-    /// `rigMoved` or a varied relay delay with its sounds heard, and nothing failed; not when the relay copied no sound
-    /// or the tap heard nothing (that fails as before), and never in the fuzz.
+    /// The `calibration` scenario makes up to 2 extra runs while its last run's microphone was skipped for the slip rule,
+    /// `rigMoved` or a varied relay delay, and nothing failed; not when the tap heard nothing, and never in the fuzz. A
+    /// relay that copied no sound is a failure, so none either.
     @Test func aRecordingScenarioRepeatsARunWhoseMicrophoneTheRigSkippedUpToTwice() {
         let records = Scenario.Calibrates.thenRecords
         func wants(_ skip: RigSkip?, extra: Int = 0, failed: Bool = false) -> Bool {
-            records.wantsAnotherRun(lastMicrophoneSkip: skip, extraRuns: extra, failed: failed)
+            records.wantsAnExtraRun(lastMicrophoneSkip: skip, extraRuns: extra, failed: failed)
         }
         #expect(!wants(nil))
         for skip in [RigSkip.relaySlipped, .audioShifted, .relayDelayVaried] {
             #expect(wants(skip) && wants(skip, extra: 1) && !wants(skip, extra: 2) && !wants(skip, failed: true), "\(skip)")
         }
-        for skip in [RigSkip.relayCopiedNothing, .tapNotHeard] { #expect(!wants(skip), "\(skip)") }
-        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnotherRun(lastMicrophoneSkip: .relaySlipped, extraRuns: 0, failed: false))
+        #expect(!wants(.tapNotHeard))
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRun(lastMicrophoneSkip: .relaySlipped, extraRuns: 0, failed: false))
     }
 }

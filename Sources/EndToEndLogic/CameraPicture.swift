@@ -127,25 +127,40 @@ public enum FrameCounter {
     }
 
     /// One line per frame whose counter is not one more than the frame before's: a repeated frame or a gap.
-    /// `unsent`: the feed frames the feed did not send (their numbers, any size): a repeat or gap only at those is the rig's.
-    public static func failures(_ values: [Int?], file: String, unsent: Set<Int> = []) -> [String] {
+    /// `unsent`: the feed frames the feed did not send (their numbers, any size): a repeat or gap fully explained by
+    /// those is the rig's, a detail line (`rig`) and no failure; anything else is a failure.
+    public static func check(_ values: [Int?], file: String, unsent: Set<Int> = []) -> (failures: [String], rig: [String]) {
         let modulus = 1 << bits
         let unsent = Set(unsent.map { $0 % modulus })
-        var failures: [String] = []
+        var failures: [String] = [], rig: [String] = []
         for index in values.indices.dropFirst() {
             guard let value = values[index], let previous = values[index - 1] else {
                 failures.append("\(file): frame \(index) has no readable counter")
                 continue
             }
-            let step = (value - previous + (1 << bits)) % (1 << bits)
+            let step = (value - previous + modulus) % modulus
             guard step != 1 else { continue }
-            var line = "\(file): frame \(index) shows feed frame \(value) after \(previous), \(step == 0 ? "a repeat" : "a gap of \(step - 1)")"
+            let line = "\(file): frame \(index) shows feed frame \(value) after \(previous), \(step == 0 ? "a repeat" : "a gap of \(step - 1)")"
             let missing = (1...max(step - 1, 1)).map { (previous + $0) % modulus }
             if missing.allSatisfy(unsent.contains) {
-                line += ": rig: the feed did not send feed frame" + (missing.count == 1 ? " " : "s ") + missing.map(String.init).joined(separator: ", ")
+                rig.append(line + ": the rig's: the feed did not send feed frame" + (missing.count == 1 ? " " : "s ") + missing.map(String.init).joined(separator: ", "))
+            } else {
+                failures.append(line)
             }
-            failures.append(line)
         }
-        return failures
+        return (failures, rig)
+    }
+
+    public static func failures(_ values: [Int?], file: String, unsent: Set<Int> = []) -> [String] {
+        check(values, file: file, unsent: unsent).failures
+    }
+
+    /// The failure when the feed sent too few of its frames (more than `EndToEndValues.maxUnsentFeedFrameShare` unsent,
+    /// or none to send), so its record is too thin to judge the counter on; nil when enough.
+    public static func sentEnough(sent: Int, of total: Int) -> String? {
+        guard total > 0, Double(total - sent) <= Double(total) * EndToEndValues.maxUnsentFeedFrameShare else {
+            return "too few frames sent: \(sent) of \(total) feed frames, more than \(String(format: "%g", EndToEndValues.maxUnsentFeedFrameShare * 100)) % unsent"
+        }
+        return nil
     }
 }
