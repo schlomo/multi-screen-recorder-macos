@@ -32,7 +32,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - run: scripts/test --xunit-output "$RUNNER_TEMP/unit-tests-junit/unit-tests.xml"
+      - run: scripts/ci-test-with-hang-sample --xunit-output "$RUNNER_TEMP/unit-tests-junit/unit-tests.xml"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
