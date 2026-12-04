@@ -46,8 +46,7 @@ struct InstallTestCamera: ParsableCommand {
         }
 
         func request(_ request: OSSystemExtensionRequest, didFailWithError error: any Error) {
-            let error = error as NSError
-            result = .failure(DriverError("the activation failed: \(error.localizedDescription) (\(error.domain) \(error.code))"))
+            result = .failure(DriverError("the activation failed: \(error as NSError)"))
         }
     }
 }

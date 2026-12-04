@@ -877,6 +877,72 @@ The known sound of the end-to-end tests: a 1 kHz tone at −20 dBFS peak
 with a click at the start of every second, played into the loopback
 device.
 
+## Test camera
+
+The end-to-end tests' camera, a camera extension installed only in the
+end-to-end VM: "MSR Test Camera" (USB, so auto mode records it), "MSR
+Test Camera Virtual" (virtual) and the feed device. The driver feeds it
+the VM's own screen at a picture delay drawn from the seed
+([design/end-to-end-tests.md](design/end-to-end-tests.md), "The test
+camera").
+
+## Feed device
+
+The test camera's device the driver writes frames into, "MSR Test
+Camera Feed": an input stream only, not listed by AVFoundation, a
+device of its own so the test camera does not count as in use by
+another app.
+
+## Frame counter
+
+The tick's number in 16 black and white blocks the driver stamps into
+each frame it feeds the test camera, read back from the camera's file
+to find a repeated or missing frame.
+
+## Audio relay
+
+The end-to-end driver's stand-in microphone: it takes the VM's system
+audio through a Core Audio tap and plays it into the loopback device
+after the relay delay, with a microphone effect.
+
+## Relay delay
+
+How long after the tap heard a sound the audio relay plays it, by the
+devices' time stamps, drawn from the seed; the loopback device's audio
+input delay is it plus how late the tap hears the speaker.
+
+## Seed
+
+The number every random draw of an end-to-end run comes from (the
+picture delay, the relay delay, the scene and microphone effects);
+`--seed <n>` replays a run. Each scenario draws from its own stream of
+it.
+
+## Scene effect
+
+What a calibration scenario does to the test camera's picture so a
+calibration rule latched on to a clean picture is caught: motion,
+flicker, a reaction after each flash, a lagging picture, an exposure
+dip, a dark or a lit room.
+
+## Microphone effect
+
+What the audio relay does to the sound it plays: clean, noise, a low
+level or silence.
+
+## Reference run
+
+The first, clean calibration run of a calibration scenario: its saved
+audio input delay, less its relay delay, is the truth the later runs'
+are judged against.
+
+## Flash helper
+
+A process of the end-to-end driver that flashes the main screen white
+and plays the test tone's clicks on the default output while
+`calibration` records, so a flash and a click can be lined up across
+the recording's files.
+
 ## Error class
 
 A kind of thing that goes wrong with a recording, such as a file lost

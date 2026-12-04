@@ -118,13 +118,15 @@ clones Cirrus Labs' `macos-tahoe-vanilla` image to the VM
 `msr-end-to-end` (50 GB disk, 27 GB used, 4 CPUs, 8 GB memory), disables
 SIP through Recovery with Packer's `tart-cli` template
 (`scripts/end-to-end-vm/disable-sip.pkr.hcl`), writes the Screen &
-System Audio Recording, Microphone, Accessibility and Automation rows
+System Audio Recording, Microphone, Camera, Accessibility and Automation rows
 into the system's and the admin user's TCC.db the way actions/runner-images does for GitHub's
 runners (`scripts/end-to-end-vm/guest-configure-tcc`), installs Python
 3.15 (its signature is checked) and then ffmpeg, ffprobe and BlackHole
 2ch at fixed versions by their SHA-256
-(`scripts/install-end-to-end-tools`). Re-running rebuilds it; it took
-3.5 minutes with the base image cached. It needs `tart` and `packer` on
+(`scripts/install-end-to-end-tools`), and installs and approves the
+test camera that `scripts/build-test-camera` builds here ("The test
+camera"). Re-running rebuilds it; it took
+SETUP_MINUTES minutes with the base image cached. It needs `tart` and `packer` on
 the `PATH` and installs neither. Every SSH login to the VM, the setup's
 and each run's, uses the image's published default login, `admin` with
 the password `admin`, no secret (`scripts/end-to-end-vm/askpass`, D67).
@@ -240,7 +242,11 @@ named scenarios, or those given with `--scenario`), `restore`, `state`
 `virtual-screen` (one virtual screen, given its `--serial-number`, its
 `--name` and its `--size`s, held until SIGTERM or until its
 standard input closes, which happens when the driver ends in any way;
-a line `size <width>x<height>` switches its mode) and `switch-mode`.
+a line `size <width>x<height>` switches its mode) and `switch-mode`, the flash helper's `flash` (below),
+`test-camera` (lists the test camera's devices with their protocol;
+`--feed <seconds>` feeds it the screen for a look in another app) and
+`install-test-camera` (the test camera's installer, below). `run
+--seed <n>` replays a run's random draws ("Seeds").
 Its logic is the library `EndToEndLogic`, under unit tests in
 `scripts/test` (`EndToEndLogicTests`): the scenarios, what the manifest
 must say, the assertions on the manifest, on `ffprobe`'s output and on
@@ -286,6 +292,14 @@ The named scenarios, each about 10 to 25 s of recording:
 | `system-audio` | as `tone`, with the system audio | the system audio's file: one stereo track, its length |
 | `stop-by-ctrl-c` | auto mode, SIGINT | exit 0, finalized |
 | `stop-by-kill` | auto mode, `kill -9` | no `ended`, every file `recording` and readable up to its last fragment, less 0.5 s of slack (`killSlack`); a screen file's less the guide tracks' delay of 1 s too, as its fragment is written only once its guide samples arrive (`EndToEndValues.guideTrackDelay`, D80) |
+| `camera` | auto mode, the test camera fed the screen; at 5 s the feed holds its frames back 0.3 s and sends them late at once; SIGINT at 12 s | the test camera's one file, 1280 × 720, from the common start to the stop; every frame's frame counter one more than the frame before: no frame repeated or missing |
+| `camera-all` | camera mode All (`all-cameras`), the test camera not fed | a file of the test camera and one of its virtual device, each from the common start to the stop |
+| `camera-comes-and-goes` | at 4 s the test camera vanishes for 3 s and comes back held portrait | `camera disconnected` and `camera connected` at their times; a landscape file ending at the disconnect, a portrait one starting after the connect |
+| `camera-portrait` | the test camera held portrait from the start, turned to landscape at 5 s | the first file portrait (720 × 1280: the recorder turns a camera boxed at its start, D76), `camera orientation changed`, then a landscape file |
+| `camera-stall` | the feed sends nothing for 3 s at 4 s, for 12 s at 10 s | `camera stalled` and `camera stall ended` for the short stall; `camera stalled`, `camera stream failed` and a new file after the long one; these failure events expected, any other fails |
+| `camera-taken-over` | at 4 s another app (the driver) opens the test camera in portrait | `camera frame size changed` and a new file of the turned size |
+| `calibration` | a reference run of `msr --debug calibrate --unattended --audio-mode all-inputs` and one more, both clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; the flashes in the test camera's file within a frame of those in the screen's file, the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
+| `calibration-fuzz` | a reference run and `EndToEndValues.calibrationFuzzRuns` (5) more, each with a scene effect and a microphone effect, the next kind each run from a drawn start; no recording | each saved value right or refused, never wrong; the run log counts right, refused and wrong per effect |
 
 The tone scenarios record only BlackHole, made the default microphone
 for the run, so it is the anchor and in the guide track "Audio inputs"
@@ -308,6 +322,142 @@ guide. So no scenario checks a late input's placement: that is
 `RecorderTests`' (backlog item 52).
 The virtual-screen scenarios still record every input (`all-inputs`),
 and `plain-recording` and the stop scenarios run in auto mode (Wired).
+Auto mode records every real camera, so every auto-mode scenario also
+records the test camera: one landscape file from the common start to
+the stop, on basic sync. Where the driver does not feed it, the test
+camera sends its own moving pattern.
+
+### The test camera
+
+A camera extension (Core Media I/O, `Sources/TestCamera`;
+[decisions.md](../decisions.md), 2026-12-03, "A test camera and a
+delayed test microphone in the end-to-end VM") installed
+only in the VM image. It has three devices, all at 30 fps in
+1280 × 720 and 720 × 1280 (`TestCameraProtocol`):
+
+- **MSR Test Camera** reports USB, so auto mode records it. Its frames
+  are the ones the driver writes into the feed device, sent on
+  unchanged; with none, its own pattern, grey with a moving white bar.
+- **MSR Test Camera Virtual** reports virtual and sends only its own
+  pattern, to prove auto mode leaves a virtual camera out.
+- **MSR Test Camera Feed** has only an input stream, the driver's way
+  in. It is a device of its own because Core Media I/O counts a device
+  whose input stream runs as in use by another app, which the recorder
+  treats differently (D76). AVFoundation does not list it.
+
+The camera's model string ends in its protocol number; the driver
+stops with "run scripts/end-to-end-setup" when the VM's camera is
+older than the checkout's. A custom property, `vnsh`, makes a device
+vanish for some milliseconds and come back held landscape or portrait.
+
+**The feed** (`TestCameraFeed`) captures the VM's main screen at
+640 × 360 through ScreenCaptureKit, taking a frame as the recorder
+does: complete ones only, timed by when they were shown. On every
+30 fps tick at time t it sends the newest capture shown at or before
+t − D, D the picture delay drawn for the run from `pictureDelays`
+(30 to 300 ms), stamped t: held landscape, the whole screen; held
+portrait, the screen's middle in 9:16, boxed between black bars in a
+landscape frame (D76). Each frame carries a frame counter: the tick's
+number in 16 black and white blocks at the picture's top left, read
+back from the decoded file. Its troubles: a stall (no frames), a hold
+back (frames sent late at once, with their own stamps), a turn, a
+vanish, and another app opening the camera in its other format.
+
+**The install** (`scripts/build-test-camera`, run by the setup):
+the bundle `MSR Test Camera.app`, its main program the driver, whose
+`install-test-camera` asks macOS to activate the extension inside,
+both signed ad hoc with their entitlements
+(`scripts/end-to-end-vm/test-camera-*.entitlements`). The image build
+runs `scripts/end-to-end-vm/guest-install-test-camera`: system
+extension developer mode on, with the system extension authorization
+right lifted for that step only and put back; the bundle in
+`/Applications`; its installer in the admin user's GUI session; then
+what a person's approval click does, which the owner approved: the
+extension `activated_enabled` in `/Library/SystemExtensions/db.plist`
+and its staged program executable. After the restart the setup fails
+unless `systemextensionsctl list` shows it `[activated enabled]` and
+`test-camera` lists its devices. An extension upgraded in place was
+listed twice and then lost (tried 2026-12-03), so a new camera means a
+new image, never an upgrade. `guest-configure-tcc` grants the Camera
+permission beside the others.
+
+### The audio relay
+
+The VM has no microphone. The audio relay (`AudioRelay`) takes the
+system audio through a Core Audio process tap, the driver's own
+process left out, read through a private aggregate device of the
+default output and the tap, and plays it into BlackHole 2ch by an I/O
+cycle of its own: the sound the tap heard at host time T is played at
+T + the relay delay, by the two devices' own time stamps
+(`AudioRelayLine`), so the delay holds whatever their latencies; then
+scaled and with noise for a microphone effect. The recorder records
+BlackHole as a microphone (`all-inputs`). The VM runs without audio
+pass-through, so its only output is the Apple Virtual Sound Device,
+built in, which `msr calibrate` counts as wired, so it measures the
+microphones. An aggregate holding BlackHole itself put the relayed
+sound into the recorded system audio (tried 2026-12-04); with BlackHole
+written apart it is not in it. The relay runs only in the calibration
+scenarios. While it runs, Core Audio adds an input of its own,
+`CADefaultDeviceAggregate-<pid>-0`, which `all-inputs` records.
+
+### Seeds
+
+Every random draw of a run comes from its seed (`SeededDraws`,
+SplitMix64): the picture delay, the relay delay, the scene and
+microphone effects and their strengths. A scenario draws from its own
+stream, the seed mixed with its name, so a scenario run alone with the
+seed draws what it drew in the whole run. `run.log`'s first line gives
+the seed and `--seed <n>` to replay it; every scenario's line gives it
+again. Without `--seed` it is drawn at random. The ranges are data in
+`EndToEndValues`.
+
+### The calibration scenarios
+
+Each judges what `msr calibrate` saved in the calibration file against
+the truth, only from outside (the decision above): a value within one frame of a 30 fps
+camera (picture delay) or half of one (audio input delay), each plus a
+millisecond for rounding, is right; none saved is refused; any other is
+wrong and fails the scenario (`CalibrationJudge`). The picture delay's
+truth is the feed's D. The audio input delay's is the relay delay plus
+how late the tap hears the speaker against the recorder's aimed time,
+which only the recorder knows: the reference run, clean, measures it,
+and each later run's truth is the reference's saved value moved by the
+difference of the relay delays. The recording that follows
+`calibration` checks the absolute line-up. Each run deletes the
+calibration file first, runs `msr --debug calibrate --unattended` with
+the scenario's flags (about 20 s each), and moves the throwaway
+recording it keeps into the scenario's logs as `calibration-<n>`, with
+its detail lines in `calibration-<n>.err`. The run log names, per run,
+the delays, the effects, the saved values and the verdicts, and the
+flashes the feed saw.
+
+The scene effects (`SceneEffect`): motion (a bright block moving across
+the picture), flicker (the whole picture's level jumping frame by
+frame), a reaction (a block brightening about 150 ms after each flash
+the feed saw), a lagging picture (a fainter copy of the picture
+behind it), an exposure dip after each flash with an overshoot, a dark
+room and a lit room. The microphone effects (`MicrophoneEffect`):
+clean, noise, a low level and silence.
+
+The flash helper (`msr-end-to-end flash`), a process of its own while
+`calibration` records: a borderless window over the main screen, black,
+white for 0.3 s every 1.5 s, and the test tone's clicks on the default
+output, another process than the driver's, as the relay leaves the
+driver's own sound out.
+
+**A limit found building it** [KNOWN: the runs of 2026-12-03 from
+about 23:30 Europe/Berlin, the probe VM, a host load of 20 to 40 with a
+virus scan and a build running]: the feed's screen capture got complete
+frames for about a second after it started, then only about one a
+second, while the screen flashed: a flash shown by another process's
+window reached the feed late, on a one-second grid, so the test camera
+showed it up to a second late, and the saved picture delays were
+wrong or refused. `msr record` capturing the flash helper's window saw
+the same. The recorder's own capture saw its own flash windows on time.
+[CONJECTURE] the VM's window server composites another process's
+window rarely when the Mac is busy, as with the mode switch failure
+("Run them on an idle Mac"). Not tried: an idle Mac, the VM with a
+window (`tart run` without `--no-graphics`).
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly
