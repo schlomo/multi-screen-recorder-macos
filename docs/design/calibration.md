@@ -128,8 +128,13 @@ directly: does the frame where the hands meet line up with the clap?
 
 - **Verified:** the owner's two kept runs (2026-12-03 20:54 and 21:25)
   give the same values against the screen files, the BRIO 66.7 ms and
-  the Osmo 166.7 ms. A third run (21:14) may read 133.3 ms against its
-  screen files; that is being checked. In the end-to-end VM, the test
+  the Osmo 166.7 ms. A third run (21:14), with only its Wacom's screen
+  file kept, reads the Osmo at 133.3 ms: the Osmo sits about 150 ms
+  after a screen, on a frame boundary, and as camera and screen frames
+  both fall on the 30 fps ticks, a run lands on 133.3 or 166.7 ms by
+  the flashes' phases and by which screen is earliest (against the
+  Wacom alone, 20:54 and 21:25 read 133.3 ms too). That is the
+  one-frame tolerance, not a fault. In the end-to-end VM, the test
   camera's saved values lie within a frame of its true delay, picture
   against picture, and the delayed test microphone's within 1.0 ms of
   its truth where judged ([vm-test-devices.md](vm-test-devices.md)).
@@ -596,8 +601,14 @@ should be measured again. No live run on the owner's Mac was found after
    The saved values were longer by the median of that lag, about 20 to
    31 ms: the BRIO 86 and 92.3 ms against the aimed times, 66.7 ms
    against the screen files; the Osmo 186 and 198 ms, then 166.7 ms. The
-   two runs now agree. A third run (`QuietRoomOsmoSeries`, 21:14) may
-   read 133.3 ms against its screen files; that is being checked. In the
+   two runs now agree. A third run (`QuietRoomOsmoSeries`, 21:14, the
+   Wacom's screen file only) reads 133.3 ms, 10 of 10: per flash the
+   Osmo lies 4 or 5 frames after a screen (about 150 ms, on a frame
+   boundary), and the median lands on either side by phase and by which
+   screen is earliest; against one screen 20:54 and 21:25 read 133.3 ms
+   as well (dee76fb). Sub-frame precision would need a reference off the
+   ticks, such as the aimed times plus the run's median screen lag:
+   untried. In the
    VM the excess was larger: 43 and 60 ms in the two runs above, 42 to
    66 ms in the fuzz. VM fuzz before the fix: of 18 camera runs, 5
    right, 1 refused and 12 wrong. After it: of 34, 28 right, 4 refused
@@ -676,7 +687,7 @@ All recorded on the owner's Mac on 2026-12-03, kept in
 | `BrioFlashSeries` | 14:39, BRIO behind paper, whole picture | a rise spread over 2 to 3 frames is a flash: 7 agree at 70 ms at a screen's rise needed; 9 at 70.3 ms under the current camera flash rule (against the aimed times) |
 | `BrioReboundSeries` | 19:41, BRIO facing the room | the first rise, not the rebound: 9 of 10 at 73 ms at a screen's rise needed, 10 at 74.3 ms under the current camera flash rule; with each flash 30% weaker the rebound is still no flash |
 | `RoomFlashSeries` | 20:54, BRIO and Osmo facing a lit room, regions and both screen files | regions find what the whole picture misses: BRIO 66.67 ms ("2 of 20 regions"), Osmo 166.67 ms, 10 of 10, against the screen files |
-| `QuietRoomOsmoSeries` | 21:14, Osmo in a lamp-lit room | a small clean step of 0.02 is found in a still picture: 176 ms against the aimed times. Its comment lists the screen files' frames, not as data; against them it may read 133.3 ms, being checked |
+| `QuietRoomOsmoSeries` | 21:14, Osmo in a lamp-lit room | a small clean step of 0.02 is found in a still picture: 176 ms against the aimed times. Against the Wacom's screen file (the DELL's was never read) it reads 133.3 ms, 10 of 10 |
 | `FaintRoomSeries` | 21:25, BRIO and Osmo, both screen files | the faint Osmo (0.012 to 0.018 rise) calibrates once the quiet rise is taken between the flashes: 166.67 ms; the BRIO 66.67 ms; the screens half a frame apart, below the limit |
 
 `FlashSignalTests` adds synthetic cases at four file starts for each

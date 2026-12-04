@@ -80,8 +80,8 @@ from a clean copy-on-write clone.
   second of them, and every 1/30 s sends a feed frame showing the
   screen as it was the feed delay ago. The feed delay is drawn from
   the seed, 30 to 300 ms, roughly the range of real cameras (a BRIO
-  about 70 ms, an Osmo Pocket about 167 ms, pending a third run's
-  check). Each feed frame carries its number in 16 black and white
+  about 70 ms, an Osmo Pocket about 150 ms, saved as 133 or 167 ms
+  by frame phase). Each feed frame carries its number in 16 black and white
   blocks, the frame counter, read back from the recorded file.
 - **The audio relay** hears the VM's system audio through a Core Audio
   process tap and plays it into BlackHole 2ch the relay delay later
