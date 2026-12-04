@@ -517,9 +517,11 @@ each flash's first frame (`flash <seconds>`, `MTLDrawable.presentedTime`;
 times the light. The recording that follows checks lip sync
 (`LipSync`): the test camera's flashes less the loopback device's
 clicks (median) within one frame of the physical offset, the presented
-times less the clicks played less the recording's own tap offset
-(`marks-recording`); not judged when the system audio's clicks moved
-(`AudioShift`); the run log gives the screen file's flashes less the
+times less the clicks played (the microphone's calibrated value takes
+the tap offset out, so the loopback device's clicks land at the played
+time); not judged when the system audio's clicks moved against the
+clicks played plus the recording's own tap offset (`marks-recording`,
+`AudioShift`); the run log gives the screen file's flashes less the
 presented times. [KNOWN: seed 11, 2026-12-04 about 07:58
 Europe/Berlin] in the VM macOS presented no flash: every one
 `flash-not-presented`, though the screen file and the camera's showed

@@ -56,6 +56,7 @@ extension Driver {
 
         var outcome = CalibrationOutcome()
         var tally = CalibrationTally()
+        var recorded = RecordedCalibration()
         for (number, run) in runs.enumerated() {
             try interruption.check()
             let label = "run \(number)"
@@ -131,10 +132,8 @@ extension Driver {
                 }
             }
             if calibrates == .thenRecords {
-                // The recording uses the last run's calibration file: without both its values there is none to check.
-                outcome.calibrated = camera?.measured.flatMap { pictureDelay in
-                    microphone.measured.map { Calibrated(run: run, pictureDelay: pictureDelay, audioInputDelay: $0) }
-                }
+                recorded.ran(pictureDelay: camera?.measured, audioInputDelay: microphone.measured)
+                outcome.calibrated = recorded.last.map { Calibrated(run: run, pictureDelay: $0.pictureDelay, audioInputDelay: $0.audioInputDelay) }
             }
         }
         if case .fuzz = calibrates { outcome.details += tally.lines.map { "calibration-fuzz \($0)" } }
@@ -364,12 +363,12 @@ extension Driver {
             return []
         }
         let recording = SignalAnalysis.clickOffsets(loopbackClicks, cameraFlashes).sorted()
-        guard !recording.isEmpty, let physical = LipSync.physicalOffset(presented: helper.flashes, toneStart: toneStart, soundAfterPlayed: tapOffset) else {
+        guard !recording.isEmpty, let physical = LipSync.physicalOffset(presented: helper.flashes, toneStart: toneStart) else {
             return ["\(what): no flash of the camera's file lies near a click of the loopback device's"]
         }
         let offset = recording[recording.count / 2]
-        details.append(String(format: "%@: the recording's offset %+.1f ms (camera flash less loopback click, median of %d), the physical %+.1f ms (presented less played less the tap offset %+.1f ms)",
-                              what, offset * 1000, recording.count, physical * 1000, tapOffset * 1000))
+        details.append(String(format: "%@: the recording's offset %+.1f ms (camera flash less loopback click, median of %d), the physical %+.1f ms (presented less played)",
+                              what, offset * 1000, recording.count, physical * 1000))
         return LipSync.holds(recordingOffset: offset, physicalOffset: physical) ? []
             : [String(format: "%@: the recording's offset %+.1f ms, the physical %+.1f ms, more than a frame apart", what, offset * 1000, physical * 1000)]
     }

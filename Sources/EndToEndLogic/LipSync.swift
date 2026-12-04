@@ -21,13 +21,11 @@ public struct FlashHelperOutput: Sendable, Equatable {
 /// recording's offset of a flash in the test camera's file against its click in the loopback device's file must be
 /// within one frame of the physical one, when macOS presented the flash less when the sound was played.
 public enum LipSync {
-    /// The median over the flashes of each presented time less the click it was flashed at (the latest whole second
-    /// of the tone at or before it) and `soundAfterPlayed`; nil without flashes.
-    public static func physicalOffset(presented: [Double], toneStart: Double, soundAfterPlayed: Double) -> Double? {
-        let offsets = presented.map { time in
-            let click = toneStart + (time - toneStart).rounded(.down)
-            return time - click - soundAfterPlayed
-        }.sorted()
+    /// The median over the flashes of each presented time less the click it was flashed at, as played (the latest
+    /// whole second of the tone at or before it); nil without flashes. No tap offset: the microphone's calibrated value
+    /// takes it out, so the loopback device's clicks land at the played time.
+    public static func physicalOffset(presented: [Double], toneStart: Double) -> Double? {
+        let offsets = presented.map { time in time - (toneStart + (time - toneStart).rounded(.down)) }.sorted()
         return offsets.isEmpty ? nil : offsets[offsets.count / 2]
     }
 

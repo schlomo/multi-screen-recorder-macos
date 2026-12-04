@@ -213,14 +213,25 @@ import Testing
         #expect(helper.flashes == [101.53, 103.54])
     }
 
-    /// The physical offset: each flash's presented time less the click it was flashed at, the latest at or before it;
-    /// lip sync holds when the recording's offset is within one frame of it.
+    /// The physical offset: each flash's presented time less the click it was flashed at, the latest at or before it,
+    /// as played, with no tap offset: the microphone's calibrated value takes the tap offset out, so its clicks land at
+    /// the played time; lip sync holds when the recording's offset is within one frame of it.
     @Test func lipSyncComparesTheRecordingsOffsetWithTheLightsPresentedTimeLessTheSoundsPlayedTime() {
-        let physical = LipSync.physicalOffset(presented: [101.543, 103.541, 105.539], toneStart: 100.5, soundAfterPlayed: 0.0213)
-        #expect(physical.map { abs($0 - 0.0197) < 1e-9 } == true, "\(String(describing: physical))")
-        #expect(LipSync.physicalOffset(presented: [], toneStart: 100.5, soundAfterPlayed: 0) == nil)
+        let physical = LipSync.physicalOffset(presented: [101.543, 103.541, 105.539], toneStart: 100.5)
+        #expect(physical.map { abs($0 - 0.041) < 1e-9 } == true, "\(String(describing: physical))")
+        #expect(LipSync.physicalOffset(presented: [], toneStart: 100.5) == nil)
         #expect(LipSync.holds(recordingOffset: 0.05, physicalOffset: 0.0197))
         #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197))
+    }
+
+    /// The recording on full calibration uses the calibration file of the last run: an earlier run's values must not
+    /// stand in when the last saved none (a run not judged for an audio shift let a stale one through, 2026-12-04).
+    @Test func theRecordingUsesOnlyTheLastRunsOwnValues() {
+        var values = RecordedCalibration()
+        values.ran(pictureDelay: 0.2, audioInputDelay: 0.358)
+        #expect(values.last?.pictureDelay == 0.2 && values.last?.audioInputDelay == 0.358)
+        values.ran(pictureDelay: 0.0667, audioInputDelay: nil)
+        #expect(values.last == nil)
     }
 
     @Test func eachMicrophoneEffectIsItsKind() {
