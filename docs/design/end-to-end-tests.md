@@ -510,8 +510,8 @@ value is the picture-against-picture delay plus the screen files' lag.
 Whether the screen files' lag is the VM's stream (above) or also on a
 real Mac is not known. `calibration-fuzz` on that truth (seeds
 20261204, 11, 12, about 02:40 to 03:00, load 26 to 51): of 18 camera
-runs 5 right, 1 refused, 12 wrong, every wrong one saved 20 to 66 ms
-above the truth, the same direction as the screen files' lag. In about
+runs 5 right, 1 refused, 12 wrong, the wrong ones saved 42 to 66 ms
+above the truth and the right ones 20 to 27 ms, the direction of the screen files' lag. In about
 half the runs the recorder's own calibration tones were heard neither in
 the system audio nor through the relay (0 to 3 of 10), the reference
 run among them, so then no microphone was judged; the pre-screenshot
