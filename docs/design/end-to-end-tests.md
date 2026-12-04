@@ -11,13 +11,16 @@ the pipeline, on GitHub's hosted runner; D67 took them out again and
 made them a manual step in a VM ("Running them", "Why the VM"). Built (backlog item 3,
 first PR): the driver, the device helper's virtual screens and mode
 switches, the test tone, the restore file and `restore`, and six named
-scenarios ("Built so far"). Not built yet: the picture's pattern and
-its assertions, combinations and random runs, the self-test, audio
+scenarios ("Built so far"); since then the test camera, the audio
+relay and the calibration scenarios with their seeded random draws
+([vm-test-devices.md](vm-test-devices.md)). Not built yet: the picture's
+pattern and its assertions, combinations, random runs beyond the
+calibration scenarios', the self-test, audio
 inputs appearing and vanishing, broken settings files, a full disk,
 an unwritable folder, the clock scenario set, BetterDisplay and real
 hardware.
 
-The test devices (the test camera, the audio relay, their truths and how they were made to work in the VM) have their own focused account: [vm-test-devices.md](vm-test-devices.md).
+The test devices (the test camera, the audio relay and the test microphone, their truths and how they were made to work in the VM) are described in [vm-test-devices.md](vm-test-devices.md), the authority on them; this document keeps the scenarios and the driver.
 
 Every statement about what a tool or macOS does comes from web
 research of 2026-11-13 (sources at the end) and is UNVERIFIED on this
@@ -167,11 +170,12 @@ path and bundle id with no code requirement, hold for it too (a
 `--release` run of 0.20261122.79 on 2026-11-22 passed, no prompt; D72).
 Arguments other than `--scratch-folder`, `--release` and `--snapshot`
 go to the driver (`--scenario <name>`). The exit
-status is the driver's. All 7 scenarios and the start window's
-screenshot took 2 minutes 10 seconds with the build. Nothing records or
-plays sound on the Mac itself: the VM runs with tart's `--no-audio`, as
-without it the VM's sound device is the Mac's own speakers and
-microphone.
+status is the driver's. When there were 7 scenarios, they and the start
+window's screenshot took 2 minutes 10 seconds with the build; there are
+16 now. Nothing records or plays sound on the Mac itself: the VM runs
+with tart's `--no-audio`, as [ASSUMED] without it the VM's sound device
+is the Mac's own speakers and microphone
+([vm-test-devices.md](vm-test-devices.md), appendix C).
 
 **On the owner's Mac:** `scripts/update-homepage-screenshots --this-mac
 [--app <path>]` (D82) builds the driver from the checkout and runs only
@@ -210,14 +214,14 @@ throwaway clones `msr-end-to-end-run-<pid>`, named after the process of
 the script that made them.
 
 1. Find them: `tart list` (State `running` or `stopped`); a running
-   one has a `tart run --no-graphics msr-end-to-end-run-<pid>` process,
+   one has a `tart run --no-graphics --no-audio msr-end-to-end-run-<pid>` process,
    `pgrep -fl "tart run"`.
 2. Its IP address: `tart ip msr-end-to-end-run-<pid>` (waits with
    `--wait 60`).
 3. Get in: `ssh admin@<ip>` with the password `admin`, the image's
    published default login. See its screen: `open vnc://admin:admin@<ip>`
    (macOS's Screen Sharing; the guest's port 5900 answers), or, for a
-   stopped clone, start it with a window: `tart run msr-end-to-end-run-<pid>`.
+   stopped clone, start it with a window: `tart run --no-audio msr-end-to-end-run-<pid>`.
 4. Stop it: `tart stop msr-end-to-end-run-<pid>`; if it stays running,
    end its process: `pkill -f "tart run .*msr-end-to-end-run-<pid>"`, and
    `pkill -9 -f ...` if that does not end it.
@@ -333,121 +337,31 @@ camera sends its own moving pattern.
 
 ### The test camera
 
-A camera extension (Core Media I/O, `Sources/TestCamera`;
-[decisions.md](../decisions.md), 2026-12-03, "A test camera and a
-delayed test microphone in the end-to-end VM") installed
-only in the VM image. It has three devices, all at 30 fps in
-1280 × 720 and 720 × 1280 (`TestCameraProtocol`):
-
-- **MSR Test Camera** reports USB, so auto mode records it. Its frames
-  are the ones the driver writes into the feed device, sent on
-  unchanged; with none, its own pattern, grey with a moving white bar.
-- **MSR Test Camera Virtual** reports virtual and sends only its own
-  pattern, to prove auto mode leaves a virtual camera out.
-- **MSR Test Camera Feed** has only an input stream, the driver's way
-  in. It is a device of its own because Core Media I/O counts a device
-  whose input stream runs as in use by another app, which the recorder
-  treats differently (D76). AVFoundation does not list it.
-
-The camera's model string ends in its protocol number; the driver
-stops with "run scripts/end-to-end-setup" when the VM's camera is
-older than the checkout's. A custom property, `vnsh`, makes a device
-vanish for some milliseconds and come back held landscape or portrait.
-
-**The feed** (`TestCameraFeed`) captures the VM's main screen at
-640 × 360 through ScreenCaptureKit screenshots (`SCScreenshotManager`),
-at most one every 1/15 s, so each 0.1 s flash of `msr calibrate` is in
-one, each timed by its stamp on the host clock, as a stream starves in
-the VM (below). Every 1/30 s it sends a feed frame stamped t, the
-newest capture shown at or before t − D, D the feed delay drawn for
-the run from `feedDelays`
-(30 to 300 ms), stamped t: held landscape, the whole screen; held
-portrait, the screen's middle in 9:16, boxed between black bars in a
-landscape frame (D76). Each frame carries a frame counter: the feed
-frame's number in 16 black and white blocks at the picture's top left,
-read back from the decoded file. A feed frame the feed did not send,
-though no trouble asked it to (it fell behind under load, or its frame
-could not be made or queued), is kept; a repeat or gap in the file at
-such feed frames only is named the rig's (`rig: the feed did not send
-feed frame …`), still a
-failure. Its troubles: a stall (no frames), a hold
+The test camera, its feed device and the feed that writes the VM's
+screen into it are described in [vm-test-devices.md](vm-test-devices.md),
+the authority on them: the devices and formats, the feed delay, the
+frame counter, the installation, and their numbers. What the scenarios
+use (the table above): the feed's troubles, a stall (no frames), a hold
 back (frames sent late at once, with their own stamps), a turn, a
-vanish, and another app opening the camera in its other format.
-
-**The install** (`scripts/build-test-camera`, run by the setup):
-the bundle `MSR Test Camera.app`, its main program the driver, whose
-`install-test-camera` asks macOS to activate the extension inside,
-both signed ad hoc with their entitlements
-(`scripts/end-to-end-vm/test-camera-*.entitlements`). The image build
-runs `scripts/end-to-end-vm/guest-install-test-camera`: system
-extension developer mode on, with the system extension authorization
-right lifted for that step only and put back; the bundle in
-`/Applications`; its installer in the admin user's GUI session; then
-what a person's approval click does, which the owner approved: the
-extension `activated_enabled` in `/Library/SystemExtensions/db.plist`
-and its staged program executable. After the restart the setup fails
-unless `systemextensionsctl list` shows it `[activated enabled]` and
-`test-camera` lists its devices. An extension upgraded in place was
-listed twice and then lost (tried 2026-12-03), so a new camera means a
-new image, never an upgrade. `guest-configure-tcc` grants the Camera
-permission beside the others.
+vanish (the custom property `vnsh`) and another app opening the camera
+in its other format; and the frame counter read back from the decoded
+file, so a repeated or missing frame is found. A feed frame the feed
+did not send, though no trouble asked it to (it fell behind under load,
+or its frame could not be made or queued), is kept; a repeat or gap in
+the file at such feed frames only is named the rig's (`rig: the feed
+did not send feed frame …`), still a failure. The driver stops with
+"run scripts/end-to-end-setup" when the VM's test camera speaks an
+older protocol than the checkout's.
 
 ### The audio relay
 
-The VM has no microphone. The audio relay (`AudioRelay`) takes the
-system audio through a Core Audio process tap, the driver's own
-process left out, read through a private aggregate device of the
-default output and the tap, and plays it into BlackHole 2ch by an I/O
-cycle of its own: the sound the tap heard at host time T is played at
-T + the relay delay, by the two devices' own time stamps
-(`AudioRelayLine`), so the delay holds whatever their latencies; then
-scaled and with noise for a microphone effect. The recorder records
-BlackHole as a microphone (`all-inputs`). The VM runs without audio
-pass-through, so its only output is the Apple Virtual Sound Device,
-built in, which `msr calibrate` counts as wired, so it measures the
-microphones. The recorder's system audio records every process's
-sound, so the relayed sound is in it too: each calibration tone a
-second time, the relay delay later, and a noise effect's noise
-(2026-12-04, read from the kept recordings); the system audio is not
-judged, but its row in a calibration run may disagree or be refused.
-The relay counts its slips (`AudioRelayLine.slips`): a block on either
-side whose time stamp is more than 1 ms from where the one before
-ended. Under host load it slipped 0 to 22 times a run, up to 119 ms,
-and twice its delay then stepped and stayed: the loopback's tones at
-+0.331 s for 3 and +0.308 s for the next 7, and at +0.433 s for 2 and
-+0.393 s for the next 8 (no feed running), each a perfect match, the
-step right after a Core Audio overload. So a wrong audio input delay in
-a run whose relay slipped says `maybe the rig's`; a slip alone does not
-move the delay (a run with 18 slips measured all 10 tones at the
-truth). The tap stamps what it hears later than the default output
-plays it: by +21.2 to +21.6 ms in 7 starts, once by −10.8 ms (2026-12-04,
-clicks written by an output I/O cycle at its own time stamps, and the
-recorder's way, an `AVAudioPlayerNode` buffer scheduled at the aimed
-host time less the presentation latency, both heard at the same offset:
-the recorder plays its tones at their aimed time, the offset is the
-tap's). It changes with the devices' start, so after the relay starts
-the driver runs the relay's marks (`msr-end-to-end marks`, another
-process, as the tap leaves the driver's own sound out): 4 clicks a
-quarter second apart on the default output, each at a time it prints by
-the output's time stamps; the relay keeps when each loud sound its tap
-heard started (`AudioRelayLine.onsets`), and the tap offset
-(`TapOffset`) is their median difference, none unless every mark is
-heard and all agree within 0.5 ms. The driver plays the marks again once `msr
-calibrate` has ended: under host load the offset moved by −61 ms in one
-run, and the recorder's own system audio showed the same shift
-(2026-12-04), so a wrong audio input delay in a run whose offset moved,
-or went unheard at its end, says `maybe the rig's`. Not more: the
-offset also moves when the recorder lets go of the devices (+21.5 to
-+24.0 ms and +21.2 to −10.7 ms in runs whose saved values were right).
-A shift in the middle of a run, gone again by its end, is caught
-another way (`AudioShift`): each calibration tone in the run's system
-audio file must start within half a frame of its aimed time (from `msr
---debug`'s detail lines) plus the tap offset. Otherwise the run log
-says `the rig's: the VM's audio shifted mid-run` and the microphone is
-not judged. Under load a run shifted by −30.6 ms that way (2026-12-04). The relay runs only in the calibration
-scenarios. While it runs, Core Audio adds an input of its own,
-`CADefaultDeviceAggregate-<pid>-0`, a private aggregate, which the
-recorder leaves out (`audioDeviceIsPrivateAggregate`).
+The audio relay, the test microphone (BlackHole 2ch) it plays into, the
+relay's marks and the tap offset are described in
+[vm-test-devices.md](vm-test-devices.md). The relay runs only in the
+calibration scenarios, which record every input (`all-inputs`), the
+test microphone among them. While it runs, Core Audio adds an input of
+its own, `CADefaultDeviceAggregate-<pid>-0`, a private aggregate, which
+the recorder leaves out (`audioDeviceIsPrivateAggregate`).
 
 ### Seeds
 
@@ -463,155 +377,24 @@ again. Without `--seed` it is drawn at random. The ranges are data in
 ### The calibration scenarios
 
 Each judges what `msr calibrate` saved in the calibration file against
-the truth, only from outside (the decision above): a value within one frame of a 30 fps
-camera (picture delay) or half of one (audio input delay), each plus a
-millisecond for rounding, is right; none saved is refused; any other is
-wrong and fails the scenario (`CalibrationJudge`). The picture delay's
-truth is picture against picture in the run's kept recording
-(`PictureDelayTruth`): the feed marks each feed frame that first shows
-a flash it saw; the camera file's frames carrying those frame counters,
-less the screen file's flash before each (at most 0.8 s), their median.
-It is the camera's delay against what the recorder's screen files show,
-whatever a scene effect does to the picture, and it includes the feed's
-own capture lag, which the feed delay leaves out. In a clean run the camera
-file's own flashes, less the screen file's, must give the same within
-half a frame, or the rig fails the run. Two bounds hold the truth to
-what no recorder code times, in every run: the same median from the
-feed frames' own stamps instead of the camera file's frames must lie
-within a frame of it (the camera file's frames lay 9 to 28 ms after
-their stamps, on the tick grid; seed 11, 2026-12-04), so camera frames
-placed late fail; and the screen file's flashes against those the
-feed's own screenshots saw (nearest within 0.5 s, median) within two
-frames, as a screenshot is up to 1/15 s late (medians −20 to +25 ms
-in 36 runs), so a late screen file fails. The truth less the feed
-delay was +1 to +56 ms in 30 runs: the feed's capture lag and the
-tick grid. The audio input delay's is the relay delay plus
-the run's tap offset (above): the loopback plays a tone the relay
-delay after the tap's stamp, which is the tap offset after the output
-played it; without a tap offset the rig fails the run and the
-microphone is not judged. The recording that follows `calibration`
-checks the line-up in the files too. Each run deletes the
-calibration file first, runs `msr --debug calibrate --unattended` with
-the scenario's flags (about 20 s each), and moves the throwaway
+the truth, only from outside (the decision above): a value within one
+frame of a 30 fps camera (picture delay) or half of one (audio input
+delay), each plus a millisecond for rounding, is right; none saved is
+refused; any other is wrong and fails the scenario (`CalibrationJudge`);
+in `calibration` a refusal fails too. The truths and their bounds, the
+scene and microphone effects, the flash helper and the lip-sync check
+are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
+the history of how they were found. The recording that follows
+`calibration` checks the line-up in its files too: the test camera's
+flashes against the screen file's within a frame, the test microphone's
+clicks against the system audio's within half a frame, each file
+carrying the value the last run saved, and lip sync. Each run deletes
+the calibration file first, runs `msr --debug calibrate --unattended`
+with the scenario's flags (about 20 s each), and moves the throwaway
 recording it keeps into the scenario's logs as `calibration-<n>`, with
 its detail lines in `calibration-<n>.err`. The run log names, per run,
 the delays, the effects, the saved values and the verdicts, and the
 flashes the feed saw.
-
-The scene effects (`SceneEffect`): motion (a bright block moving across
-the picture), flicker (the whole picture's level jumping frame by
-frame), a reaction (a block brightening about 150 ms after each flash
-the feed saw), a lagging picture (a fainter copy of the picture
-behind it), an exposure dip after each flash with an overshoot, a dark
-room and a lit room. The microphone effects (`MicrophoneEffect`):
-clean, noise, a low level and silence.
-
-The flash helper (`msr-end-to-end flash`), a process of its own while
-`calibration` records: the test tone's clicks on the default output,
-one a second, and a borderless window over the main screen, black,
-white for 0.3 s from every other click on, timed by the tone's own
-render time stamps, so a flash and its click start together; another
-process than the driver's, as the relay leaves the driver's own sound
-out. It draws on the screen's display link through a Metal layer and
-prints, in host time, when its tone's first sample played (`tone
-<seconds>`) and when each flash's first frame went out (`flash <seconds>
-<source>`): `presented`, macOS's record (`MTLDrawable.presentedTime`),
-or where that is 0, `display-link`, the display link's target time for
-the frame. That one is when macOS means the frame to go out, not a
-record that it did: a frame shown late is not seen. No recorder file
-times the light; the run log names each flash's source. The recording that follows checks lip sync
-(`LipSync`): the test camera's flashes less the loopback device's
-clicks (median) within one frame of the physical offset, the presented
-times less the clicks played (the microphone's calibrated value takes
-the tap offset out, so the loopback device's clicks land at the played
-time); not judged when the system audio's clicks moved against the
-clicks played plus the recording's own tap offset (`marks-recording`,
-`AudioShift`); the run log gives the screen file's flashes less the
-presented times. [KNOWN: seed 11, 2026-12-04 about 07:58
-Europe/Berlin] in the VM macOS reported no presented time: every
-flash's was 0, though the screen file and the camera's showed them,
-hence the display link there. Before,
-flashing a window's background at its click times, every flash came
-95.6 ms after its click in the loopback device's file: the screen's
-flashes 43.2 ms after the system audio's clicks, and the loopback
-device's clicks 52.3 ms before the system audio's, a −30.6 ms audio
-shift plus the tap offset.
-
-**A limit found building it** [KNOWN: the runs of 2026-12-03 from
-about 23:30 Europe/Berlin, the probe VM, a host load of 20 to 40 with a
-virus scan and a build running]: the feed's screen capture got complete
-frames for about a second after it started, then only about one a
-second, while the screen flashed: a flash shown by another process's
-window reached the feed late, on a one-second grid, so the test camera
-showed it up to a second late, and the saved picture delays were
-wrong or refused. `msr record` capturing the flash helper's window saw
-the same. The recorder's own capture saw its own flash windows on time.
-[CONJECTURE] the VM's window server composites another process's
-window rarely when the Mac is busy, as with the mode switch failure
-("Run them on an idle Mac"). Not tried: an idle Mac, the VM with a
-window (`tart run` without `--no-graphics`). In the full run of 2026-12-04 at
-about 00:30 Europe/Berlin (seed 20261204, a load of 50 to 90) the feed
-again saw the flashes on a one-second grid; the recorder refused the
-test camera in 6 of its 8 runs, saved it right in 2 and wrong in none,
-and saved the loopback device's audio input delay within 0.1 ms of the
-truth in all 5 judged runs that relayed a tone, refusing the silent
-one. With the recorder's calibration of aa1eaac, the same seed at about
-00:50: the camera refused in 7 of 8 runs and wrong in one, the
-reaction (0.026 s saved, 0.169 s true); the microphone as before. The
-diagnostic run of 2026-12-03 found the test camera's flashes 0.03 to
-0.17 s after the screen file's at a feed delay of 0.162 s, sooner
-than the feed can show them, so the screen file's flash or the feed's
-capture time is late at times; which one is not known.
-
-**The cause, and the screenshot feed** [KNOWN: the probe VM,
-2026-12-04 from about 01:00 to 02:30 Europe/Berlin, a host load of 20
-to 95 on 12 cores; no idle window could be had]: a ScreenCaptureKit
-stream of the main screen delivered 29 to 47 complete frames in 10 s
-and saw 0 to 2 of the flash helper's 6 to 7 flashes, at every capture
-size tried (160 × 90 to 1024 × 768), queue depth 3 to 8, 30 or 60 fps,
-with `--no-graphics` (load 32 to 36) and with a window (load about
-26), and with the flash drawn by a layer or on a forced display alike.
-Screenshots taken back to back saw all 7 flashes in 10 s at 120 to 408
-shots (12 to 41 a second), each stamped 10 to 20 ms before it was
-handed on (one at a load of 80: 390 ms), with and without a window. So
-the stream, not the window server, starves; why is not known. The feed
-now takes screenshots and sees every flash. `msr record` capturing
-another process's window (above) uses a stream too, so it may starve
-the same way in the VM; not tried.
-
-**The camera's truth, measured** [KNOWN: `calibration` with seed 7,
-2026-12-04 about 02:20 Europe/Berlin, load 14 to 94, recorder of
-e003387]: picture against picture the test camera's delay was 0.1667 s
-and 0.2333 s at feed delays of 0.146 s and 0.220 s, the camera file's
-own flashes agreeing exactly; the recorder then saved 0.2101 s and
-0.2933 s. It measured the picture delay against its aimed flash times,
-and in the VM the screen files showed the flashes 27 to 60 ms after
-those (both runs, every flash, read from the kept recordings), so the
-saved value was the picture-against-picture delay plus the screen
-files' lag.
-The owner's Mac shows the same lag (kept run of 2026-12-03 21:25: 16
-to 49 ms and 25 to 65 ms on its two screens), so the recorder is to
-measure a camera against the screen files' flashes (calibration round
-6). `calibration-fuzz` on that truth (seeds
-20261204, 11, 12, about 02:40 to 03:00, load 26 to 51): of 18 camera
-runs 5 right, 1 refused, 12 wrong, the wrong ones saved 42 to 66 ms
-above the truth and the right ones 20 to 27 ms, the direction of the screen files' lag. In about
-half the runs the recorder's own calibration tones were heard neither in
-the system audio nor through the relay (0 to 3 of 10). The cause is the
-VM's audio stalling [KNOWN: 2026-12-04 03:00 to 03:40, seed 12, host
-load 13 to 75]: the tones were scheduled on time and the engine ran (a
-trace), yet nothing reached either capture, and Core Audio logged
-overloads up to 245 a run, its real-time thread up to 1.8 s late (5 s
-in a run without the feed): [ASSUMED: a real-time thread that late
-means the VM itself was not run] the host's load. A run with the
-feed's screenshots off lost tones too (one of 6). The feed now takes at
-most 15 screenshots a second, which costs the truth nothing.
-With calibration round 6 merged, the recorder measures a camera against
-the screen files' flashes [KNOWN: `calibration-fuzz` seeds 20261204,
-11 and 12, a rerun of 12, and the full run's, 2026-12-04 06:00 to
-06:40 Europe/Berlin, load 4 to 88, 2e433bf and 9decbb1]: of 34 camera
-runs 28 right and 4 refused, none wrong; 23 saved the truth exactly,
-5 one frame off.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly

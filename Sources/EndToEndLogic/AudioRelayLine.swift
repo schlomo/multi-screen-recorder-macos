@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the audio relay does to the system audio before it plays it into the loopback device the recorder records
-/// as a microphone (docs/design/end-to-end-tests.md, "The audio relay"): the sound the tap heard at host time T is
+/// as a microphone (docs/design/vm-test-devices.md): the sound the tap heard at host time T is
 /// played at host time T + delay, by the two devices' own time stamps, so the delay holds whatever the devices'
 /// latencies; scaled, with noise. Real-time safe: the buffer is made once, nothing allocates while it runs.
 public struct AudioRelayLine: Sendable {

@@ -623,8 +623,8 @@ One row per entry, the error text exactly as in the entry.
   `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged`, and detail
   lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms), so the audio input delay (…) is not judged`.
 - **Symptom:** `scripts/end-to-end-test --scenario calibration-fuzz` or
-  `--scenario calibration` fails or judges no microphone; the
-  calibration tones go unheard, or a microphone value is off by 20 to
+  `--scenario calibration` fails or judges no test microphone; the
+  calibration tones go unheard, or a test-microphone value is off by 20 to
   70 ms; the scenario's `logs/system.log` shows dozens of `Audio IO
   Overload`.
 - **Why:** [KNOWN: the runs of 2026-12-04, Europe/Berlin, host load 4 to
@@ -632,7 +632,7 @@ One row per entry, the error text exactly as in the entry.
   overloads in the runs that lost their tones against 0 to 19 in those
   that heard them; the audio relay's delay steps after one (its time
   stamps slip), or the VM's whole audio shifts mid-run, and the
-  microphone's truth moves with it. [ASSUMED: a real-time thread up to
+  test microphone's truth moves with it. [ASSUMED: a real-time thread up to
   1.8 s late means the host did not run the VM] the host's load. The
   recorder scheduled every tone on time (a trace).
   ([design/vm-test-devices.md](design/vm-test-devices.md), "Known limits".)

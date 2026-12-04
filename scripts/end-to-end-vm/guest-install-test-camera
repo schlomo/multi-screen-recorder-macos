@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs as root INSIDE the VM (SIP disabled): installs the test camera
-# (docs/design/end-to-end-tests.md, "The test camera") from the bundle given,
+# (docs/design/vm-test-devices.md) from the bundle given,
 # as scripts/build-test-camera made it. Turns on system extension developer
 # mode, with the system extension authorization right lifted for that step
 # only, copies the bundle to /Applications, runs its installer in the admin

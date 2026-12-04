@@ -4,7 +4,7 @@ import EndToEndLogic
 import Foundation
 @preconcurrency import ScreenCaptureKit
 
-/// Feeds the test camera (docs/design/end-to-end-tests.md, "The test camera"): every 1/30 s it writes a feed frame
+/// Feeds the test camera (docs/design/vm-test-devices.md): every 1/30 s it writes a feed frame
 /// stamped t into the camera's input stream that shows the VM's screen as it was at t − D, the feed delay,
 /// captured through ScreenCaptureKit screenshots, with the feed frame's number stamped in (`FrameCounter`). The scene's troubles are
 /// in the frames: a stall sends nothing, frames held back arrive late with their own stamps, a camera held portrait
@@ -293,7 +293,7 @@ final class TestCameraFeed: @unchecked Sendable {
 /// The VM's main screen through ScreenCaptureKit, each frame's planes copied out with its capture time on the host
 /// clock. Screenshots taken back to back, not a stream: in the VM a stream delivers 3 to 5 frames a second and almost
 /// never the flashes, while screenshots come 12 to 40 a second, each stamped 10 to 20 ms before it is handed on
-/// (end-to-end-tests.md).
+/// (vm-test-devices.md).
 final class ScreenFeed: @unchecked Sendable {
     let size: ScreenSize
     var frame: ((Double, [UInt8], [UInt8]) -> Void)?

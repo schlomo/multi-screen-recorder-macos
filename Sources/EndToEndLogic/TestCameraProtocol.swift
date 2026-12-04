@@ -2,7 +2,7 @@ import Foundation
 
 /// What the test camera (`Sources/TestCamera`, a camera extension installed in the end-to-end VM) and the driver
 /// share: its devices, its formats, its custom property and the protocol number that tells an old camera from the
-/// checkout's (docs/design/end-to-end-tests.md, "The test camera").
+/// checkout's (docs/design/vm-test-devices.md).
 public enum TestCameraProtocol {
     /// Raised with every change of what the camera and the driver exchange; the driver stops on another.
     public static let version = 2
