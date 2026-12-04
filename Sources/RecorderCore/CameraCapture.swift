@@ -302,7 +302,8 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
             kCVPixelBufferHeightKey as String: frameSize.height,
         ]
         // Frames that come while the queue is busy, as when the file's writer is made, wait for it: a discarded one
-        // left its tick showing the frame before. The capture's buffer pool bounds how many wait.
+        // left its tick showing the frame before. In the VM at a load of about 43 the queue was busy up to 186 ms at
+        // once, up to 11 frames then came back to back and none was dropped (2026-12-04).
         output.alwaysDiscardsLateVideoFrames = false
         return output
     }

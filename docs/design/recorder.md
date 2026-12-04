@@ -1424,7 +1424,10 @@ camera's frames that come while its queue is busy, as when its file's
 writer is made, wait for it rather than being discarded
 (`alwaysDiscardsLateVideoFrames` off): a discarded one left its tick
 showing the frame before and the next a gap (the end-to-end `camera`
-scenario, 2026-12-04). At most
+scenario, 2026-12-04). In the VM at a load of about 43 the queue was
+busy up to 186 ms at once, up to 11 frames then came back to back, a
+frame was handed over up to 364 ms after its stamp (the feed's own
+stalls included), and none was dropped (2026-12-04). At most
 6 s of ticks wait (*data*, D53); a writer further behind ends its screen
 file with the event `screen file writer fell behind`, and a new
 screen file starts, as after a failing stream. The v1 gate's clock
