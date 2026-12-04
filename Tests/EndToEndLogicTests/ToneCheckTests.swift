@@ -37,13 +37,16 @@ import Testing
         #expect(SignalAnalysis.clicks([Float](repeating: 0, count: 100), sampleRate: Self.rate) == [])
     }
 
-    /// The system audio carries each click and the relay's louder copy of it 390 ms later (2026-12-04): with a gap
-    /// shorter than that, both are clicks, where half a second keeps only the louder.
-    @Test func clicksCloserThanTheGapAreOne() {
-        var samples = [Float](repeating: 0, count: 200)
-        samples[10] = 0.9; samples[49] = 1.0
-        #expect(SignalAnalysis.clicks(samples, sampleRate: 100) == [0.49])
-        #expect(SignalAnalysis.clicks(samples, sampleRate: 100, gap: 0.15) == [0.1, 0.49])
+    /// The system audio carries each click and the relay's louder copy of it from 21 ms later (a relay delay of 0,
+    /// 2026-12-04): a click starts at its first sample above half the loudest, so a copy within the gap is no click
+    /// of its own and does not move the click to its peak.
+    @Test func aClickStartsAtItsFirstLoudSample() {
+        var samples = [Float](repeating: 0, count: 300)
+        samples[10] = 0.9; samples[20] = 1.0; samples[130] = 0.9; samples[150] = 1.0
+        #expect(SignalAnalysis.clickStarts(samples, sampleRate: 100, gap: 0.15) == [0.1, 1.3, 1.5])
+        #expect(SignalAnalysis.clickStarts(samples, sampleRate: 100, gap: 0.25) == [0.1, 1.3])
+        #expect(SignalAnalysis.clickStarts(samples, sampleRate: 100, gap: 0.05) == [0.1, 0.2, 1.3, 1.5])
+        #expect(SignalAnalysis.clickStarts([Float](repeating: 0, count: 10), sampleRate: 100, gap: 0.15) == [])
     }
 
     @Test func clickOffsetsPairTheNearestClicks() {

@@ -42,11 +42,11 @@ public enum SignalAnalysis {
 
     /// The seconds of each click in `samples`: a click is a run of samples
     /// above half the loudest one, its time the loudest sample in it; runs
-    /// closer than `gap` seconds belong to one click.
-    public static func clicks(_ samples: [Float], sampleRate: Double, gap seconds: Double = 0.5) -> [Double] {
+    /// closer than half a second belong to one click.
+    public static func clicks(_ samples: [Float], sampleRate: Double) -> [Double] {
         guard let loudest = samples.lazy.map(abs).max(), loudest > 0 else { return [] }
         let threshold = loudest / 2
-        let gap = Int(sampleRate * seconds)
+        let gap = Int(sampleRate / 2)
         var clicks: [Double] = []
         var peak: (index: Int, value: Float)?
         for (index, sample) in samples.enumerated() where abs(sample) >= threshold {
@@ -59,6 +59,19 @@ public enum SignalAnalysis {
         }
         if let peak { clicks.append(Double(peak.index) / sampleRate) }
         return clicks
+    }
+
+    /// The seconds each click in `samples` starts: its first sample above half the loudest one after `gap` seconds
+    /// without one, so a louder sound within the gap after it (the relay's copy) neither splits nor moves it.
+    public static func clickStarts(_ samples: [Float], sampleRate: Double, gap: Double) -> [Double] {
+        guard let loudest = samples.lazy.map(abs).max(), loudest > 0 else { return [] }
+        var starts: [Double] = [], last = -Double.infinity
+        for (index, sample) in samples.enumerated() where abs(sample) >= loudest / 2 {
+            let time = Double(index) / sampleRate
+            if time - last > gap { starts.append(time) }
+            last = time
+        }
+        return starts
     }
 
     /// The level in dBFS of the samples outside `margin` seconds around

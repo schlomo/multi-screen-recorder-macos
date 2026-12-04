@@ -299,7 +299,7 @@ extension Driver {
             }
         }
 
-        var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], systemClicks: [Double] = [], loopbackClicks: [Double] = []
+        var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], loopbackClicks: [Double] = []
         var systemShift: Double?
         let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")
         let screen = files.first { if case .screen = $0.source { true } else { false } }
@@ -330,12 +330,14 @@ extension Driver {
                 return ToneCheck.Track(name: file.name, samples: try media.samples(url, stream: stream.index, sampleRate: rate),
                                        sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start))
             }
-            loopbackClicks = try track(loopback)?.clicks ?? []
+            loopbackClicks = try track(loopback).map(clickStarts) ?? []
             switch try systemOriginals(track(system), helper: helper) {
-            case .heard(let clicks):
-                systemClicks = clicks
-                lineUp("the clicks of \(loopback.name) against \(system.name)", systemClicks, loopbackClicks,
-                       within: EndToEndValues.microphoneCalibrationTolerance)
+            case .heard(let clicks, let tapOffset):
+                // The system audio stamps a click its tap offset after it played, less any delay saved for it;
+                // the loopback device's file, on its saved delay, where it played.
+                let late = tapOffset - (system.delay ?? 0)
+                lineUp("the clicks of \(loopback.name) against \(system.name) less its tap offset (\(String(format: "%+.1f ms", late * 1000)))",
+                       clicks.map { $0 - late }, loopbackClicks, within: EndToEndValues.microphoneCalibrationTolerance)
             case .shifted(let shift):
                 systemShift = shift
                 details.append(String(format: "the clicks of %@ against %@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged",
@@ -352,14 +354,15 @@ extension Driver {
     }
 
     enum SystemClicks {
-        case heard([Double])
+        case heard([Double], tapOffset: Double)
         case shifted(Double)
         case unknown(String)
     }
 
     /// The clicks the system audio file carries of those the flash helper played, without the relay's copies the
     /// system audio carries too (the default output is the loopback device): each played click's first within
-    /// `AudioShift`'s reach of its place, from clicks found 0.15 s apart, as the copies come up to 0.6 s after.
+    /// `AudioShift`'s reach of its place, from click starts 0.15 s apart: a copy that comes sooner is part of its
+    /// click and leaves its start, a later one is a click of its own the original comes before.
     func systemOriginals(_ system: ToneCheck.Track?, helper: FlashHelperOutput) -> SystemClicks {
         guard let system else { return .unknown("no audio in the system audio file") }
         guard let toneStart = helper.toneStart, let last = helper.flashes.max() else {
@@ -367,11 +370,16 @@ extension Driver {
         }
         guard let tapOffset = calibratedTapOffset else { return .unknown("the audio relay's tap did not hear its marks alike (marks-recording.out)") }
         let played = (0..<Int((last - toneStart).rounded(.up))).map { timeOfDay(hostTime: toneStart + Double($0)) }
-        let clicks = SignalAnalysis.clicks(system.samples, sampleRate: system.sampleRate, gap: 0.15).map { system.startsAt + $0 }
+        let clicks = clickStarts(system)
         if let shift = AudioShift.shifted(AudioShift.shifts(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt)) {
             return .shifted(shift)
         }
-        return .heard(AudioShift.heard(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt))
+        return .heard(AudioShift.heard(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt), tapOffset: tapOffset)
+    }
+
+    /// A track's click starts as times of day.
+    func clickStarts(_ track: ToneCheck.Track) -> [Double] {
+        SignalAnalysis.clickStarts(track.samples, sampleRate: track.sampleRate, gap: 0.15).map { track.startsAt + $0 }
     }
 
     /// A host time as the time of day the recording's timecodes count.
