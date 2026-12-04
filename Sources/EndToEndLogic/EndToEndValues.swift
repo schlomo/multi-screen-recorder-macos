@@ -85,8 +85,9 @@ public enum EndToEndValues {
     public static let calibrationRunLimit = 180.0
     /// The fewest flashes and clicks a line-up must find.
     public static let lineUpLeast = 3
-    /// The flashes the driver shows on the main screen while `calibration` records: one this long, every period.
-    public static let flashPeriod = 1.5
+    /// The flashes the driver shows on the main screen while `calibration` records: one this long, every period, each
+    /// with a click of the test tone, which clicks every second.
+    public static let flashPeriod = 2.0
     public static let flashLength = 0.3
     /// A rise of the feed's screen capture's mean brightness (0 to 1) this large from one frame to the next is a flash.
     public static let flashSeenRise = 0.3

@@ -186,6 +186,26 @@ import Testing
         #expect(TapOffset.measure(played: [], heard: []) == nil)
     }
 
+    /// A sound starts at the first sample at the threshold or above after a quiet span below it.
+    @Test func theSystemAudiosOnsetsAreItsLoudSoundsAfterQuiet() {
+        var samples = [Float](repeating: 0, count: 100)
+        samples[10] = 0.2; samples[12] = -0.3; samples[60] = 0.1; samples[61] = 0.04
+        #expect(AudioShift.onsets(samples: samples, sampleRate: 100, startsAt: 5) == [5.1, 5.6])
+    }
+
+    /// Each calibration tone the system audio carries should start at its aimed time plus the tap offset; the VM's
+    /// audio shifted by 32 and 61 ms mid-run under load (2026-12-04), and then the microphone's truth no longer holds.
+    @Test func eachTonesShiftIsItsSystemAudioOnsetLessItsAimedTimeAndTheTapOffset() {
+        let aimed = [5.0, 6.4, 7.7]
+        let onsets = [5.0213, 5.4, 6.4210, 7.6894, 7.9]
+        let shifts = AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: 0.0213)
+        #expect(shifts.count == 3)
+        #expect(zip(shifts, [0, -0.0003, -0.0319]).allSatisfy { abs($0 - $1) < 1e-9 })
+        #expect(AudioShift.shifts(aimed: [9.0], onsets: onsets, tapOffset: 0.0213).isEmpty, "a tone not heard")
+        #expect(AudioShift.shifted(shifts).map { abs($0 + 0.0319) < 1e-9 } == true)
+        #expect(AudioShift.shifted([0.001, -0.002]) == nil, "within half a frame")
+    }
+
     @Test func eachMicrophoneEffectIsItsKind() {
         var draws = SeededDraws(seed: 3)
         #expect(MicrophoneEffect.draw(.clean, using: &draws) == MicrophoneEffect(kind: .clean, gain: 1, noise: 0))

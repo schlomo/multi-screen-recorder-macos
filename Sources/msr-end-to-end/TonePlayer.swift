@@ -14,6 +14,8 @@ final class TonePlayer {
     private let engine = AVAudioEngine()
     private let device: AudioObjectID
     private let seen = BreakLog()
+    /// When the tone's first sample played; its clicks play each whole second after.
+    let firstSample = FirstSample()
     private let listenerQueue = DispatchQueue(label: "overloads")
     private var overloadListener: AudioObjectPropertyListenerBlock?
     private var overloadAddress = AudioObjectPropertyAddress(
@@ -31,10 +33,14 @@ final class TonePlayer {
             throw DriverError("no stereo format at \(rate) Hz")
         }
         let clock = RenderClock()
-        let seen = self.seen
+        let seen = self.seen, firstSample = self.firstSample
         let source = AVAudioSourceNode(format: format) { _, timestamp, frameCount, bufferList in
             let cycle = clock.render(sampleTime: timestamp.pointee.mSampleTime, frames: Int(frameCount))
             if let skipped = cycle.skipped { seen.add(skipped) }
+            if timestamp.pointee.mFlags.contains(.hostTimeValid) {
+                let played = Double(AudioConvertHostTimeToNanos(timestamp.pointee.mHostTime)) / 1e9 - Double(cycle.firstIndex) / rate
+                firstSample.played.store(played.bitPattern, ordering: .relaxed)
+            }
             let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
             for frame in 0..<Int(frameCount) {
                 let sample = tone.sample(at: cycle.firstIndex + Int64(frame))
@@ -82,6 +88,19 @@ final class TonePlayer {
 
     /// How many breaks there were, those beyond what the log holds included.
     var breakCount: Int { seen.count }
+}
+
+/// The host time, in seconds, at which the tone's first sample played, by the latest render cycle's time stamp:
+/// written by the render thread, read by any.
+final class FirstSample: Sendable {
+    /// The bits of a Double, 0 until the first cycle.
+    fileprivate let played = Atomic<UInt64>(0)
+
+    /// Nil before the tone played.
+    var hostTime: Double? {
+        let bits = played.load(ordering: .relaxed)
+        return bits == 0 ? nil : Double(bitPattern: bits)
+    }
 }
 
 /// The breaks as the player sees them, from the render thread and the

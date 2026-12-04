@@ -4,10 +4,11 @@ import CoreAudio
 import EndToEndLogic
 import Foundation
 
-/// The flash helper, a process of its own while `calibration` records on full calibration: flashes the main screen
-/// white, `EndToEndValues.flashLength` every `EndToEndValues.flashPeriod`, and plays the test tone's clicks on the
-/// default output, so the screen and the test camera show the same flashes and the system audio and the audio relay's
-/// loopback device carry the same clicks. Another process than the driver's, as the audio relay leaves the driver's
+/// The flash helper, a process of its own while `calibration` records on full calibration: plays the test tone's
+/// clicks on the default output and flashes the main screen white for `EndToEndValues.flashLength` from every
+/// `EndToEndValues.flashPeriod`-th click on, by the tone's own time stamps, so the screen and the test camera show
+/// the same flashes, the system audio and the audio relay's loopback device carry the same clicks, and a flash and its
+/// click start together (lip sync). Another process than the driver's, as the audio relay leaves the driver's
 /// own sound out. It ends with SIGTERM.
 struct FlashHelper: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -21,7 +22,7 @@ struct FlashHelper: ParsableCommand {
         let tone = try TonePlayer(deviceUID: output)
         try tone.start()
         MainActor.assumeIsolated {
-            let flashes = Flashes()
+            let flashes = Flashes(firstSample: tone.firstSample)
             print("flashing")
             fflush(stdout)
             withExtendedLifetime((tone, flashes)) { NSApplication.shared.run() }
@@ -34,7 +35,7 @@ private final class Flashes {
     private let window: NSWindow
     private var timer: Timer?
 
-    init() {
+    init(firstSample: FirstSample) {
         NSApplication.shared.setActivationPolicy(.accessory)
         let frame = NSScreen.screens.first?.frame ?? .zero
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -45,11 +46,11 @@ private final class Flashes {
         window.backgroundColor = .black
         window.setFrame(frame, display: true)
         window.orderFrontRegardless()
-        let started = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                let phase = Date().timeIntervalSince(started).truncatingRemainder(dividingBy: EndToEndValues.flashPeriod)
-                let color: NSColor = phase < EndToEndValues.flashLength ? .white : .black
+                let now = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
+                let phase = firstSample.hostTime.map { (now - $0).truncatingRemainder(dividingBy: EndToEndValues.flashPeriod) }
+                let color: NSColor = phase.map { $0 >= 0 && $0 < EndToEndValues.flashLength } == true ? .white : .black
                 if self?.window.backgroundColor != color { self?.window.backgroundColor = color }
             }
         }

@@ -436,7 +436,13 @@ run, and the recorder's own system audio showed the same shift
 (2026-12-04), so a wrong audio input delay in a run whose offset moved,
 or went unheard at its end, says `maybe the rig's`. Not more: the
 offset also moves when the recorder lets go of the devices (+21.5 to
-+24.0 ms and +21.2 to −10.7 ms in runs whose saved values were right). The relay runs only in the calibration
++24.0 ms and +21.2 to −10.7 ms in runs whose saved values were right).
+A shift in the middle of a run, gone again by its end, is caught
+another way (`AudioShift`): each calibration tone in the run's system
+audio file must start within half a frame of its aimed time (from `msr
+--debug`'s detail lines) plus the tap offset. Otherwise the run log
+says `the rig's: the VM's audio shifted mid-run` and the microphone is
+not judged. Under load a run shifted by −30.6 ms that way (2026-12-04). The relay runs only in the calibration
 scenarios. While it runs, Core Audio adds an input of its own,
 `CADefaultDeviceAggregate-<pid>-0`, a private aggregate, which the
 recorder leaves out (`audioDeviceIsPrivateAggregate`).
@@ -499,10 +505,26 @@ room and a lit room. The microphone effects (`MicrophoneEffect`):
 clean, noise, a low level and silence.
 
 The flash helper (`msr-end-to-end flash`), a process of its own while
-`calibration` records: a borderless window over the main screen, black,
-white for 0.3 s every 1.5 s, and the test tone's clicks on the default
-output, another process than the driver's, as the relay leaves the
-driver's own sound out.
+`calibration` records: the test tone's clicks on the default output,
+one a second, and a borderless window over the main screen, black,
+white for 0.3 s from every other click on, timed by the tone's own
+render time stamps, so a flash and its click start together; another
+process than the driver's, as the relay leaves the driver's own sound
+out. The recording that follows checks lip sync: the test camera's
+flashes within one frame of the loopback device's clicks. A failure
+names the helper's own offset, the system audio's clicks against the
+screen's flashes. [KNOWN: seed 11, 2026-12-04 about 07:45
+Europe/Berlin, load about 50] in one recording every flash came 95.6 ms
+after its click in the loopback device's file, so the check failed.
+That breaks down into the screen's flashes 43.2 ms after the system
+audio's clicks (the helper's window drawn late against its time stamps;
+the flashes in the test camera's file 0.0 ms from the screen file's),
+and the loopback device's clicks 52.3 ms before the system audio's
+clicks, a −30.6 ms audio shift like the calibration run's plus the
+tap offset (21.3 ms). In the VM the recorder sets aside the system
+audio's own delay as not plausible, because the relayed copy is in it,
+so the tap offset is not taken out of the system audio. What the rig is
+to take as the light's true time is open.
 
 **A limit found building it** [KNOWN: the runs of 2026-12-03 from
 about 23:30 Europe/Berlin, the probe VM, a host load of 20 to 40 with a
