@@ -293,6 +293,20 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
         let errorDescription: String?
     }
 
+    /// The camera's output in the recording's format.
+    static func videoOutput(frameSize: FrameSize) -> AVCaptureVideoDataOutput {
+        let output = AVCaptureVideoDataOutput()
+        output.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferWidthKey as String: frameSize.width,
+            kCVPixelBufferHeightKey as String: frameSize.height,
+        ]
+        // Frames that come while the queue is busy, as when the file's writer is made, wait for it: a discarded one
+        // left its tick showing the frame before. The capture's buffer pool bounds how many wait.
+        output.alwaysDiscardsLateVideoFrames = false
+        return output
+    }
+
     private func open(queue: DispatchQueue) throws {
         guard let device = AVCaptureDevice(uniqueID: uniqueID) else {
             endOnce(.captureSourceGone)
@@ -301,13 +315,7 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
         let deviceFormat = try format.map { try recordingDeviceFormat($0, of: device) }
         let input = try AVCaptureDeviceInput(device: device)
         let session = AVCaptureSession()
-        let output = AVCaptureVideoDataOutput()
-        output.videoSettings = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelBufferWidthKey as String: frameSize.width,
-            kCVPixelBufferHeightKey as String: frameSize.height,
-        ]
-        output.alwaysDiscardsLateVideoFrames = true
+        let output = Self.videoOutput(frameSize: frameSize)
         output.setSampleBufferDelegate(self, queue: queue)
         session.beginConfiguration()
         guard session.canAddInput(input), session.canAddOutput(output) else {

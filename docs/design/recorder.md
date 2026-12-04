@@ -1419,7 +1419,12 @@ never early. No tick is ever dropped: when the encoder is not ready, the
 tick is written late with its correct timestamp and counted in
 `framesRepeatedForLateness`. A tick written late carries the newest
 frame captured before the tick's own time, never one captured while it
-waited, so its picture is right and only its writing is late. At most
+waited, so its picture is right and only its writing is late. A
+camera's frames that come while its queue is busy, as when its file's
+writer is made, wait for it rather than being discarded
+(`alwaysDiscardsLateVideoFrames` off): a discarded one left its tick
+showing the frame before and the next a gap (the end-to-end `camera`
+scenario, 2026-12-04). At most
 6 s of ticks wait (*data*, D53); a writer further behind ends its screen
 file with the event `screen file writer fell behind`, and a new
 screen file starts, as after a failing stream. The v1 gate's clock
