@@ -467,7 +467,17 @@ It is the camera's delay against what the recorder's screen files show,
 whatever a scene effect does to the picture, and it includes the feed's
 own capture lag, which the feed delay leaves out. In a clean run the camera
 file's own flashes, less the screen file's, must give the same within
-half a frame, or the rig fails the run. The audio input delay's is the relay delay plus
+half a frame, or the rig fails the run. Two bounds hold the truth to
+what no recorder code times, in every run: the same median from the
+feed frames' own stamps instead of the camera file's frames must lie
+within a frame of it (the camera file's frames lay 9 to 28 ms after
+their stamps, on the tick grid; seed 11, 2026-12-04), so camera frames
+placed late fail; and the screen file's flashes against those the
+feed's own screenshots saw (nearest within 0.5 s, median) within two
+frames, as a screenshot is up to 1/15 s late (medians −20 to +25 ms
+in 36 runs), so a late screen file fails. The truth less the feed
+delay was +1 to +56 ms in 30 runs: the feed's capture lag and the
+tick grid. The audio input delay's is the relay delay plus
 the run's tap offset (above): the loopback plays a tone the relay
 delay after the tap's stamp, which is the tap offset after the output
 played it; without a tap offset the rig fails the run and the

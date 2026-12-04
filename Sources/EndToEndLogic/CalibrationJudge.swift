@@ -76,6 +76,19 @@ public enum PictureDelayTruth {
         return delays[delays.count / 2]
     }
 
+    /// The screen file's lag behind the flashes the feed saw in its own screenshots, which no recorder code times: the
+    /// median over the seen flashes of the nearest screen flash within `nearest`, less the seen one; nil when fewer
+    /// than half have one. A screenshot is up to 1/15 s late, so it may be negative.
+    public static func screenFileLag(screenFlashes: [Double], seen: [Double]) -> Double? {
+        let lags = seen.compactMap { flash in
+            screenFlashes.min { abs($0 - flash) < abs($1 - flash) }.flatMap { abs($0 - flash) <= nearest ? $0 - flash : nil }
+        }.sorted()
+        guard !lags.isEmpty, lags.count * 2 >= seen.count else { return nil }
+        return lags[lags.count / 2]
+    }
+
+    static let nearest = 0.5
+
     /// The time of the first frame whose frame counter is each feed frame's number or later (a frame may be missing), read by
     /// `FrameCounter.read`.
     public static func frameTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {

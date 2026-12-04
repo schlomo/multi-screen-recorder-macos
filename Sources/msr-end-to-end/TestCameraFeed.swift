@@ -59,16 +59,20 @@ final class TestCameraFeed: @unchecked Sendable {
 
     /// The flashes the feed saw in its screen capture, as times of day (seconds since midnight, local): for the run
     /// log, beside the flashes the recorder's files show.
-    var flashesSeen: [Double] {
-        let onsets = lock.withLock { flashes.onsets }
-        let now = Date(), host = Self.now()
-        let midnight = Calendar.current.startOfDay(for: now)
-        return onsets.map { now.addingTimeInterval($0 - host).timeIntervalSince(midnight) }
-    }
+    var flashesSeen: [Double] { Self.timesOfDay(lock.withLock { flashes.onsets }) }
 
     /// The feed frames that first showed a flash the feed saw: their frame counters mark the flashes in the camera's file
     /// whatever a scene effect does to its picture.
     var flashFeedFrames: [Int] { lock.withLock { flashFeedFrameList } }
+
+    /// When those feed frames are stamped, as times of day.
+    var flashFeedFrameStamps: [Double] { Self.timesOfDay(flashFeedFrames.map { startedAt + Double($0) * Self.frameInterval }) }
+
+    private static func timesOfDay(_ hostTimes: [Double]) -> [Double] {
+        let now = Date(), host = Self.now()
+        let midnight = Calendar.current.startOfDay(for: now)
+        return hostTimes.map { now.addingTimeInterval($0 - host).timeIntervalSince(midnight) }
+    }
 
     func start() {
         startedAt = (Self.now() / Self.frameInterval).rounded(.up) * Self.frameInterval + Self.frameInterval

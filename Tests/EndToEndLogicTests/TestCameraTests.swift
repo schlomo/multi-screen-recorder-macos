@@ -233,6 +233,16 @@ import Testing
         #expect(PictureDelayTruth.delay(cameraFlashes: [4.9], screenFlashes: screen) == nil)
     }
 
+    /// The screen file's lag, against the flashes the feed saw in its own screenshots: each seen flash's nearest screen
+    /// flash within half a second, less it, their median; either side may come first (a screenshot is up to 1/15 s late).
+    @Test func theScreenFilesLagIsTheMedianOfItsFlashesLessTheNearestSeenOnes() {
+        let seen = [10.0, 11.5, 13.0, 14.5]
+        let screen = [10.02, 11.49, 13.03, 16.0]
+        #expect(abs(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen)! - 0.02) < 1e-9)
+        #expect(PictureDelayTruth.screenFileLag(screenFlashes: [16.0], seen: seen) == nil, "fewer than half matched")
+        #expect(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: []) == nil)
+    }
+
     /// ffprobe ends a key frame's line with a comma (its side data's empty field).
     @Test func everyFrameOfFfprobesListHasItsTime() {
         #expect(FfprobeFrames.times(csv: "0.000000,\n0.033333\n\n2.000000,\n") == [0, 0.033333, 2])
