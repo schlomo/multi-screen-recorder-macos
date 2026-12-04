@@ -387,8 +387,12 @@ are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
 the history of how they were found. The recording that follows
 `calibration` checks the line-up in its files too: the test camera's
 flashes against the screen file's within a frame, the test microphone's
-clicks against the system audio's within half a frame, each file
-carrying the value the last run saved, and lip sync. Each run deletes
+clicks against the system audio's less the tap offset and the saved
+system audio delay within a frame, each file carrying the value the
+last run saved, and lip sync; its last run draws delays of at least 3
+frames, so a delay not applied shows. A check the test devices could
+not judge is skipped, and too few judged fails the scenario (`too few
+judged: …`, `EndToEndValues.leastJudged`). Each run deletes
 the calibration file first, runs `msr --debug calibrate --unattended`
 with the scenario's flags (about 20 s each), and moves the throwaway
 recording it keeps into the scenario's logs as `calibration-<n>`, with

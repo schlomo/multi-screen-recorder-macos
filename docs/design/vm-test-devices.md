@@ -1,44 +1,29 @@
 # The end-to-end VM's test devices
 
-This is the authority on the VM test devices: the test camera and its
-feed, the audio relay and the test microphone it plays into, the marks,
-the flash helper, the truths they give, the bounds on those truths and
-their numbers. It explains the techniques that make an honest
-end-to-end test of `msr calibrate` possible in the end-to-end VM,
-without real hardware. The scenarios, the driver and the checks of
-every recording are in [end-to-end-tests.md](end-to-end-tests.md); how
-a calibration run measures the delays is in
-[calibration.md](calibration.md). Terms are the glossary's
-([../glossary.md](../glossary.md)).
-
-Part 1 is the current design. The appendix holds the installation,
-every component, and the history: hypotheses, what not to try again,
-the recorder bugs found, and the numbers.
+The authority on the VM test devices: the test camera and its feed, the
+audio relay and the test microphone, the marks, the flash helper, the
+truths, their bounds and their numbers. The scenarios and the driver are
+in [end-to-end-tests.md](end-to-end-tests.md), how a calibration run
+measures in [calibration.md](calibration.md); terms are the glossary's
+([../glossary.md](../glossary.md)). Part 1 is the current design; the
+appendix holds the installation, every component, and the history.
 
 ## Why calibration needs test devices with a known delay
 
 `msr calibrate` measures how late each camera's picture and each
 microphone's sound arrive (the picture delay and the audio input
-delay), so a recording can put every source on the host clock. A
-wrong value is worse than none: it silently shifts every later
-recording. The owner's rule for calibration is quality over coverage:
-refuse a doubtful value, never save a wrong one.
+delay). A wrong value silently shifts every later recording, so the
+owner's rule is quality over coverage: refuse a doubtful value, never
+save a wrong one. A test can only call a value wrong if it knows the
+right one, and a real device cannot tell its own delay; simulations
+skip the real path (capture, time stamps, files). Only **devices whose
+delay the test chose, and can measure without the recorder's
+calibration code,** can say "saved 0.2101 s, the truth is 0.1667 s:
+wrong".
 
-A test can only call a value wrong if it knows the right one. A real
-camera or microphone cannot tell you its own delay; that is why
-calibration exists. Unit tests with simulated signals check the
-recorder's rules only against what the simulation's author believed
-real devices do, and they skip the real path: capture, time stamps,
-files. Only an end-to-end test with **devices whose delay the test
-itself chose, and can measure without the recorder's calibration
-code,** can say "the recorder saved 0.2101 s, the truth is 0.1667 s:
-wrong". That is what the VM test devices are.
-
-They live in the end-to-end VM (a tart clone of macOS 26, D67): it has
-no camera and no microphone, so the test devices are the only ones the
-recorder sees; the camera extension needs SIP off and a hand-approved
-system extension, never done on a person's Mac; and every run starts
-from a clean copy-on-write clone.
+They live in the end-to-end VM (a tart clone of macOS 26, D67): no
+camera and no microphone of its own, SIP off for the camera extension
+(never on a person's Mac), and a clean copy-on-write clone every run.
 
 ## The picture
 
@@ -69,36 +54,19 @@ from a clean copy-on-write clone.
 ```
 
 - **The test camera** is a Core Media I/O camera extension
-  (`Sources/TestCamera`) installed only in the end-to-end VM's image.
-  It has three devices. "MSR Test Camera" reports USB, so auto mode
-  records it. "MSR Test Camera Virtual" reports virtual, to prove auto
-  mode leaves a virtual camera out. "MSR Test Camera Feed", the feed
-  device, has only an input stream and is the driver's way in.
-  Whatever the driver writes into the feed device comes out of "MSR
-  Test Camera" unchanged.
-- **The feed** takes screenshots of the VM's main screen, keeps a
-  second of them, and every 1/30 s sends a feed frame showing the
-  screen as it was the feed delay ago. The feed delay is drawn from
-  the seed, 30 to 300 ms, roughly the range of real cameras (a BRIO
-  about 70 ms, an Osmo Pocket about 150 ms, saved as 133 or 167 ms
-  by frame phase). Each feed frame carries its number in 16 black and white
-  blocks, the frame counter, read back from the recorded file.
-- **The audio relay** hears the VM's system audio through a Core Audio
-  process tap and plays it into BlackHole 2ch the relay delay later
-  (0 to 600 ms, from the seed), by the two devices' own time stamps. A
-  microphone effect is applied on the way: clean, noise, a low level
-  or silence.
-- **The test microphone** is BlackHole 2ch, a loopback device: what
-  the relay plays into it comes back as its input, which the recorder
-  records as a microphone. It is installed at a fixed version by the
-  setup.
-- **The marks** (`msr-end-to-end marks`) play 4 clicks a quarter second
-  apart and print when the output played each. The relay notes when
-  its tap heard them. The difference is the tap offset.
-- **The flash helper** (`msr-end-to-end flash`) runs only while the
-  recording after `calibration` records. It flashes the screen and
-  clicks the test tone in step, and prints when macOS put each flash
-  on the screen, for the lip-sync check.
+  (`Sources/TestCamera`), only in the end-to-end VM's image: "MSR Test
+  Camera" reports USB, so auto mode records it; "MSR Test Camera
+  Virtual" proves a virtual camera is left out; "MSR Test Camera Feed",
+  the feed device, is the driver's way in, sent on unchanged.
+- **The feed** delays the screen by the feed delay, 30 to 300 ms from
+  the seed, the range of real cameras (a BRIO about 70 ms, an Osmo
+  Pocket about 150 ms, saved as 133 or 167 ms by frame phase), and
+  stamps each feed frame's number in a frame counter of 16 blocks.
+- **The audio relay** plays the VM's system audio into BlackHole 2ch,
+  **the test microphone**, the relay delay later (0 to 600 ms from the
+  seed), with a microphone effect: clean, noise, a low level, silence.
+- **The marks** give the tap offset; **the flash helper** flashes and
+  clicks in step for the recording after `calibration`.
 
 ## The truths, and what they lean on
 
@@ -132,7 +100,9 @@ both convert the driver's stamps onto the recording's time through
    flash's feed frame stamp in place of the camera file's frame time,
    less the same screen file flashes, must lie within a frame of the
    truth. It shares the screen file's flashes with the truth, so it
-   checks only where the camera file put its frames.
+   checks only where the camera file put its frames. It is the only
+   check of that: camera frames placed 2 ticks late moved the truth
+   with them, and only this bound turned red (fault e, below).
 2. **The screen file's placement.** The screen file's flashes against
    those the feed's own screenshots saw (nearest within 0.5 s, median)
    must lie within two frames (a screenshot is up to 1/15 s late). It
@@ -142,18 +112,27 @@ In a clean run there is also a direct check: the camera file's own
 brightness flashes, less the screen file's, must agree with the truth
 within half a frame.
 
-**The test microphone's audio input delay = the relay delay + the tap
-offset.** The relay delay is the driver's own number. The tap offset is
-how much later the tap stamps a sound than the output played it: about
-+21 ms, but not a constant, it changes with each start of the devices.
-So it is measured with the marks in every run, before `msr calibrate`,
-and again after it to see whether it moved. No recorder code is
-involved.
+**The test microphone's audio input delay = the relay's own delay +
+the tap offset.** For each sound of the run, the relay notes when its
+tap heard it start and when it wrote that sample into BlackHole, both by
+the devices' own time stamps; the relay's delay is the median of the
+differences (`RelayDelay`). The tap offset is how much later the tap
+stamps a sound than the output played it: about +21 ms, changing with
+each start of the devices, so the marks measure it before and after
+every `msr calibrate`. Neither shares anything with the recorder. A run
+whose sounds the relay delayed more than half a frame apart (a slip
+moved it mid-run) is not judged.
 
-**Lip sync** is checked in the recording that follows `calibration`.
-The test camera's flashes less the test microphone's clicks must lie
-within a frame of the physical offset: when macOS presented each flash
-less when its click was played. No recorder file times either side.
+**The recording after `calibration`** lines up its files: the test
+camera's flashes against the screen file's, and the test microphone's
+clicks against the system audio's less the tap offset and the system
+audio delay the recorder saved, each within a frame. That proves each
+delay is applied as saved, not that the saved system audio delay is
+true: nothing in the VM can judge that. **Lip sync**: the test camera's
+flashes less the test microphone's clicks must lie within a frame of
+the physical offset, when each flash went out (in the VM the display
+link's target time) less when its click was played. No recorder file
+times either side.
 
 ## The fuzz: seeds, scene effects, microphone effects
 
@@ -183,8 +162,32 @@ start, so a handful of seeds covers every kind:
 Every random draw comes from the seed (`SeededDraws`). Each scenario
 draws from its own stream, so `--seed <n>` replays a run exactly, alone
 or in the full suite. `calibration` is stricter: two clean runs, a
-refusal fails too (the recording needs both values), and then a
-recording on full calibration is lined up and lip sync checked.
+refusal fails too, and then a recording on the last run's values. That
+run draws delays of at least 3 frames (100 ms), so a delay the
+recording fails to apply moves its flashes or clicks visibly.
+
+**A skip never passes.** A check the VM test devices could not judge
+(the VM's audio shifted, the relay heard nothing) is skipped, and too
+few judged fails the scenario: `too few judged: N of M, at least L, the
+rig's: …` (`JudgedCount`, `EndToEndValues.leastJudged`). At least:
+every camera run; 4 of 6 test-microphone runs in the fuzz, 1 of 2 in
+`calibration`; the recording's click line-up and lip sync once each.
+
+## The proof: faults that must turn the tests red
+
+A test proves little until it fails when it should. Faults were put
+into scratch builds of the recorder, one at a time, and run with seed 11
+(appendix H):
+
+| Fault in the recorder | `calibration` | `calibration-fuzz` | Caught by |
+|---|---|---|---|
+| a: camera measured against the aimed times | red | red | camera wrong |
+| b: picture delay +2 frames | red | red | every camera wrong |
+| c: audio input delay +1 frame | red | red | every microphone wrong |
+| d: picture delay not applied | red | (records nothing) | the recording's line-up and lip sync |
+| e: camera frames 2 ticks late | red | red | bound 1 alone |
+| f: system audio delay's sign flipped | not yet judged | — | — |
+| g: audio input delay applied twice | red, on an unjudged microphone | — | rerun pending |
 
 ## How to run it
 
@@ -203,9 +206,9 @@ scripts/end-to-end-test --scratch-folder <new folder> --scenario calibration
 
 A fuzz run takes about 165 s, `calibration` about 60 to 85 s.
 
-**The host must be idle.** Check `uptime` before and after: a load
-well below the Mac's 12 cores, and nothing heavy running, other
-agents' builds and labs included. The VM's audio runs on a real-time
+**The host must be idle.** There is no load gate yet; the rule used
+so far: `uptime`'s 1-minute load at most 6 before and after, nothing
+heavy running, other agents' builds and labs included. The VM's audio runs on a real-time
 thread that only works when the host gives the VM its processors in
 time. Under load Core Audio in the VM logs "Audio IO Overload" by the
 dozens, calibration tones go unheard, the relay's time stamps slip and
@@ -226,8 +229,8 @@ per scenario, then detail lines per calibration run:
 ```
 calibration run 4: truth 0.3333 s, scene exposure-dip (strength 0.42, 0.369 s): saved 0.3667 s right
 calibration run 2: the audio relay's time stamps slipped 4 times, up to 42.8 ms
-calibration run 3: audio relay 0.227 s, its tap +22.3 ms (after the run +21.2 ms), low (gain 0.047, noise 0.000), truth 0.2493 s: saved 0.2483 s right
-calibration-fuzz camera reaction: 1 right, 0 refused, 0 wrong
+calibration run 1: audio relay 0.083 s, by its time stamps 0.0830 s over 10 sounds (0.0 ms apart), its tap +21.2 ms (after the run +21.3 ms), noise (gain 1.000, noise 0.190), truth 0.1043 s: saved 0.1043 s right
+judged: microphone runs: 5 judged, 1 skipped (run 0: the VM's audio shifted (a tone by -32.2 ms))
 ```
 
 The driver says when a problem lies with the VM test devices rather
@@ -239,12 +242,15 @@ than the recorder; its messages call that "the rig's":
   moved more than half a frame from its aimed time plus the tap offset.
   The truth moved with it, so the test microphone is not counted. This
   is the host's load, not a recorder fault.
-- **`calibration run 3 (low): the audio input delay of BlackHole 2ch
-  saved 0.2163 s, truth 0.2484 s; the relay slipped in this run: maybe
-  the rig's; the tap offset moved or went unheard by the run's end
-  (+23.6 ms): maybe the rig's`.** A wrong value with a hint, not a
-  verdict: rerun the seed on an idle host. If it is still wrong, it is
-  the recorder.
+- **`calibration run 0: the rig's: the relay's delay varied 37.8 ms
+  between its 10 sounds, so the audio input delay (saved 0.3582 s) is
+  not judged`.** A slip moved the relay mid-run; no truth.
+- **`microphone runs: too few judged: 0 of 2, at least 1, the rig's: run
+  0: the relay copied no sound; run 1: the relay copied no sound`.**
+  The scenario fails; the skips say why. Rerun on an idle host.
+- **A wrong value ending in `the tap offset moved or went unheard by
+  the run's end (…): maybe the rig's`** is a hint, not a verdict: rerun
+  the seed on an idle host; still wrong, it is the recorder.
 - **`calibration run 1: the audio relay's tap did not hear its marks
   alike (marks-1.out), so no microphone is judged`.** No tap offset
   could be measured, so there is no truth. Again load.
@@ -258,45 +264,37 @@ than the recorder; its messages call that "the rig's":
   the test devices if their own numbers are odd. Look at the kept
   recording.
 
-Each run keeps its throwaway recording as `calibration-<n>/`, the
-recorder's detail lines as `calibration-<n>.err` and the marks as
-`marks-<n>.out`. The recording after `calibration` adds `flash.out`
-and `marks-recording.out`. A failed scenario also keeps
-`logs/system.log`, where `grep -c "Audio IO Overload"` over a run's
-25 s tells a loaded host from a recorder fault: dozens to hundreds in
-the runs that lost their tones, a handful in those that heard them.
+Kept per run: `calibration-<n>/` (the recording), `calibration-<n>.err`,
+`marks-<n>.out`; after `calibration` also `flash.out` and
+`marks-recording.out`. A failed scenario keeps `logs/system.log`: dozens
+of `Audio IO Overload` in a run's 25 s mean a loaded host.
 
 ## Known limits
 
-- **Load shows up as wrong test-microphone values the driver can only
-  flag.** A step of the relay's own delay happens after the tap, so
-  the system-audio check (`AudioShift`) cannot see it; the run says
-  "maybe the rig's" and fails. Rerun the seed on an idle host.
-- **`calibration` and its lip-sync check need a quiet VM audio.**
-  Neither has passed yet (appendix G).
+- **Load turns runs into skips.** The VM's audio needs an idle host;
+  under load runs are skipped and the scenario fails as too few
+  judged. No load gate refuses to start on a busy Mac yet.
+- **The recording after `calibration` is red on a fault-free build.**
+  Its camera file lay 2 to 3 frames off its screen file, either way
+  across runs. Under investigation (the VM test devices or the
+  recorder); a feed-stamp bound for the recording is being added.
 - **In the VM, macOS reports no presented time for a flash (0).** The
   flash helper then gives the display link's target time: when macOS
   means the frame to go out, not proof that it did. The run log names
   each flash's source.
-- **The tap offset is measured only on the VM's Apple Virtual Sound
-  Device.** It moves with each device start.
+- **The tap offset is known only for the Apple Virtual Sound Device.**
 - **The recorder's system audio delay is not judged in the VM.** The
-  system audio also carries the relay's delayed copy of every tone,
-  so its row in a calibration run may disagree or be refused.
-- **A screen file late by less than about 0.1 s minus its real lag can
-  pass.** This is the recorder's known limit: a screen file's flash
-  counts up to 0.1 s after its aimed time. Bound 2 catches lateness
-  over two frames.
-- **A ScreenCaptureKit stream starves in the VM after a second, for a
-  reason not known.** The feed uses screenshots instead. The
-  recorder's own screen capture is a stream too: it once showed
-  another process's window starved the same way, and later showed
-  every flash of the flash helper (appendix C, hypothesis 3). A screen
-  file missing another app's changes in the VM may be this.
-- **One test camera format family** (30 fps, 1280 × 720 and
-  720 × 1280), **one test microphone.** No rolling shutter, no real
-  exposure control, no real room acoustics: the scene and microphone
-  effects imitate those, they are not them.
+  click line-up takes the saved value as its expectation (fault f is
+  not yet judged). The system audio carries every click twice, the
+  original and the relay's copy 21 to 610 ms later; clicks are found
+  by their start, 0.15 s apart.
+- **A screen file late by under about 0.1 s minus its real lag can
+  pass** (the recorder's known limit); bound 2 catches over two frames.
+- **A ScreenCaptureKit stream starves in the VM after a second**, cause
+  unknown; the feed uses screenshots. The recorder's own capture once
+  starved the same way on another process's window (appendix C, 3).
+- **One camera format family** (30 fps, 1280 × 720, 720 × 1280), **one
+  test microphone**; scene and microphone effects imitate a real room.
 
 ---
 
@@ -305,7 +303,9 @@ the runs that lost their tones, a handful in those that heard them.
 Commit hashes below are PR #37's (`refs/pull/37/head`, branch
 `camera-calibration`). "The VM builder's rounds" are the eight rounds
 of the agent that built the test devices on the branch `vm-test-devices`
-(2026-12-04, about 01:54 to 08:17 Europe/Berlin), merged at 8d2cccf.
+(2026-12-04, about 01:54 to 08:17 Europe/Berlin), merged at 8d2cccf;
+its next round, on `e2e-r8`, brought the fault proof, too few judged
+and the relay's own truth, merged at 7642493.
 The "spike VM" is the throwaway VM in which the test camera was first
 proved possible (2026-12-03, about 23:00 Europe/Berlin). All times are
 Europe/Berlin.
@@ -455,6 +455,10 @@ the protocol number.
     check `AudioShift`, and log.
   - The line-up and lip-sync checks of the recording after
     `calibration`.
+- `CalibrationScenarios.swift`, the recording's checks: the system
+  audio's original clicks without the relay's copies
+  (`systemOriginals`), the click line-up less the tap offset and the
+  saved system audio delay, lip sync, and their judged counts.
 - `Driver.swift`: runs the relay through the recording after
   `calibration` and measures `marks-recording`.
 
@@ -466,12 +470,22 @@ the protocol number.
   `frameTimes`), `FfprobeFrames`.
 - `AudioRelayLine.swift`: the ring buffer, played by time stamps; the
   slip counter (a block more than 1 ms from where the one before
-  ended); `onsets` (≥ 0.5 after ≥ 0.1 s quiet, at most 64);
+  ended); `onsets` (≥ 0.15, half a calibration tone's peak of 0.3,
+  after ≥ 0.1 s quiet, at most 64) and `copies` (when each onset's
+  sample was written into BlackHole); `RelayDelay.measure` (the median
+  copy − onset, none when they spread more than 1/60 s);
   `TapOffset.measure` (every mark heard once within 0.1 s, all
   agreeing within 0.5 ms, the median); `MicrophoneEffect`.
 - `AudioShift.swift`: tone onsets in the system audio file (≥ 0.05
-  after 0.15 s quiet); shift = onset − (aimed + tap offset); beyond
-  1/60 s is shifted.
+  after 0.15 s quiet); each tone placed at aimed + tap offset, at or
+  after the file's first sample, its onset looked for 0.1 s before to
+  0.8 s after; beyond 1/60 s is shifted (`shifted`), or for a file
+  placed by its timecode, beyond 1/60 s from the median (`movedApart`).
+- `TestTone.swift`: `SignalAnalysis.clickStarts`, a click's first
+  sample above half the loudest after a 0.15 s gap, so the relay's
+  louder copy neither splits nor moves it.
+- `CalibrationJudge.swift` also holds `JudgedCount`: judged and skipped
+  checks of one kind, and the `too few judged` failure.
 - `LipSync.swift`: `FlashHelperOutput`; `physicalOffset` = median of
   presented − the click played at or before it; `holds` within one
   frame plus 1 ms.
@@ -481,7 +495,9 @@ the protocol number.
   lies in a frame, the frame counter's strip), `SeededDraws.swift`
   (SplitMix64), `Scenario.swift` (`calibration`, `calibration-fuzz`),
   `EndToEndValues.swift` (every range and tolerance: `feedDelays`,
-  `relayDelays`, `sceneEffects`, `microphoneEffects`,
+  `relayDelays`, `recordedFeedDelays` and `recordedRelayDelays` (100 to
+  300 ms and 100 to 600 ms, `calibration`'s recorded run),
+  `leastJudged`, `sceneEffects`, `microphoneEffects`,
   `cameraCalibrationTolerance`, `microphoneCalibrationTolerance`,
   `screenFileLagLimit`, `calibrationFuzzRuns`, `flashPeriod`,
   `flashLength`, `flashSeenRise`).
@@ -508,13 +524,17 @@ entitlements.
 | 8 | The VM is not run in time under host load | **assumed, strongly supported** | 30–245 "Audio IO Overload" per deaf run against 0–19 in runs that heard; overload lateness median 276 ms, up to 1.8 s (5 s in a run without the feed). Never tested on an idle host: none could be had. |
 | 9 | A test-microphone value 24 ms short (seed 12) is the recorder's | **disproved** | The test microphone's tones came at +0.331 s for 3 and +0.308 s for 7, each a perfect match: the relay's delay stepped mid-run, right after an overload. Reproduced without the feed (+0.433 for 2, +0.393 for 8). |
 | 10 | The test microphone's truth is the relay delay plus a constant 21.3 ms | **half right** | Clicks written via the output's I/O callback at known stamps were heard by the tap at +21.2…+21.6 ms in five starts; via an `AVAudioPlayerNode` (the recorder's way) the same, engine − callback = 0.0 ms. But one start gave −10.8 ms (outliers −3.6, −324.5 under load): it is per device start. Hence measured per run with the marks, and the reference run was removed. |
-| 11 | Relay slips mean a wrong value | **disproved** | A run with 18 slips measured all 10 tones at the truth. Slips only add "maybe the rig's". |
+| 11 | Relay slips mean a wrong value | **disproved, then made moot** | A run with 18 slips measured all 10 tones at the truth. Since e590c1c the truth is the relay's own per-sound delay, so a slip only matters when it spreads the sounds' delays over half a frame: then the run is not judged. |
 | 12 | A screen file starting a tick late comes from the discard-setting change | **disproved** | A trace showed screen frames with `displayTime` 0.3–4.2 ms after their arrival (4 of 6 traced starts). See E2. |
 | 13 | Lip sync can use the screen file's flashes as the light's time | **rejected** | Circular: it would check the recorder against itself. Screenshots time a flash only to about ±67 ms. |
 | 14 | macOS's presented time gives the light's time in the VM | **disproved in the VM** | Every flash reported `presentedTime` 0, though the screen and camera files showed them. Fallback: the display link's target time (190757f). |
 | 15 | The physical lip-sync offset needs the tap offset | **disproved** | The test microphone's calibrated value already takes the tap offset out, so its clicks land at the played time. Physical = presented − played (0227f52). |
 | 16 | The `scripts/test` SIGSEGV is the camera test it was attributed to | **disproved** | Four crash reports in `~/Library/Logs/DiagnosticReports` all stopped in `LidWatch.powerStateMessage()`. See E4. |
 | 17 | The `virtual-screen` `-19092` failures are host load | **conjecture** | Matching history in troubleshooting.md. Not changed here. |
+| 18 | The tests would turn red on a recorder fault | **proved for a, b, c, d, e** | Faults put into scratch builds, seed 11 (appendix H). f not yet judged; g red but on an unjudged microphone. |
+| 19 | The picture truth is independent of the recorder | **disproved in part** | Fault e (camera frames 2 ticks late) moved the truth with it; only bound 1 caught it. The truth shares the camera file's frame placement. |
+| 20 | The relay's delay holds within a run once no slip shows | **open** | One run's relay delay varied 37.8 ms between its 10 sounds; cause unknown. It is not judged. |
+| 21 | The recording after `calibration` has its camera file on its screen file | **open** | A fault-free recording's camera lay 2 to 3 frames off its screen file, either way across runs (+133.1 ms against a physical +6.7 ms at 497f573). Test devices or recorder: under investigation, a feed-stamp bound for the recording being added. |
 
 ## D. Ruled out: do not try these again
 
@@ -561,6 +581,19 @@ entitlements.
   now 0.1 s.
 - **Carrying values across runs in the driver.** The recording after
   `calibration` once used an earlier run's test-microphone value (E6).
+- **The drawn relay delay as the test microphone's truth.** The relay
+  can step mid-run; use its own per-sound delay (e590c1c).
+- **A relay sound detector at 0.5.** Calibration tones peak at 0.3, so
+  the relay heard nothing and no run was judged (fault f's runs); 0.15
+  (497f573).
+- **Finding clicks by their peak.** The relay's louder copy won; find
+  them by their start (b9250f9).
+- **Measuring a recording's click shift against times of day.** A file
+  placed by its timecode is off by up to a frame, all clicks alike;
+  measure against the median click (df90e4b).
+- **Small delays in the recorded run.** A delay the recording did not
+  apply hid inside the line-up's tolerance; draw 3 frames or more
+  (333a9c2).
 - **Splitting ffprobe's frame lines naively.** A key frame's
   `pts_time` line ends in a comma; `FfprobeFrames.times` takes the
   first field.
@@ -693,14 +726,22 @@ against 0.3333 s, 0.1333 against 0.1000, 0.3000 against 0.2667).
 
 **Audio:**
 
-- Tap offsets: +21.2 to +22.9 ms over the runs; one device start
+- Tap offsets: +21.2 to +23.9 ms over the runs; one device start
   −10.8 ms.
+- The recorder's system audio delay in the VM: −20 to −55 ms.
 - Kept recordings put the system audio's tone 21.1–21.4 ms after its
   aimed time.
-- Relay slips: 0 to 98 a run, up to about 120 ms each.
+- Relay slips: 0 to 161 a run over all kept runs, a step up to 153 ms
+  (the busiest, rounds 3 to 6); 0 to 109, up to 102 ms, in the round on
+  `e2e-r8`.
 - Mid-run audio shifts caught by `AudioShift`: −30.6, −32.2, −43.5,
   −51.1, −53.2, −63.4 ms; earlier, before it existed, −61 ms (0.3719
   saved against 0.4335) and −37 ms.
+
+**Lip sync with the display link:** every flash's time is the display
+link's target (`presentedTime` always 0 in the VM); the screen file
+shows the flashes 25 to 61 ms after it. Fault-free, lip sync held in 2
+of 3 runs; the third is hypothesis 21.
 
 **Lip sync, before the display-link helper:** every flash came 95.6 ms
 after its click in the test microphone's file: the flash helper's
@@ -715,7 +756,14 @@ mode switch took 1.94 s.
 The fuzz is cheap: about 165 s of the VM per seed. The VM costs disk
 (28 GB image) and the Mac's quiet time, which is the scarce resource.
 
-## G. The state at 8d2cccf
+## G. The state at 7642493, and before
+
+At 7642493, seed 11: `calibration-fuzz` ok; `calibration` red on the
+recording's camera offset (hypothesis 21), open. The noise run proved
+the relay's own truth: saved 0.1043 s, truth 0.1043 s. Seed 12's wrong
+value at 8d2cccf (below) is not yet rerun with it.
+
+At 8d2cccf:
 
 - `calibration-fuzz` seeds 20261204 and 11 passed. Seed 12 failed on
   one test-microphone value: 0.2655 s saved, 0.3316 s true, three
@@ -729,3 +777,36 @@ The fuzz is cheap: about 165 s of the VM per seed. The VM costs disk
   at 0227f52, load 40 to 58): the VM's audio shifted and the last run
   saved no test-microphone value, so the recording on full calibration
   never ran. Lip sync has never been judged on real numbers.
+
+## H. The fault proof
+
+Each fault was put into a scratch build of the recorder by a session
+script (`mutate.py`, `mutrun.sh`, session scratch, not in the repo) and
+run with seed 11, `calibration` and `calibration-fuzz`. The builds:
+a, b, c and e at df90e4b, d and g at afbc930, f at e590c1c, the
+fault-free run at 497f573.
+
+| Fault | `calibration` | `calibration-fuzz` | What caught it |
+|---|---|---|---|
+| a: camera measured against the aimed times | red | red | camera wrong (0.2768 s saved, 0.2000 s true) |
+| b: picture delay +2 frames | red | red | every camera wrong (0.2667 s against 0.2000 s) |
+| c: audio input delay +1 frame | red | red | every microphone wrong (0.1126 s against 0.0793 s) |
+| d: picture delay not applied | red | — (records nothing) | the camera-against-screen line-up (133.3 ms off) and lip sync; it showed only after 333a9c2 drew the recorded run's delays at 100 ms or more |
+| e: camera frames 2 ticks late | red | red | only bound 1 (+82 to +92 ms); the picture truth moved with the fault |
+| f: system audio delay's sign flipped | not yet judged | — | its runs failed as `too few judged` (`the relay copied no sound`, the 0.5 detector) |
+| g: audio input delay applied twice | red, on an unjudged microphone | — | the click line-up and lip sync; rerun pending |
+
+## I. Faults of the test devices fixed in the round on `e2e-r8`
+
+- 3ce4ab0: a click placed before the system audio file's start counted.
+- b9250f9: clicks were found by their peak, so the relay's copy won.
+- df90e4b: a recording's click shift was measured against times of day;
+  now against the median click.
+- 333a9c2: the recorded run's delays were too small to show fault d.
+- afbc930: the system audio delay was read from the wrong key
+  (`systemAudioDelay` now read).
+- e590c1c: the test microphone's truth from the relay's own time
+  stamps.
+- 497f573: the relay's sound detector at 0.15, below the tones' 0.3.
+- c50f595: no screen is an error for the flash helper, not a
+  zero-sized window.

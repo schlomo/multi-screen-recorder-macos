@@ -41,7 +41,7 @@ One row per entry, the error text exactly as in the entry.
 | `Audio 0 - System: clock drift -1000.0 ppm, corrected +12.00 ms so far, 8.17 ms off`, then a lasting correction of about +20 ms at about 0 ppm | [The system audio is corrected by about 20 ms for good](#the-system-audio-is-corrected-by-about-20-ms-for-good) |
 | `Expectation failed: (end → 0.1) <= (asked + 1.0 / 30 → 0.09997991733333333)`, later `Expectation failed: (end → 0.16666666666666666) <= (stopped - 1 → 0.15834970800000003)` | [A camera file's end is checked against a clock reading taken before Stop](#a-camera-files-end-is-checked-against-a-clock-reading-taken-before-stop) |
 | `camera stalled: FaceTime HD Camera (the camera delivered no frame for 2 s` | [A camera stalls while another camera starts](#a-camera-stalls-while-another-camera-starts) |
-| `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
+| `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's` (up to 8d2cccf), from e590c1c `microphone runs: too few judged: 0 of 2, at least 1, the rig's: …`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
 | `503 frames decoded, 494 timed` (after a file's name; the numbers differ) | [ffprobe's key frame lines drop frames from the timing](#ffprobes-key-frame-lines-drop-frames-from-the-timing) |
 
 ## Format
@@ -622,6 +622,8 @@ One row per entry, the error text exactly as in the entry.
   also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`,
   `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged`, and detail
   lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms), so the audio input delay (…) is not judged`.
+  From e590c1c the same load shows as `microphone runs: too few judged: 0 of 2, at least 1, the rig's: run 0: …`
+  and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
 - **Symptom:** `scripts/end-to-end-test --scenario calibration-fuzz` or
   `--scenario calibration` fails or judges no test microphone; the
   calibration tones go unheard, or a test-microphone value is off by 20 to
@@ -638,12 +640,15 @@ One row per entry, the error text exactly as in the entry.
   ([design/vm-test-devices.md](design/vm-test-devices.md), "Known limits".)
 - **Fix:** rerun the same seed (`--seed <n>`, from `run.log`) on an idle
   Mac: no build, test lab, virus scan or other VM running, other
-  agents' work included.
+  agents' work included; the rule used so far is a 1-minute load of at
+  most 6. Since e590c1c the test microphone's truth is the relay's own
+  per-sound delay, so a relay step no longer saves a wrong value
+  unnoticed: the run is not judged instead.
 - **Verify:** `uptime` well below the number of cores before and after;
   the seed's run shows no `maybe the rig's` and no shift.
 - **Observed:** 2026-12-04, 8d2cccf (`calibration-fuzz` seed 12 failed
-  as above; seeds 20261204 and 11 passed), tart with `--no-audio`; open
-  (no idle host was available to verify).
+  as above; seeds 20261204 and 11 passed), tart with `--no-audio`; at
+  7642493 `calibration-fuzz` seed 11 passed; open (no load gate yet).
 
 ## ffprobe's key frame lines drop frames from the timing
 

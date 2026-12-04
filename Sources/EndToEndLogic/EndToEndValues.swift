@@ -57,7 +57,7 @@ public enum EndToEndValues {
     public static let holeSeconds = 0.001
 
     /// The feed delay a run draws for the test camera, in seconds: about the picture delays real cameras show (a
-    /// Logitech BRIO about 70 ms, a DJI Osmo Pocket about 167 ms, the owner's Mac).
+    /// Logitech BRIO about 70 ms, a DJI Osmo Pocket about 150 ms, the owner's Mac).
     public static let feedDelays = 0.030...0.300
     /// The audio relay's delay a run draws, in seconds, before the relay's own latency: the loopback device's audio input delay is it and that latency.
     public static let relayDelays = 0.0...0.600
