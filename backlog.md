@@ -12,9 +12,9 @@ the calibration-fuzz on 3 seeds and the full
 suite on the merged head; one top-tier delta review of everything
 after 590e83d; a live `msr calibrate` on the owner's Mac (older
 calibration files hold camera values measured against the aimed
-times, longer by the screens' lag: calibrate again), then a clap test
-on a recording with the new values (camera picture against microphone
-sound; the last one, 2026-12-02, predates the screen-file reference); the PR
+times, longer by the screens' lag: calibrate again), (the clap test
+passed on 2026-12-04 15:13: both cameras within a frame of the sound,
+see the decisions log); the PR
 description rewritten from the diff; one green full end-to-end run on
 an idle Mac (the owner lends the laptop; ClamXAV paused, no aerial
 wallpaper, no local builds or labs running: host load stalls the VM's

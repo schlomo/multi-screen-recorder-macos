@@ -15,9 +15,9 @@ struct CalibrationWizard: View {
     @State private var previewing = true
     @State private var previews = CameraPreviews()
 
-    /// The recorded cameras with the format the recording opens each in, the preview's shape until its first frame.
-    private var cameras: [(camera: WhatWillBeRecorded.Camera, format: CameraFormat)] {
-        model.whatWillBeRecorded?.cameras.compactMap { camera in camera.format.map { (camera, $0) } } ?? []
+    /// The recorded cameras: those the recording opens in a format.
+    private var cameras: [WhatWillBeRecorded.Camera] {
+        model.whatWillBeRecorded?.cameras.filter { $0.format != nil } ?? []
     }
 
     var body: some View {
@@ -38,12 +38,17 @@ struct CalibrationWizard: View {
                 .fixedSize(horizontal: false, vertical: true)
             if previewing && result == nil {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-                    ForEach(cameras, id: \.camera.uniqueID) { camera, format in
-                        let size = previews.sizes[camera.uniqueID] ?? CGSize(width: format.size.width, height: format.size.height)
+                    ForEach(cameras, id: \.uniqueID) { camera in
                         VStack {
-                            CameraPreview(layer: previews.layer(for: camera.uniqueID))
-                                .aspectRatio(size.width / size.height, contentMode: .fit)
-                                .background(.black)
+                            // Shown from its first frame on: the format's shape can differ from the picture's (a camera
+                            // the recording turns), which drew a tall black box around a wide picture.
+                            if let size = previews.sizes[camera.uniqueID] {
+                                CameraPreview(layer: previews.layer(for: camera.uniqueID))
+                                    .aspectRatio(size.width / size.height, contentMode: .fit)
+                                    .background(.black)
+                            } else {
+                                ProgressView().frame(maxWidth: .infinity, minHeight: 80)
+                            }
                             Text(camera.source.text).font(.caption)
                         }
                     }

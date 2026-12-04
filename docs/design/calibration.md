@@ -138,11 +138,16 @@ directly: does the frame where the hands meet line up with the clap?
   camera's saved values lie within a frame of its true delay, picture
   against picture, and the delayed test microphone's within 1.0 ms of
   its truth where judged ([vm-test-devices.md](vm-test-devices.md)).
-- **Not verified:** the only clap test (2026-12-02: the Osmo at 208 ms,
-  the BRIO at 81 ms) predates the screen-file reference. No live run on
-  the owner's Mac has been made since that change (590e83d). Lip sync
-  in the end-to-end VM has never passed. The VM cannot test the system
-  audio's delay, nor screens that flash apart.
+- **Verified on the owner's hardware, 2026-12-04 15:13:** after a
+  calibration without paper (BRIO 33 ms, Osmo 167 ms), 4 claps in a
+  normal recording: the three microphones agree within 5 to 15 ms, and
+  in both camera files the picture's change peaks in the frame before
+  the hands meet, the BRIO about a frame and the Osmo about half a
+  frame before the sound. Both cameras are within a frame of the sound;
+  finer than a frame this method cannot tell.
+- **Not verified:** lip sync in the end-to-end VM (its check is being
+  corrected to the test camera's own screenshot times); the VM cannot
+  test the system audio's delay, nor screens that flash apart.
 
 ## Why it refuses rather than guesses
 
