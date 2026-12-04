@@ -47,4 +47,12 @@ public enum AudioShift {
     public static func shifted(_ shifts: [Double]) -> Double? {
         shifts.max { abs($0) < abs($1) }.flatMap { abs($0) > limit ? $0 : nil }
     }
+
+    /// The largest shift beyond `limit` from the median of `shifts`: for a file placed by its timecode, whose place
+    /// against times of day is off by up to a frame, all its tones alike.
+    public static func movedApart(_ shifts: [Double]) -> Double? {
+        guard !shifts.isEmpty else { return nil }
+        let median = shifts.sorted()[shifts.count / 2]
+        return shifted(shifts.map { $0 - median })
+    }
 }

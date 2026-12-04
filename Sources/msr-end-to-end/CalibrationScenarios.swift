@@ -340,7 +340,7 @@ extension Driver {
                        clicks.map { $0 - late }, loopbackClicks, within: EndToEndValues.microphoneCalibrationTolerance)
             case .shifted(let shift):
                 systemShift = shift
-                details.append(String(format: "the clicks of %@ against %@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged",
+                details.append(String(format: "the clicks of %@ against %@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms from the others), not judged",
                                       loopback.name, system.name, shift * 1000))
             case .unknown(let why):
                 failures.append("the clicks of \(loopback.name) against \(system.name): \(why)")
@@ -371,7 +371,7 @@ extension Driver {
         guard let tapOffset = calibratedTapOffset else { return .unknown("the audio relay's tap did not hear its marks alike (marks-recording.out)") }
         let played = (0..<Int((last - toneStart).rounded(.up))).map { timeOfDay(hostTime: toneStart + Double($0)) }
         let clicks = clickStarts(system)
-        if let shift = AudioShift.shifted(AudioShift.shifts(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt)) {
+        if let shift = AudioShift.movedApart(AudioShift.shifts(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt)) {
             return .shifted(shift)
         }
         return .heard(AudioShift.heard(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt), tapOffset: tapOffset)
@@ -400,7 +400,7 @@ extension Driver {
         details.append("lip sync: each flash's time from " + helper.sources.joined(separator: ", ")
                        + "; the screen file's flashes less those: " + againstScreen.map { String(format: "%+.1f", $0 * 1000) }.joined(separator: ", ") + " ms")
         if let shift = systemShift {
-            details.append(String(format: "%@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged", what, shift * 1000))
+            details.append(String(format: "%@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms from the others), not judged", what, shift * 1000))
             return []
         }
         let recording = SignalAnalysis.clickOffsets(loopbackClicks, cameraFlashes).sorted()

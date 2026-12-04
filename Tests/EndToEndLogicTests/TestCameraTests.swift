@@ -225,6 +225,14 @@ import Testing
         #expect(AudioShift.heard(aimed: [9.0, 10.0], onsets: onsets, tapOffset: 0.021, from: 9.5) == [10.021])
     }
 
+    /// A recording's file is placed by its timecode, whole frames, so against times of day the clicks keep one
+    /// offset up to a frame (-26.7 ms on 2026-12-04, every click alike); what moved is a click away from the others.
+    @Test func aClickMovedIsOneAwayFromTheOthersNotTheFilesPlace() {
+        #expect(AudioShift.movedApart([-0.0267, -0.0265, -0.0268]) == nil)
+        #expect(AudioShift.movedApart([-0.0267, -0.0265, 0.0100]).map { abs($0 - 0.0365) < 1e-9 } == true)
+        #expect(AudioShift.movedApart([]) == nil)
+    }
+
     /// The helper's output: when its tone's first sample played, and for each flash when its first frame went out and
     /// by which source: macOS's presented time, or where that is 0 the display link's target time.
     @Test func theFlashHelpersLinesGiveItsToneStartAndItsFlashesTimesWithTheirSource() {
