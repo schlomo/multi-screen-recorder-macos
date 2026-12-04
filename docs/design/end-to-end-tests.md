@@ -462,9 +462,10 @@ window rarely when the Mac is busy, as with the mode switch failure
 window (`tart run` without `--no-graphics`). In the full run of 2026-12-04 at
 about 00:30 Europe/Berlin (seed 20261204, a load of 50 to 90) the feed
 again saw the flashes on a one-second grid; the recorder refused the
-test camera in 7 of its 9 runs and saved no wrong value, and saved the
-loopback device's audio input delay within 0.1 ms of the truth in all
-8 runs that played a tone, refusing the silent one.
+test camera in 6 of its 8 runs, saved it right in 2 and wrong in none,
+and saved the loopback device's audio input delay within 0.1 ms of the
+truth in all 5 judged runs that relayed a tone, refusing the silent
+one.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly
