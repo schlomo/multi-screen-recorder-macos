@@ -198,10 +198,10 @@ import Testing
     @Test func eachTonesShiftIsItsSystemAudioOnsetLessItsAimedTimeAndTheTapOffset() {
         let aimed = [5.0, 6.4, 7.7]
         let onsets = [5.0213, 5.4, 6.4210, 7.6894, 7.9]
-        let shifts = AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: 0.0213)
+        let shifts = AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: 0.0213, from: 0)
         #expect(shifts.count == 3)
         #expect(zip(shifts, [0, -0.0003, -0.0319]).allSatisfy { abs($0 - $1) < 1e-9 })
-        #expect(AudioShift.shifts(aimed: [9.0], onsets: onsets, tapOffset: 0.0213).isEmpty, "a tone not heard")
+        #expect(AudioShift.shifts(aimed: [9.0], onsets: onsets, tapOffset: 0.0213, from: 0).isEmpty, "a tone not heard")
         #expect(AudioShift.shifted(shifts).map { abs($0 + 0.0319) < 1e-9 } == true)
         #expect(AudioShift.shifted([0.001, -0.002]) == nil, "within half a frame")
     }
@@ -210,10 +210,19 @@ import Testing
     /// the originals from the third tone on and showed only the relay's copies, 240 ms after the aimed times, while the
     /// loopback device heard every tone 66 ms early (2026-12-04).
     @Test func aToneHeardOnlyLateInTheSystemAudioShifted() {
-        let shifts = AudioShift.shifts(aimed: [5.120, 8.049], onsets: [5.1416, 5.4516, 8.289], tapOffset: 0.0216)
+        let shifts = AudioShift.shifts(aimed: [5.120, 8.049], onsets: [5.1416, 5.4516, 8.289], tapOffset: 0.0216, from: 0)
         #expect(shifts.count == 2)
         #expect(AudioShift.shifted(shifts).map { abs($0 - 0.2184) < 1e-9 } == true)
-        #expect(AudioShift.shifts(aimed: [5.120], onsets: [6.4], tapOffset: 0.0216).isEmpty, "the next tone's is no part of it")
+        #expect(AudioShift.shifts(aimed: [5.120], onsets: [6.4], tapOffset: 0.0216, from: 0).isEmpty, "the next tone's is no part of it")
+    }
+
+    /// A click played before the system audio file starts is no part of it, though the relay's copy of it is: the
+    /// default output is the loopback device, so the system audio carries the relay's copies too, and the recording of
+    /// 2026-12-04 began between a click and its copy 606 ms later.
+    @Test func aClickWhosePlaceIsBeforeTheFileIsNotLookedFor() {
+        let onsets = [9.629, 10.021, 10.629]
+        #expect(AudioShift.shifts(aimed: [9.0, 10.0], onsets: onsets, tapOffset: 0.021, from: 9.5) == [0])
+        #expect(AudioShift.heard(aimed: [9.0, 10.0], onsets: onsets, tapOffset: 0.021, from: 9.5) == [10.021])
     }
 
     /// The helper's output: when its tone's first sample played, and for each flash when its first frame went out and

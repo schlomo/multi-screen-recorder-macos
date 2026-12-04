@@ -37,6 +37,15 @@ import Testing
         #expect(SignalAnalysis.clicks([Float](repeating: 0, count: 100), sampleRate: Self.rate) == [])
     }
 
+    /// The system audio carries each click and the relay's louder copy of it 390 ms later (2026-12-04): with a gap
+    /// shorter than that, both are clicks, where half a second keeps only the louder.
+    @Test func clicksCloserThanTheGapAreOne() {
+        var samples = [Float](repeating: 0, count: 200)
+        samples[10] = 0.9; samples[49] = 1.0
+        #expect(SignalAnalysis.clicks(samples, sampleRate: 100) == [0.49])
+        #expect(SignalAnalysis.clicks(samples, sampleRate: 100, gap: 0.15) == [0.1, 0.49])
+    }
+
     @Test func clickOffsetsPairTheNearestClicks() {
         let offsets = SignalAnalysis.clickOffsets([1, 2, 3], [1.001, 2.002, 9])
         #expect(offsets.count == 2)

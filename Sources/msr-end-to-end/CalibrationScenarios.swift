@@ -269,7 +269,7 @@ extension Driver {
         let rate = stream.sampleRate ?? 48_000
         let onsets = AudioShift.onsets(samples: try media.samples(url, stream: stream.index, sampleRate: rate), sampleRate: Double(rate),
                                        startsAt: stream.firstSampleTime(fileStartsAt: start))
-        return AudioShift.shifted(AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: tapOffset))
+        return AudioShift.shifted(AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: stream.firstSampleTime(fileStartsAt: start)))
     }
 
     /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one
@@ -300,6 +300,8 @@ extension Driver {
         }
 
         var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], systemClicks: [Double] = [], loopbackClicks: [Double] = []
+        var systemShift: Double?
+        let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")
         let screen = files.first { if case .screen = $0.source { true } else { false } }
         let camera = files.first { if case .camera(TestCameraProtocol.camera.uniqueID, _, _, _) = $0.source { true } else { false } }
         if let screen, case .screen(_, _, let screenSize, _) = screen.source, let camera, case .camera(_, _, let cameraSize, _) = camera.source {
@@ -320,45 +322,76 @@ extension Driver {
             if loopback.calibration != "full" || loopback.delay != calibrated.audioInputDelay {
                 failures.append("\(loopback.name): calibration \(loopback.calibration ?? "-") with \(loopback.delay.map { "\($0)" } ?? "no") audio input delay, expected full with \(calibrated.audioInputDelay)")
             }
-            func clicks(_ file: ListedFile) throws -> [Double] {
+            func track(_ file: ListedFile) throws -> ToneCheck.Track? {
                 let url = folder.appending(path: file.name)
                 let probe = try media.probe(url)
-                guard let start = timeOfDay(file), let stream = probe.audio.first else { return [] }
+                guard let start = timeOfDay(file), let stream = probe.audio.first else { return nil }
                 let rate = stream.sampleRate ?? 48_000
                 return ToneCheck.Track(name: file.name, samples: try media.samples(url, stream: stream.index, sampleRate: rate),
-                                       sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start)).clicks
+                                       sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start))
             }
-            systemClicks = try clicks(system)
-            loopbackClicks = try clicks(loopback)
-            lineUp("the clicks of \(loopback.name) against \(system.name)", systemClicks, loopbackClicks,
-                   within: EndToEndValues.microphoneCalibrationTolerance)
+            loopbackClicks = try track(loopback)?.clicks ?? []
+            switch try systemOriginals(track(system), helper: helper) {
+            case .heard(let clicks):
+                systemClicks = clicks
+                lineUp("the clicks of \(loopback.name) against \(system.name)", systemClicks, loopbackClicks,
+                       within: EndToEndValues.microphoneCalibrationTolerance)
+            case .shifted(let shift):
+                systemShift = shift
+                details.append(String(format: "the clicks of %@ against %@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged",
+                                      loopback.name, system.name, shift * 1000))
+            case .unknown(let why):
+                failures.append("the clicks of \(loopback.name) against \(system.name): \(why)")
+            }
         } else {
             failures.append("the recording has no file of \(Machine.loopbackName) or no system audio file to line up")
         }
-        failures += lipSyncFailures(helper: FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? ""),
-                                    cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks, screenFlashes: screenFlashes,
-                                    systemClicks: systemClicks)
+        failures += lipSyncFailures(helper: helper, cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks,
+                                    screenFlashes: screenFlashes, systemShift: systemShift)
         return failures
+    }
+
+    enum SystemClicks {
+        case heard([Double])
+        case shifted(Double)
+        case unknown(String)
+    }
+
+    /// The clicks the system audio file carries of those the flash helper played, without the relay's copies the
+    /// system audio carries too (the default output is the loopback device): each played click's first within
+    /// `AudioShift`'s reach of its place, from clicks found 0.15 s apart, as the copies come up to 0.6 s after.
+    func systemOriginals(_ system: ToneCheck.Track?, helper: FlashHelperOutput) -> SystemClicks {
+        guard let system else { return .unknown("no audio in the system audio file") }
+        guard let toneStart = helper.toneStart, let last = helper.flashes.max() else {
+            return .unknown("the flash helper told no tone start or no flash's time (flash.out)")
+        }
+        guard let tapOffset = calibratedTapOffset else { return .unknown("the audio relay's tap did not hear its marks alike (marks-recording.out)") }
+        let played = (0..<Int((last - toneStart).rounded(.up))).map { timeOfDay(hostTime: toneStart + Double($0)) }
+        let clicks = SignalAnalysis.clicks(system.samples, sampleRate: system.sampleRate, gap: 0.15).map { system.startsAt + $0 }
+        if let shift = AudioShift.shifted(AudioShift.shifts(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt)) {
+            return .shifted(shift)
+        }
+        return .heard(AudioShift.heard(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt))
+    }
+
+    /// A host time as the time of day the recording's timecodes count.
+    func timeOfDay(hostTime: Double) -> Double {
+        let now = Date(), host = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
+        return now.addingTimeInterval(hostTime - host).timeIntervalSince(Calendar.current.startOfDay(for: now))
     }
 
     /// The lip sync check of `lineUpFailures`, on times of day; its numbers go into the run log.
     private func lipSyncFailures(helper: FlashHelperOutput, cameraFlashes: [Double], loopbackClicks: [Double], screenFlashes: [Double],
-                                 systemClicks: [Double]) -> [String] {
+                                 systemShift: Double?) -> [String] {
         let what = "lip sync of \(TestCameraProtocol.camera.name) and \(Machine.loopbackName)"
         guard let toneStart = helper.toneStart, !helper.flashes.isEmpty else {
             return ["\(what): the flash helper told no tone start or no flash's time (flash.out)"]
         }
-        guard let tapOffset = calibratedTapOffset else { return ["\(what): the audio relay's tap did not hear its marks alike (marks-recording.out)"] }
-        // Host time to time of day, as the recording's timecodes count.
-        let now = Date(), host = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
-        let midnight = Calendar.current.startOfDay(for: now)
-        func timeOfDay(_ hostTime: Double) -> Double { now.addingTimeInterval(hostTime - host).timeIntervalSince(midnight) }
-        let clicksPlayed = (0..<Int((helper.flashes.max()! - toneStart).rounded(.up))).map { timeOfDay(toneStart + Double($0)) }
-        let presented = helper.flashes.map(timeOfDay)
+        let presented = helper.flashes.map { timeOfDay(hostTime: $0) }
         let againstScreen = SignalAnalysis.clickOffsets(presented, screenFlashes).sorted()
         details.append("lip sync: each flash's time from " + helper.sources.joined(separator: ", ")
                        + "; the screen file's flashes less those: " + againstScreen.map { String(format: "%+.1f", $0 * 1000) }.joined(separator: ", ") + " ms")
-        if let shift = AudioShift.shifted(AudioShift.shifts(aimed: clicksPlayed, onsets: systemClicks, tapOffset: tapOffset)) {
+        if let shift = systemShift {
             details.append(String(format: "%@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged", what, shift * 1000))
             return []
         }

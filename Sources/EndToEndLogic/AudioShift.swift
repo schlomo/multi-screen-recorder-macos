@@ -24,12 +24,22 @@ public enum AudioShift {
         return found
     }
 
-    /// For each aimed tone heard, its first onset from `reachBefore` before the aimed time plus `tapOffset` to
-    /// `reachAfter` after, less that.
-    public static func shifts(aimed: [Double], onsets: [Double], tapOffset: Double) -> [Double] {
-        aimed.compactMap { time in
-            let expected = time + tapOffset
-            return onsets.first { $0 >= expected - reachBefore && $0 <= expected + reachAfter }.map { $0 - expected }
+    /// For each aimed tone whose place (its aimed time plus `tapOffset`) is at or after `start`, the system audio
+    /// file's first sample, its first onset from `reachBefore` before its place to `reachAfter` after: the relay's
+    /// copy of a tone placed before the file must not count as that tone.
+    public static func heard(aimed: [Double], onsets: [Double], tapOffset: Double, from start: Double) -> [Double] {
+        matches(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: start).map(\.onset)
+    }
+
+    /// Each tone `heard` less its place.
+    public static func shifts(aimed: [Double], onsets: [Double], tapOffset: Double, from start: Double) -> [Double] {
+        matches(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: start).map { $0.onset - $0.place }
+    }
+
+    private static func matches(aimed: [Double], onsets: [Double], tapOffset: Double,
+                                from start: Double) -> [(place: Double, onset: Double)] {
+        aimed.map { $0 + tapOffset }.filter { $0 >= start }.compactMap { place in
+            onsets.first { $0 >= place - reachBefore && $0 <= place + reachAfter }.map { (place, $0) }
         }
     }
 

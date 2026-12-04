@@ -42,11 +42,11 @@ public enum SignalAnalysis {
 
     /// The seconds of each click in `samples`: a click is a run of samples
     /// above half the loudest one, its time the loudest sample in it; runs
-    /// closer than half a second belong to one click.
-    public static func clicks(_ samples: [Float], sampleRate: Double) -> [Double] {
+    /// closer than `gap` seconds belong to one click.
+    public static func clicks(_ samples: [Float], sampleRate: Double, gap seconds: Double = 0.5) -> [Double] {
         guard let loudest = samples.lazy.map(abs).max(), loudest > 0 else { return [] }
         let threshold = loudest / 2
-        let gap = Int(sampleRate / 2)
+        let gap = Int(sampleRate * seconds)
         var clicks: [Double] = []
         var peak: (index: Int, value: Float)?
         for (index, sample) in samples.enumerated() where abs(sample) >= threshold {
