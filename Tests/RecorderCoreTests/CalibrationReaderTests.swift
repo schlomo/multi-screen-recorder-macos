@@ -378,7 +378,8 @@ extension GlobalRecordingLog {
             manifest.files = []
             let noScreen = await measure(manifest, from: 0)
             #expect(noScreen.rows.map(\.result) == [.noScreenRecorded], "\(noScreen.rows)")
-            #expect(noScreen.rows.first?.resultText == "no screen recorded to compare with")
+            // A camera is recorded only with a screen (the recording resolution None records neither), so its screen recording failed.
+            #expect(noScreen.rows.first?.resultText == "the screen recording failed: calibrate again")
             #expect(noScreen.calibration.cameras.isEmpty)
         }
 

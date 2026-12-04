@@ -24,7 +24,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case noTonePlayed
         /// A camera's file is missing or cannot be read.
         case noPictureRecorded
-        /// No screen file was recorded, so a camera or the system audio has nothing to compare with.
+        /// No screen file was recorded, so a camera or the system audio has nothing to compare with: for the system audio a
+        /// recording at the recording resolution None, for a camera a screen recording that failed.
         case noScreenRecorded
         /// A screen file could not be read, so a camera or the system audio has nothing to compare with.
         case screenFileUnreadable
@@ -120,7 +121,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .notPlausible(let delay): "not plausible (\(Self.ms(delay)) ms): calibrate again"
         case .noTonePlayed: "no calibration tone played: the sound output is not built in or wired"
         case .noPictureRecorded: "no picture recorded: calibrate again"
-        case .noScreenRecorded: "no screen recorded to compare with"
+        // A camera is recorded only with a screen, so for it every screen recording failed.
+        case .noScreenRecorded: isCamera ? "the screen recording failed: calibrate again" : "no screen recorded to compare with"
         case .screenFileUnreadable: "a screen file could not be read: calibrate again"
         case .tooFewScreenFlashes: "the screen files show too few flashes: calibrate again"
         case .screensApart: "the screens flashed too far apart: calibrate again"

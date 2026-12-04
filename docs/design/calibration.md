@@ -187,7 +187,8 @@ heard. The Result texts, from `CalibrationResultRow.swift`:
 | `saw the flashes unevenly: keep still and calibrate again` | camera | the regions seeing the flashes first do not follow them together |
 | `the screen files show too few flashes: calibrate again` | camera, system audio | fewer than 6 flashes in the screen files |
 | `the screens flashed too far apart: calibrate again` | camera | the screens disagree by more than 1.25 frames |
-| `no screen recorded to compare with` | camera, system audio | nothing to measure against |
+| `the screen recording failed: calibrate again` | camera | no screen file: a camera is recorded only with a screen, so every screen recording failed |
+| `no screen recorded to compare with` | system audio | an audio-only recording (the recording resolution None) |
 | `a screen file could not be read: calibrate again` | camera, system audio | |
 | `no picture recorded: calibrate again` | camera | its file is missing or unreadable |
 | `heard no calibration tone: is it on and can it hear the speaker?` | microphone | (system audio: `heard no calibration tone`) |
@@ -203,8 +204,10 @@ flashes at one delay, two delays, and unevenly. The owner signed off the
 wizard's and countdown's instructions and "saw no flash" on 2026-12-03,
 and the six newer texts (too few flashes at one delay, two delays,
 unevenly, the slow-camera addition, the screens too far apart, too few
-screen flashes) on 2026-12-04: "the texts are OK". "No screen recorded
-to compare with" for a camera has no sign-off yet.
+screen flashes) on 2026-12-04: "the texts are OK". A camera with no
+screen file says "the screen recording failed: calibrate again" (the
+owner, 2026-12-04: "OK, better"), as a camera is recorded only with a
+screen.
 
 The wizard says: "Point the cameras at you or at a screen, as you would
 for a recording. The screens will flash white about ten times over 20
@@ -747,10 +750,6 @@ screen files.
 
 ### G. Open questions and deferred ideas
 
-- **Result texts: one unsigned.** The owner approved the six newer
-  texts on 2026-12-04 ("the texts are OK"). "No screen recorded to
-  compare with" was not part of that sign-off, and no ruling on it was
-  found.
 - **A wobble of about 1 ms at the 0 ms lower bound** of the picture
   delays was noted in round 2. Raising the lowest delay kept to about
   10 ms was floated and not ruled.
