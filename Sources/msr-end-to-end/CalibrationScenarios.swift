@@ -55,13 +55,13 @@ extension Driver {
 
         var outcome = CalibrationOutcome()
         var tally = CalibrationTally()
-        var reference: (relayDelay: Double, measured: Double)?
+        var reference: (relayDelay: Double, measured: Double, slipped: Bool)?
         for (number, run) in runs.enumerated() {
             try interruption.check()
             let label = number == 0 ? "reference run" : "run \(number)"
-            var seen: [Double] = [], captures = 0, flashTicks: [Int] = []
+            var seen: [Double] = [], captures = 0, flashTicks: [Int] = [], relaySlips = (count: 0, largest: 0.0)
             let calibration = try calibrateOnce(run, number: number, scenario: scenario, home: home, logs: logs, seen: &seen,
-                                                captures: &captures, flashTicks: &flashTicks)
+                                                captures: &captures, flashTicks: &flashTicks, relaySlips: &relaySlips)
             outcome.details.append("calibration \(label): the test camera's feed captured \(captures) screen frames, saw flashes at "
                                    + seen.map(Self.clock).joined(separator: ", "))
             let relayDelay = run.relayDelay
@@ -89,10 +89,12 @@ extension Driver {
                 outcome.failures.append("calibration \(label): no picture delay truth: \(pictures.why ?? "too few flashes marked in the camera file match the screen file's")")
             }
 
+            outcome.details.append(String(format: "calibration %@: the audio relay's time stamps slipped %d times, up to %.1f ms",
+                                          label, relaySlips.count, relaySlips.largest * 1000))
             let heard = (calibration?["microphones"]?.array?.first { $0["uid"]?.string == Machine.loopbackUID }?["audioInputDelay"]?.number)
             if number == 0 {
                 if let heard {
-                    reference = (relayDelay, heard)
+                    reference = (relayDelay, heard, relaySlips.count > 0)
                     outcome.details.append(String(format: "calibration reference run: audio relay %.3f s, %@: audio input delay %.4f s, the reference",
                                                   relayDelay, run.microphone.description, heard))
                 } else {
@@ -107,8 +109,11 @@ extension Driver {
             outcome.details.append(String(format: "calibration %@: audio relay %.3f s, %@, truth %.4f s: %@ %@", label, relayDelay,
                                           run.microphone.description, truth, Self.measured(microphone.measured), microphone.verdict.rawValue))
             if microphone.verdict == .wrong || (calibrates == .thenRecords && microphone.verdict == .refused) {
-                outcome.failures.append(String(format: "calibration %@ (%@): the audio input delay of %@ %@, truth %.4f s", label,
-                                               run.microphone.kind.rawValue, Machine.loopbackName, Self.measured(microphone.measured), truth))
+                // A slip of the relay's time stamps can move its delay (a step of 23 ms mid-run, seen 2026-12-04).
+                let slipped = relaySlips.count > 0 || reference?.slipped == true
+                outcome.failures.append(String(format: "calibration %@ (%@): the audio input delay of %@ %@, truth %.4f s%@", label,
+                                               run.microphone.kind.rawValue, Machine.loopbackName, Self.measured(microphone.measured), truth,
+                                               slipped ? "; the relay slipped in this run or the reference: maybe the rig's" : ""))
             }
             if calibrates == .thenRecords, let pictureDelay = camera?.measured, let audioInputDelay = microphone.measured {
                 outcome.calibrated = Calibrated(run: run, pictureDelay: pictureDelay, audioInputDelay: audioInputDelay)
@@ -165,7 +170,8 @@ extension Driver {
     /// One `msr --debug calibrate --unattended` with the feed and the relay as `run` says, its throwaway folder moved
     /// into the logs: the calibration file it saved, nil when none.
     private func calibrateOnce(_ run: CalibrationRun, number: Int, scenario: Scenario, home: URL, logs: URL,
-                               seen: inout [Double], captures: inout Int, flashTicks: inout [Int]) throws -> JSONValue? {
+                               seen: inout [Double], captures: inout Int, flashTicks: inout [Int],
+                               relaySlips: inout (count: Int, largest: Double)) throws -> JSONValue? {
         let file = home.appending(path: "Library/Application Support/Multi Screen Recorder/calibration.json")
         try? FileManager.default.removeItem(at: file)
         let feed = try TestCameraFeed(pictureDelay: run.pictureDelay, holding: .landscape, effect: run.scene)
@@ -173,7 +179,7 @@ extension Driver {
         defer { feed.stop() }
         defer { seen = feed.flashesSeen; captures = feed.captures; flashTicks = feed.flashTicks }
         let relay = try AudioRelay(delay: run.relayDelay, effect: run.microphone, seed: seed &+ UInt64(number))
-        defer { relay.stop() }
+        defer { relaySlips = relay.slips; relay.stop() }
         try relay.start()
 
         var environment = ProcessInfo.processInfo.environment

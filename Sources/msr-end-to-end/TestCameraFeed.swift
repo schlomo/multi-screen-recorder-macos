@@ -34,6 +34,10 @@ final class TestCameraFeed: @unchecked Sendable {
     private var running = true
     private(set) var ticks = 0
     private(set) var sent = 0
+    /// The ticks the feed did not send, though no trouble asked it to: it fell behind, or its frame could not be made
+    /// or queued (`FrameCounter.failures` names a gap at them the rig's).
+    private var unsentTicks: Set<Int> = []
+    var unsent: Set<Int> { lock.withLock { unsentTicks } }
     /// How many screen frames the feed captured.
     private(set) var captures = 0
     private let capture: ScreenFeed
@@ -122,7 +126,10 @@ final class TestCameraFeed: @unchecked Sendable {
             send(at: t, index: index)
             index += 1
             let behind = Int(((Self.now() - startedAt) / Self.tick).rounded(.down))
-            if behind > index + 2 { index = behind }
+            if behind > index + 2 {
+                lock.withLock { unsentTicks.formUnion(index..<behind) }
+                index = behind
+            }
         }
     }
 
@@ -136,9 +143,12 @@ final class TestCameraFeed: @unchecked Sendable {
             (stallUntil > t, self.holding, self.effect, self.sink, self.camera, self.holdBackUntil)
         }
         lock.withLock { ticks += 1 }
-        guard let sink, !stalled else { return }
+        guard !stalled else { return }
         let size = camera?.activeSize() ?? TestCameraProtocol.landscape
-        guard let sample = frame(at: t, index: index, size: size, holding: holding, effect: effect) else { return }
+        guard let sink, let sample = frame(at: t, index: index, size: size, holding: holding, effect: effect) else {
+            lock.withLock { _ = unsentTicks.insert(index) }
+            return
+        }
         if t < holdBackUntil {
             heldBack.append(sample)
             return
@@ -147,6 +157,7 @@ final class TestCameraFeed: @unchecked Sendable {
             let element = Unmanaged.passRetained(late).toOpaque()
             if CMSimpleQueueEnqueue(sink.queue, element: element) != noErr {
                 Unmanaged<CMSampleBuffer>.fromOpaque(element).release()
+                lock.withLock { _ = unsentTicks.insert(Int(((late.presentationTimeStamp.seconds - startedAt) / Self.tick).rounded())) }
             } else {
                 lock.withLock { sent += 1 }
             }
@@ -286,6 +297,10 @@ final class ScreenFeed: @unchecked Sendable {
     private var running = false
     private let stopped = DispatchSemaphore(value: 0)
 
+    /// Screenshots back to back starved the VM's audio (Core Audio overloads, the calibration tones unheard); one in
+    /// this interval still catches every flash the recorder shows for 0.1 s.
+    static let interval = 1.0 / 15
+
     init(size: ScreenSize) { self.size = size }
 
     func start() throws {
@@ -303,10 +318,13 @@ final class ScreenFeed: @unchecked Sendable {
         try keep(Self.screenshot(filter, configuration))
         lock.withLock { running = true }
         let thread = Thread { [self] in
+            var next = TestCameraFeed.now()
             while lock.withLock({ running }) {
+                next = max(next + Self.interval, TestCameraFeed.now())
                 do { try keep(Self.screenshot(filter, configuration)) } catch {
                     FileHandle.standardError.write(Data("msr-end-to-end: a screenshot for the test camera failed: \(error)\n".utf8))
                 }
+                Thread.sleep(forTimeInterval: max(0, next - TestCameraFeed.now()))
             }
             stopped.signal()
         }

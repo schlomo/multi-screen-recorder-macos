@@ -353,16 +353,21 @@ older than the checkout's. A custom property, `vnsh`, makes a device
 vanish for some milliseconds and come back held landscape or portrait.
 
 **The feed** (`TestCameraFeed`) captures the VM's main screen at
-640 × 360 through ScreenCaptureKit screenshots taken back to back
-(`SCScreenshotManager`), each timed by its stamp on the host clock, as
-a stream starves in the VM (below). On every
+640 × 360 through ScreenCaptureKit screenshots (`SCScreenshotManager`),
+at most one every 1/15 s, so each 0.1 s flash of `msr calibrate` is in
+one, each timed by its stamp on the host clock, as a stream starves in
+the VM (below). On every
 30 fps tick at time t it sends the newest capture shown at or before
 t − D, D the picture delay drawn for the run from `pictureDelays`
 (30 to 300 ms), stamped t: held landscape, the whole screen; held
 portrait, the screen's middle in 9:16, boxed between black bars in a
 landscape frame (D76). Each frame carries a frame counter: the tick's
 number in 16 black and white blocks at the picture's top left, read
-back from the decoded file. Its troubles: a stall (no frames), a hold
+back from the decoded file. A tick the feed did not send, though no
+trouble asked it to (it fell behind under load, or its frame could not
+be made or queued), is kept; a repeat or gap in the file at such ticks
+only is named the rig's (`rig: the feed did not send tick …`), still a
+failure. Its troubles: a stall (no frames), a hold
 back (frames sent late at once, with their own stamps), a turn, a
 vanish, and another app opening the camera in its other format.
 
@@ -397,9 +402,21 @@ scaled and with noise for a microphone effect. The recorder records
 BlackHole as a microphone (`all-inputs`). The VM runs without audio
 pass-through, so its only output is the Apple Virtual Sound Device,
 built in, which `msr calibrate` counts as wired, so it measures the
-microphones. An aggregate holding BlackHole itself put the relayed
-sound into the recorded system audio (tried 2026-12-04); with BlackHole
-written apart it is not in it. The relay runs only in the calibration
+microphones. The recorder's system audio records every process's
+sound, so the relayed sound is in it too: each calibration tone a
+second time, the relay delay later, and a noise effect's noise
+(2026-12-04, read from the kept recordings); the system audio is not
+judged, but its row in a calibration run may disagree or be refused.
+The relay counts its slips (`AudioRelayLine.slips`): a block on either
+side whose time stamp is more than 1 ms from where the one before
+ended. Under host load it slipped 0 to 22 times a run, up to 119 ms,
+and twice its delay then stepped and stayed: the loopback's tones at
++0.331 s for 3 and +0.308 s for the next 7, and at +0.433 s for 2 and
++0.393 s for the next 8 (no feed running), each a perfect match, the
+step right after a Core Audio overload. So a wrong audio input delay in
+a run whose relay slipped, or whose reference's did, says `maybe the
+rig's`; a slip alone does not move the delay (a reference with 18 slips
+measured all 10 tones at the truth). The relay runs only in the calibration
 scenarios. While it runs, Core Audio adds an input of its own,
 `CADefaultDeviceAggregate-<pid>-0`, which `all-inputs` records.
 
@@ -507,17 +524,23 @@ Its picture delay is measured against its aimed flash times, and in
 the VM the screen files showed the flashes 27 to 60 ms after those
 (both runs, every flash, read from the kept recordings), so the saved
 value is the picture-against-picture delay plus the screen files' lag.
-Whether the screen files' lag is the VM's stream (above) or also on a
-real Mac is not known. `calibration-fuzz` on that truth (seeds
+The owner's Mac shows the same lag (kept run of 2026-12-03 21:25: 16
+to 49 ms and 25 to 65 ms on its two screens), so the recorder is to
+measure a camera against the screen files' flashes (calibration round
+6). `calibration-fuzz` on that truth (seeds
 20261204, 11, 12, about 02:40 to 03:00, load 26 to 51): of 18 camera
 runs 5 right, 1 refused, 12 wrong, the wrong ones saved 42 to 66 ms
 above the truth and the right ones 20 to 27 ms, the direction of the screen files' lag. In about
 half the runs the recorder's own calibration tones were heard neither in
-the system audio nor through the relay (0 to 3 of 10), the reference
-run among them, so then no microphone was judged; the pre-screenshot
-runs of the same seeds heard them. Why is not known: pacing the
-screenshots to one a tick at a lower priority did not change it (seed
-12).
+the system audio nor through the relay (0 to 3 of 10). The cause is the
+VM's audio stalling [KNOWN: 2026-12-04 03:00 to 03:40, seed 12, host
+load 13 to 75]: the tones were scheduled on time and the engine ran (a
+trace), yet nothing reached either capture, and Core Audio logged
+overloads up to 245 a run, its real-time thread up to 1.8 s late (5 s
+in a run without the feed): [ASSUMED: a real-time thread that late
+means the VM itself was not run] the host's load. A run with the
+feed's screenshots off lost tones too (one of 6). The feed now takes at
+most 15 screenshots a second, which costs the truth nothing.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly

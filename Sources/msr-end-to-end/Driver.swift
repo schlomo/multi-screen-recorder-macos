@@ -283,8 +283,10 @@ final class Driver {
         }
         relay?.stop()
         relay = nil
+        var unsent: Set<Int> = []
         if let fed = feed {
             fed.stop()
+            unsent = fed.unsent
             details.append(String(format: "test camera: picture delay %.3f s (seed %llu), %d of %d ticks sent", fed.pictureDelay, seed, fed.sent, fed.ticks))
             feed = nil
         }
@@ -294,7 +296,8 @@ final class Driver {
         tone = nil
 
         var failures = try assertions(scenario, recorder: recorder, output: output, logs: logs, ownScreenCount: ownScreenCount,
-                                      happened: happened, cameraActions: cameraActions, stoppedAt: stoppedAt, calibrated: calibrated)
+                                      happened: happened, cameraActions: cameraActions, stoppedAt: stoppedAt, calibrated: calibrated,
+                                      unsent: unsent)
         if let recording = lastRecording {
             do {
                 try Review(scratch: scratch, scenario: scenario.name, media: media)
@@ -378,7 +381,8 @@ final class Driver {
     private func assertions(
         _ scenario: Scenario, recorder: ChildProcess, output: URL, logs: URL, ownScreenCount: Int,
         happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)],
-        cameraActions: [(asked: Date, done: Date, action: CameraAction)], stoppedAt: Date, calibrated: Calibrated?
+        cameraActions: [(asked: Date, done: Date, action: CameraAction)], stoppedAt: Date, calibrated: Calibrated?,
+        unsent: Set<Int>
     ) throws -> [String] {
         var failures: [String] = []
         let expectedExit: ChildProcess.ExitStatus = scenario.stop == .kill ? .signalled(SIGKILL) : .exited(0)
@@ -493,7 +497,7 @@ final class Driver {
                 guard case .camera(TestCameraProtocol.camera.uniqueID, _, let size, _) = file.source, size.count == 2 else { continue }
                 let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: size[0], height: size[1]))
                 let blocks = try media.strip(folder.appending(path: file.name), crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
-                failures += FrameCounter.failures(blocks.map(FrameCounter.read), file: file.name)
+                failures += FrameCounter.failures(blocks.map(FrameCounter.read), file: file.name, unsent: unsent)
             }
         }
         if scenario.playsTone {

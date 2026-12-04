@@ -15,6 +15,14 @@ public struct AudioRelayLine: Sendable {
     private var written = 0
     private var latest: (index: Int, time: Double)?
     private var noiseState: UInt64
+    /// Where the next block on each side should start, by the one before.
+    private var nextWrite: Double?
+    private var nextRead: Double?
+    /// How many blocks started more than `slipTolerance` from where the one before ended, and the largest such step:
+    /// the relay's delay may have moved then.
+    public private(set) var slips = 0
+    public private(set) var largestSlip = 0.0
+    static let slipTolerance = 0.001
 
     public init(delay: Double, sampleRate: Double, gain: Float, noise: Float, seed: UInt64, longestBlock: Int = 8192) {
         precondition(delay >= 0, "a delay is never negative")
@@ -29,6 +37,7 @@ public struct AudioRelayLine: Sendable {
 
     /// Keeps `frames` mono samples the tap heard, the first at host time `time` (seconds).
     public mutating func write(_ input: UnsafePointer<Float>, frames: Int, at time: Double) {
+        nextWrite = check(time, against: nextWrite, frames: frames)
         let count = buffer.count, written = self.written
         buffer.withUnsafeMutableBufferPointer { ring in
             for frame in 0..<frames { ring[(written + frame) % count] = input[frame] }
@@ -40,6 +49,7 @@ public struct AudioRelayLine: Sendable {
     /// Writes `frames` samples to be played from host time `time` on: each the sample heard `delay` before, scaled,
     /// with noise; silence where nothing was heard then or it is no longer kept.
     public mutating func read(_ output: UnsafeMutablePointer<Float>, frames: Int, at time: Double) {
+        nextRead = check(time, against: nextRead, frames: frames)
         let count = buffer.count, written = self.written, gain = self.gain, noise = self.noise
         var state = noiseState
         let first = latest.map { $0.index + Int(((time - delay - $0.time) * sampleRate).rounded()) }
@@ -54,6 +64,15 @@ public struct AudioRelayLine: Sendable {
             }
         }
         noiseState = state
+    }
+
+    /// Counts a slip when the block does not start at `next`; where the following block should start.
+    private mutating func check(_ time: Double, against next: Double?, frames: Int) -> Double {
+        if let next, abs(time - next) > Self.slipTolerance {
+            slips += 1
+            largestSlip = max(largestSlip, abs(time - next))
+        }
+        return time + Double(frames) / sampleRate
     }
 
     /// Evenly between -1 and 1, from a xorshift generator: no lock, no allocation.

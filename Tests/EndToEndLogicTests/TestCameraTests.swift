@@ -66,6 +66,15 @@ import Testing
         ])
     }
 
+    /// A tick the feed never sent leaves the recorder nothing but the frame before, then the next: the rig's gap.
+    @Test func theFrameCounterTellsTheFeedsGapFromTheRecorders() {
+        #expect(FrameCounter.failures([189, 190, 190, 192, 193, 193], file: "f", unsent: [191, 65536 + 3]) == [
+            "f: frame 2 shows tick 190 after 190, a repeat: rig: the feed did not send tick 191",
+            "f: frame 3 shows tick 192 after 190, a gap of 1: rig: the feed did not send tick 191",
+            "f: frame 5 shows tick 193 after 193, a repeat",
+        ])
+    }
+
     @Test func theSameSeedDrawsTheSameAndEachStreamItsOwn() {
         var first = SeededDraws(seed: 42, stream: "camera"), again = SeededDraws(seed: 42, stream: "camera")
         var other = SeededDraws(seed: 42, stream: "camera-stall")
@@ -137,6 +146,22 @@ import Testing
         var heard = [Float](repeating: 0, count: 1000)
         noisy.read(&heard, frames: 1000, at: 5)
         #expect(heard.allSatisfy { abs($0) <= 0.1 } && heard.contains { abs($0) > 0.05 })
+    }
+
+    /// A block whose time stamp is not where the one before ended (a cycle lost or re-timed under load) can move the
+    /// relay's delay: the line counts such slips on either side, and the largest, so a run is not judged on them.
+    @Test func theAudioRelayLineCountsTheSlipsOfItsTimeStamps() {
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 1, noise: 0, seed: 1, longestBlock: 4)
+        var output = [Float](repeating: 0, count: 4)
+        line.write([1, 2, 3, 4], frames: 4, at: 1.0)
+        line.write([1, 2, 3, 4], frames: 4, at: 1.4)
+        line.read(&output, frames: 4, at: 2.0)
+        line.read(&output, frames: 4, at: 2.4)
+        #expect(line.slips == 0)
+        line.write([1, 2, 3, 4], frames: 4, at: 1.8 + 0.023)
+        line.read(&output, frames: 4, at: 2.8 - 0.01)
+        #expect(line.slips == 2)
+        #expect(abs(line.largestSlip - 0.023) < 1e-9)
     }
 
     @Test func eachMicrophoneEffectIsItsKind() {

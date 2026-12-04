@@ -127,7 +127,10 @@ public enum FrameCounter {
     }
 
     /// One line per frame whose counter is not one more than the frame before's: a repeated frame or a gap.
-    public static func failures(_ values: [Int?], file: String) -> [String] {
+    /// `unsent`: the ticks the feed did not send (their numbers, any size): a repeat or gap only at those is the rig's.
+    public static func failures(_ values: [Int?], file: String, unsent: Set<Int> = []) -> [String] {
+        let modulus = 1 << bits
+        let unsent = Set(unsent.map { $0 % modulus })
         var failures: [String] = []
         for index in values.indices.dropFirst() {
             guard let value = values[index], let previous = values[index - 1] else {
@@ -135,7 +138,13 @@ public enum FrameCounter {
                 continue
             }
             let step = (value - previous + (1 << bits)) % (1 << bits)
-            if step != 1 { failures.append("\(file): frame \(index) shows tick \(value) after \(previous), \(step == 0 ? "a repeat" : "a gap of \(step - 1)")") }
+            guard step != 1 else { continue }
+            var line = "\(file): frame \(index) shows tick \(value) after \(previous), \(step == 0 ? "a repeat" : "a gap of \(step - 1)")"
+            let missing = (1...max(step - 1, 1)).map { (previous + $0) % modulus }
+            if missing.allSatisfy(unsent.contains) {
+                line += ": rig: the feed did not send tick" + (missing.count == 1 ? " " : "s ") + missing.map(String.init).joined(separator: ", ")
+            }
+            failures.append(line)
         }
         return failures
     }
