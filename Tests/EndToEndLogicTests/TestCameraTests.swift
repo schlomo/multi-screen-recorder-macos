@@ -87,6 +87,15 @@ import Testing
         #expect(zero.next() == 0xE220_A839_7B1D_CDAF)
     }
 
+    /// The recording after calibration lines up only what a delay moves by more than the tolerance: with a picture
+    /// delay of one frame (seed 11, 2026-12-04) a delay not applied in the camera file still lined up.
+    @Test func theRecordedRunsDelaysAreLargeEnoughThatOneNotAppliedShows() {
+        #expect(EndToEndValues.recordedFeedDelays.lowerBound > 2 * EndToEndValues.cameraCalibrationTolerance)
+        #expect(EndToEndValues.recordedRelayDelays.lowerBound > 2 * EndToEndValues.microphoneCalibrationTolerance)
+        #expect(EndToEndValues.feedDelays.contains(EndToEndValues.recordedFeedDelays.lowerBound))
+        #expect(EndToEndValues.relayDelays.contains(EndToEndValues.recordedRelayDelays.lowerBound))
+    }
+
     @Test func aFeedFrameShowsTheNewestCaptureAtOrBeforeItsTimeLessTheDelay() {
         let captured = [1.0, 1.033, 1.066]
         #expect(FeedFrameSchedule.shown(at: 0.99, captured: captured) == nil)

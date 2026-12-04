@@ -34,16 +34,16 @@ extension Driver {
     /// The scenario's runs, each into `home`'s calibration file, deleted before.
     func calibrationRuns(_ scenario: Scenario, _ calibrates: Scenario.Calibrates, home: URL, logs: URL,
                          draws: inout SeededDraws) throws -> CalibrationOutcome {
-        func drawnRun(scene: SceneEffect.Kind?, microphone: MicrophoneEffect.Kind) -> CalibrationRun {
-            CalibrationRun(feedDelay: draws.rounded(in: EndToEndValues.feedDelays),
-                           relayDelay: draws.rounded(in: EndToEndValues.relayDelays),
+        func drawnRun(scene: SceneEffect.Kind?, microphone: MicrophoneEffect.Kind, recorded: Bool = false) -> CalibrationRun {
+            CalibrationRun(feedDelay: draws.rounded(in: recorded ? EndToEndValues.recordedFeedDelays : EndToEndValues.feedDelays),
+                           relayDelay: draws.rounded(in: recorded ? EndToEndValues.recordedRelayDelays : EndToEndValues.relayDelays),
                            scene: scene.map { SceneEffect.draw($0, using: &draws) },
                            microphone: MicrophoneEffect.draw(microphone, using: &draws))
         }
         var runs = [drawnRun(scene: nil, microphone: .clean)]
         switch calibrates {
         case .thenRecords:
-            runs.append(drawnRun(scene: nil, microphone: .clean))
+            runs.append(drawnRun(scene: nil, microphone: .clean, recorded: true))
         case .fuzz(let count):
             // Each run the next kind from a drawn start, so runs of different seeds cover every kind.
             let scenes = SceneEffect.Kind.allCases, microphones = MicrophoneEffect.Kind.allCases

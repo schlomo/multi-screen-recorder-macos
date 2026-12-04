@@ -61,6 +61,11 @@ public enum EndToEndValues {
     public static let feedDelays = 0.030...0.300
     /// The audio relay's delay a run draws, in seconds, before the relay's own latency: the loopback device's audio input delay is it and that latency.
     public static let relayDelays = 0.0...0.600
+    /// The feed and relay delays of `calibration`'s last run, whose values the recording after it uses: at least
+    /// 3 frames, so a delay the recording does not apply, or applies twice, moves its flashes or clicks by more than
+    /// the line-up's tolerance.
+    public static let recordedFeedDelays = 0.100...0.300
+    public static let recordedRelayDelays = 0.100...0.600
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5
     /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.
