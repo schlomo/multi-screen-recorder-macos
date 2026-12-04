@@ -10,9 +10,11 @@ built, reviewed in rounds and merged on the branch; read
 (intent, history, what was tried and ruled out). Left before ready:
 the calibration-fuzz on 3 seeds and the full
 suite on the merged head; one top-tier delta review of everything
-after 590e83d; a live `msr calibrate` on the owner's Mac (expected
-BRIO about 67 ms, Osmo about 167 ms; older calibration files hold
-camera values 16 to 65 ms too long: calibrate again); the PR
+after 590e83d; a live `msr calibrate` on the owner's Mac (older
+calibration files hold camera values measured against the aimed
+times, longer by the screens' lag: calibrate again), then a clap test
+on a recording with the new values (camera picture against microphone
+sound; the last one, 2026-12-02, predates the screen-file reference); the PR
 description rewritten from the diff; one green full end-to-end run on
 an idle Mac (the owner lends the laptop; ClamXAV paused, no aerial
 wallpaper, no local builds or labs running: host load stalls the VM's
@@ -76,10 +78,11 @@ Still open from D34: what AGC does and whether it is on in auto mode;
 
 - **Item 22, A/V sync by measured delays** (D94, revived by the owner
   2026-12-02, branch `camera-calibration`): a calibration run measures
-  each camera's picture delay and each microphone's audio input delay
-  against the screen files' flashes (16 to 65 ms after the aimed
-  times on the owner's screens), and the system audio's delay against
-  the same flashes; a calibrated camera's frames and a calibrated
+  each camera's picture delay against the screen files' flashes (16
+  to 65 ms after the aimed times on the owner's screens), each
+  microphone's audio input delay against the calibration tones' aimed
+  times, and the system audio's delay against the screen files'
+  flashes; a calibrated camera's frames and a calibrated
   input's or the system audio's sound are shifted in their files, the
   guide track's zero stays the earliest input (D80), every file starts
   at the common start and ends at the stop moment, and start cues
