@@ -353,8 +353,9 @@ older than the checkout's. A custom property, `vnsh`, makes a device
 vanish for some milliseconds and come back held landscape or portrait.
 
 **The feed** (`TestCameraFeed`) captures the VM's main screen at
-640 × 360 through ScreenCaptureKit, taking a frame as the recorder
-does: complete ones only, timed by when they were shown. On every
+640 × 360 through ScreenCaptureKit screenshots taken back to back
+(`SCScreenshotManager`), each timed by its stamp on the host clock, as
+a stream starves in the VM (below). On every
 30 fps tick at time t it sends the newest capture shown at or before
 t − D, D the picture delay drawn for the run from `pictureDelays`
 (30 to 300 ms), stamped t: held landscape, the whole screen; held
@@ -472,6 +473,33 @@ diagnostic run of 2026-12-03 found the test camera's flashes 0.03 to
 0.17 s after the screen file's at a picture delay of 0.162 s, sooner
 than the feed can show them, so the screen file's flash or the feed's
 capture time is late at times; which one is not known.
+
+**The cause, and the screenshot feed** [KNOWN: the probe VM,
+2026-12-04 from about 01:00 to 02:30 Europe/Berlin, a host load of 20
+to 95 on 12 cores; no idle window could be had]: a ScreenCaptureKit
+stream of the main screen delivered 29 to 47 complete frames in 10 s
+and saw 0 to 2 of the flash helper's 6 to 7 flashes, at every capture
+size tried (160 × 90 to 1024 × 768), queue depth 3 to 8, 30 or 60 fps,
+with `--no-graphics` (load 32 to 36) and with a window (load about
+26), and with the flash drawn by a layer or on a forced display alike.
+Screenshots taken back to back saw all 7 flashes in 10 s at 120 to 408
+shots (12 to 41 a second), each stamped 10 to 20 ms before it was
+handed on (one at a load of 80: 390 ms), with and without a window. So
+the stream, not the window server, starves; why is not known. The feed
+now takes screenshots and sees every flash. `msr record` capturing
+another process's window (above) uses a stream too, so it may starve
+the same way in the VM; not tried.
+
+**Left open: the camera's truth** [KNOWN: the `calibration` and
+`calibration-fuzz` runs of 2026-12-04 from about 01:15 to 02:00
+Europe/Berlin, seeds 7, 20261204, 11 and 12, recorder of 08b6dea, loads
+of 6 to 53]: every picture delay saved was 27 to 71 ms above the
+feed's D, the truth the driver judges by, so each was judged wrong
+(tolerance one frame). The feed's own lag is in it: its flashes came
+5 to 38 ms after the recorder's aimed times, and its tick waits up to a
+frame for the next capture. Stamped with the time each screenshot was
+asked for instead, the excess fell to 22 and 42 ms (seed 7). Whether
+the truth is to take in the feed's measured lag is not decided.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly
