@@ -343,6 +343,17 @@ import Testing
         #expect(tally.lines == ["audio input noise: 0 right, 0 refused, 1 wrong", "camera dark: 1 right, 1 refused, 0 wrong"])
     }
 
+    /// Where the camera file shows each flash's feed frame against where the feed stamped it: the median of the
+    /// differences, each frame paired by its number, so a frame the counter never shows drops out and moves no other.
+    @Test func eachFeedFrameIsPlacedAgainstItsOwnStamp() {
+        let counters: [Int?] = [10, 11, nil, 13, 14, 15]
+        let times = [1.0, 1.0333, 1.0667, 1.1, 1.1333, 1.1667]
+        let placed = PictureDelayTruth.placement(ofFeedFrames: [11, 12, 15], stamps: [0.9333, 0.9667, 1.0667],
+                                                 counters: counters, times: times)
+        #expect(placed.map { abs($0 - 0.1) < 1e-9 } == true, "frame 12 shown first as 13: 1.1 less 0.9667, the median of 0.1, 0.1333, 0.1")
+        #expect(PictureDelayTruth.placement(ofFeedFrames: [99], stamps: [5], counters: counters, times: times) == nil)
+    }
+
     /// A check the rig skipped is no pass: below the least judged, the scenario fails and names the skips.
     @Test func tooFewJudgedFailsNamingTheSkips() {
         var count = JudgedCount(.microphoneRuns)
