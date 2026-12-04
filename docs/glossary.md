@@ -953,11 +953,12 @@ dip, a dark or a lit room.
 What the audio relay does to the sound it plays: clean, noise, a low
 level or silence.
 
-## Reference run
+## Tap offset
 
-The first, clean calibration run of a calibration scenario: its saved
-audio input delay, less its relay delay, is the truth the later runs'
-are judged against.
+How much later the audio relay's tap stamps a sound than the default
+output plays it, measured each calibration run from the relay's marks:
+a few clicks another process plays at known output time stamps. The
+audio input delay's truth is the relay delay plus it.
 
 ## Flash helper
 

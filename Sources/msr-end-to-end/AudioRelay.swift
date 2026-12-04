@@ -64,6 +64,9 @@ final class AudioRelay {
     /// How often its devices' time stamps slipped, and the largest step (`AudioRelayLine.slips`).
     var slips: (count: Int, largest: Double) { line.mutex.withLock { ($0.slips, $0.largestSlip) } }
 
+    /// When each loud sound the tap heard started (`AudioRelayLine.onsets`).
+    var onsets: [Double] { line.mutex.withLock { $0.onsets } }
+
     func start() throws {
         let line = self.line
         try add(aggregate) { input, inputTime, _, _ in

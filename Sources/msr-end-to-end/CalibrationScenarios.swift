@@ -5,9 +5,9 @@ import Foundation
 /// the test camera fed at a drawn picture delay, the audio relay playing into the loopback device at a drawn delay,
 /// each saved value judged against the truth. The picture delay's truth is picture against picture in the run's own
 /// recording: the camera file's frames the feed marked as first showing each flash, less the screen file's flashes
-/// (`PictureDelayTruth`), as the feed's own delay leaves out its capture's lag; the audio input delay's is
-/// the reference run's value moved by the difference of the relay's delays, as only the recorder knows when it aimed
-/// its tones (the recording on full calibration checks the absolute line-up).
+/// (`PictureDelayTruth`), as the feed's own delay leaves out its capture's lag; the audio input delay's is the
+/// relay's delay plus how much later its tap stamps what it hears than the output plays it, measured each run from
+/// the relay's marks (`TapOffset`).
 extension Driver {
     struct CalibrationRun {
         var pictureDelay: Double
@@ -30,7 +30,7 @@ extension Driver {
         var calibrated: Calibrated?
     }
 
-    /// The reference run and the scenario's further runs, each into `home`'s calibration file, deleted before.
+    /// The scenario's runs, each into `home`'s calibration file, deleted before.
     func calibrationRuns(_ scenario: Scenario, _ calibrates: Scenario.Calibrates, home: URL, logs: URL,
                          draws: inout SeededDraws) throws -> CalibrationOutcome {
         func drawnRun(scene: SceneEffect.Kind?, microphone: MicrophoneEffect.Kind) -> CalibrationRun {
@@ -55,13 +55,14 @@ extension Driver {
 
         var outcome = CalibrationOutcome()
         var tally = CalibrationTally()
-        var reference: (relayDelay: Double, measured: Double, slipped: Bool)?
         for (number, run) in runs.enumerated() {
             try interruption.check()
-            let label = number == 0 ? "reference run" : "run \(number)"
+            let label = "run \(number)"
             var seen: [Double] = [], captures = 0, flashTicks: [Int] = [], relaySlips = (count: 0, largest: 0.0)
+            var tapOffset: Double?
             let calibration = try calibrateOnce(run, number: number, scenario: scenario, home: home, logs: logs, seen: &seen,
-                                                captures: &captures, flashTicks: &flashTicks, relaySlips: &relaySlips)
+                                                captures: &captures, flashTicks: &flashTicks, relaySlips: &relaySlips,
+                                                tapOffset: &tapOffset)
             outcome.details.append("calibration \(label): the test camera's feed captured \(captures) screen frames, saw flashes at "
                                    + seen.map(Self.clock).joined(separator: ", "))
             let relayDelay = run.relayDelay
@@ -91,29 +92,21 @@ extension Driver {
 
             outcome.details.append(String(format: "calibration %@: the audio relay's time stamps slipped %d times, up to %.1f ms",
                                           label, relaySlips.count, relaySlips.largest * 1000))
-            let heard = (calibration?["microphones"]?.array?.first { $0["uid"]?.string == Machine.loopbackUID }?["audioInputDelay"]?.number)
-            if number == 0 {
-                if let heard {
-                    reference = (relayDelay, heard, relaySlips.count > 0)
-                    outcome.details.append(String(format: "calibration reference run: audio relay %.3f s, %@: audio input delay %.4f s, the reference",
-                                                  relayDelay, run.microphone.description, heard))
-                } else {
-                    outcome.failures.append("calibration reference run: no audio input delay saved for \(Machine.loopbackName) from the clean audio relay, so no microphone is judged")
-                }
+            guard let tapOffset else {
+                outcome.failures.append("calibration \(label): the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
                 continue
             }
-            guard let ref = reference else { continue }
-            let truth = ref.measured + relayDelay - ref.relayDelay
+            let truth = relayDelay + tapOffset
             let microphone = CalibrationJudge.microphone(calibration, uid: Machine.loopbackUID, truth: truth)
             tally.add("audio input \(run.microphone.kind.rawValue)", microphone.verdict)
-            outcome.details.append(String(format: "calibration %@: audio relay %.3f s, %@, truth %.4f s: %@ %@", label, relayDelay,
-                                          run.microphone.description, truth, Self.measured(microphone.measured), microphone.verdict.rawValue))
+            outcome.details.append(String(format: "calibration %@: audio relay %.3f s, its tap %+.1f ms, %@, truth %.4f s: %@ %@", label, relayDelay,
+                                          tapOffset * 1000, run.microphone.description, truth, Self.measured(microphone.measured), microphone.verdict.rawValue))
             if microphone.verdict == .wrong || (calibrates == .thenRecords && microphone.verdict == .refused) {
                 // A slip of the relay's time stamps can move its delay (a step of 23 ms mid-run, seen 2026-12-04).
-                let slipped = relaySlips.count > 0 || reference?.slipped == true
+                let slipped = relaySlips.count > 0
                 outcome.failures.append(String(format: "calibration %@ (%@): the audio input delay of %@ %@, truth %.4f s%@", label,
                                                run.microphone.kind.rawValue, Machine.loopbackName, Self.measured(microphone.measured), truth,
-                                               slipped ? "; the relay slipped in this run or the reference: maybe the rig's" : ""))
+                                               slipped ? "; the relay slipped in this run: maybe the rig's" : ""))
             }
             if calibrates == .thenRecords, let pictureDelay = camera?.measured, let audioInputDelay = microphone.measured {
                 outcome.calibrated = Calibrated(run: run, pictureDelay: pictureDelay, audioInputDelay: audioInputDelay)
@@ -171,7 +164,7 @@ extension Driver {
     /// into the logs: the calibration file it saved, nil when none.
     private func calibrateOnce(_ run: CalibrationRun, number: Int, scenario: Scenario, home: URL, logs: URL,
                                seen: inout [Double], captures: inout Int, flashTicks: inout [Int],
-                               relaySlips: inout (count: Int, largest: Double)) throws -> JSONValue? {
+                               relaySlips: inout (count: Int, largest: Double), tapOffset: inout Double?) throws -> JSONValue? {
         let file = home.appending(path: "Library/Application Support/Multi Screen Recorder/calibration.json")
         try? FileManager.default.removeItem(at: file)
         let feed = try TestCameraFeed(pictureDelay: run.pictureDelay, holding: .landscape, effect: run.scene)
@@ -181,6 +174,7 @@ extension Driver {
         let relay = try AudioRelay(delay: run.relayDelay, effect: run.microphone, seed: seed &+ UInt64(number))
         defer { relaySlips = relay.slips; relay.stop() }
         try relay.start()
+        tapOffset = try relayTapOffset(relay, logs: logs, name: "marks-\(number)")
 
         var environment = ProcessInfo.processInfo.environment
         environment["HOME"] = home.path
@@ -205,6 +199,22 @@ extension Driver {
         }
         let calibration = FileManager.default.fileExists(atPath: file.path) ? try JSONValue(json: Data(contentsOf: file)) : nil
         return calibration
+    }
+
+    /// How much later the relay's tap stamps what it hears than the default output plays it, from the marks the
+    /// `marks` helper plays (`TapOffset`); nil when it did not hear them alike.
+    private func relayTapOffset(_ relay: AudioRelay, logs: URL, name: String) throws -> Double? {
+        let marks = try ChildProcess(executable: ownExecutable, arguments: ["marks"], environment: ProcessInfo.processInfo.environment,
+                                     standardOutput: logs.appending(path: "\(name).out"), standardError: logs.appending(path: "\(name).err"))
+        try restorer.started(marks, stopSignal: SIGTERM)
+        defer { try? restorer.ended(marks) }
+        guard marks.wait(seconds: 10, interrupted: { interruption.happened }) else {
+            marks.signal(SIGKILL)
+            try interruption.check()
+            throw DriverError("the relay's marks did not end within 10 s")
+        }
+        guard marks.exit == .exited(0) else { throw DriverError("the relay's marks ended with \(marks.exit.map { "\($0)" } ?? "no status"): \(marks.errors())") }
+        return TapOffset.measure(played: marks.output().split(separator: "\n").compactMap { Double($0) }, heard: relay.onsets)
     }
 
     /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one

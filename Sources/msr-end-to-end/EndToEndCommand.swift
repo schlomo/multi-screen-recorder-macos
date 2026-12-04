@@ -14,7 +14,7 @@ struct EndToEndCommand: ParsableCommand {
             """,
         subcommands: [
             Run.self, AppWindowsCommand.self, Restore.self, State.self, VirtualScreenCommand.self, SwitchMode.self,
-            InstallTestCamera.self, TestCameraCommand.self, FlashHelper.self,
+            InstallTestCamera.self, TestCameraCommand.self, FlashHelper.self, RelayMarks.self,
         ],
         defaultSubcommand: Run.self)
 

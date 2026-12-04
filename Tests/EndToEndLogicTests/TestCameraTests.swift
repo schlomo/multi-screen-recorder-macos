@@ -164,6 +164,28 @@ import Testing
         #expect(abs(line.largestSlip - 0.023) < 1e-9)
     }
 
+    /// The tap stamps what it hears about 21 ms later than the output plays it (once 11 ms earlier, measured
+    /// 2026-12-04): the line keeps when each loud sound starts by the tap's time stamps, to measure that per start.
+    @Test func theAudioRelayLineKeepsWhenEachLoudSoundStarts() {
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 1, noise: 0, seed: 1, longestBlock: 4)
+        line.write([0, 0.1, 0.9, 0.9], frames: 4, at: 1.0)
+        line.write([0.9, 0.9, 0.9, 0.9], frames: 4, at: 1.4)
+        line.write([-0.9, 0, 0, 0], frames: 4, at: 1.8)
+        #expect(line.onsets == [1.2], "a sound starts only after silence")
+        line.write([0, 0, 0, 0], frames: 4, at: 2.2)
+        line.write([0, 0.9, 0, 0], frames: 4, at: 2.6)
+        #expect(line.onsets == [1.2, 2.7])
+    }
+
+    @Test func theTapOffsetIsWhenTheTapHeardEachMarkLessWhenItWasPlayed() {
+        let played = [10.0, 10.25, 10.5, 10.75]
+        #expect(TapOffset.measure(played: played, heard: [9.0] + played.map { $0 + 0.0213 } + [12.0]).map { abs($0 - 0.0213) < 1e-9 } == true)
+        #expect(TapOffset.measure(played: played, heard: played.map { $0 - 0.0108 }).map { abs($0 + 0.0108) < 1e-9 } == true)
+        #expect(TapOffset.measure(played: played, heard: played.dropLast().map { $0 + 0.0213 }) == nil, "a mark unheard")
+        #expect(TapOffset.measure(played: played, heard: [10.0213, 10.2713, 10.5233, 10.7713]) == nil, "the marks disagree by 2 ms")
+        #expect(TapOffset.measure(played: [], heard: []) == nil)
+    }
+
     @Test func eachMicrophoneEffectIsItsKind() {
         var draws = SeededDraws(seed: 3)
         #expect(MicrophoneEffect.draw(.clean, using: &draws) == MicrophoneEffect(kind: .clean, gain: 1, noise: 0))

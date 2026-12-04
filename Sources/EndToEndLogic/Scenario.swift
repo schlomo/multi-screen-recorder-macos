@@ -91,9 +91,9 @@ public struct Scenario: Sendable {
     public var calibrates: Calibrates?
 
     public enum Calibrates: Sendable, Equatable {
-        /// A reference run and one more, clean, then the recording on full calibration, a flash and a click lined up.
+        /// Two runs, clean, then the recording on full calibration, a flash and a click lined up.
         case thenRecords
-        /// A reference run and this many more, each with a scene effect and a microphone effect; no recording.
+        /// A clean run and this many more, each with a scene effect and a microphone effect; no recording.
         case fuzz(runs: Int)
     }
 

@@ -23,6 +23,13 @@ public struct AudioRelayLine: Sendable {
     public private(set) var slips = 0
     public private(set) var largestSlip = 0.0
     static let slipTolerance = 0.001
+    /// When each loud sound the tap heard started, by its time stamps: one at `loud` or more after `quiet` seconds
+    /// below it; at most `onsetCapacity`, so keeping one never allocates.
+    public private(set) var onsets: [Double] = []
+    private var quietSamples = Int.max
+    static let loud: Float = 0.5
+    static let quiet = 0.1
+    static let onsetCapacity = 64
 
     public init(delay: Double, sampleRate: Double, gain: Float, noise: Float, seed: UInt64, longestBlock: Int = 8192) {
         precondition(delay >= 0, "a delay is never negative")
@@ -33,6 +40,7 @@ public struct AudioRelayLine: Sendable {
         // The delay, a second for the devices' latencies and the longest block.
         buffer = [Float](repeating: 0, count: Int((delay + 1) * sampleRate) + longestBlock)
         noiseState = seed | 1
+        onsets.reserveCapacity(Self.onsetCapacity)
     }
 
     /// Keeps `frames` mono samples the tap heard, the first at host time `time` (seconds).
@@ -41,6 +49,15 @@ public struct AudioRelayLine: Sendable {
         let count = buffer.count, written = self.written
         buffer.withUnsafeMutableBufferPointer { ring in
             for frame in 0..<frames { ring[(written + frame) % count] = input[frame] }
+        }
+        let quietLeast = Int((Self.quiet * sampleRate).rounded())
+        for frame in 0..<frames {
+            if abs(input[frame]) < Self.loud {
+                quietSamples = quietSamples == .max ? .max : quietSamples + 1
+                continue
+            }
+            if quietSamples >= quietLeast, onsets.count < Self.onsetCapacity { onsets.append(time + Double(frame) / sampleRate) }
+            quietSamples = 0
         }
         latest = (written, time)
         self.written += frames
@@ -81,6 +98,27 @@ public struct AudioRelayLine: Sendable {
         state ^= state >> 7
         state ^= state << 17
         return Float(state >> 40) / Float(1 << 23) - 1
+    }
+}
+
+/// How much later the relay's tap stamps a sound than the default output plays it, from marks another process
+/// played at known output time stamps (`AudioRelayLine.onsets` the heard ones): about 21 ms, once 11 ms earlier,
+/// changing with the devices' start (measured 2026-12-04), so the audio input delay's truth adds it per run.
+public enum TapOffset {
+    /// The farthest a mark is heard from where it was played, and the most the marks may disagree.
+    static let reach = 0.1
+    static let agreement = 0.0005
+
+    /// The marks' median offset; nil unless every mark was heard once within `reach` and all agree within `agreement`.
+    public static func measure(played: [Double], heard: [Double]) -> Double? {
+        var offsets: [Double] = []
+        for mark in played {
+            let near = heard.filter { abs($0 - mark) <= reach }
+            guard near.count == 1 else { return nil }
+            offsets.append(near[0] - mark)
+        }
+        guard let low = offsets.min(), let high = offsets.max(), high - low <= agreement else { return nil }
+        return offsets.sorted()[offsets.count / 2]
     }
 }
 

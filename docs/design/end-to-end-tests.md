@@ -244,7 +244,7 @@ named scenarios, or those given with `--scenario`), `restore`, `state`
 `virtual-screen` (one virtual screen, given its `--serial-number`, its
 `--name` and its `--size`s, held until SIGTERM or until its
 standard input closes, which happens when the driver ends in any way;
-a line `size <width>x<height>` switches its mode) and `switch-mode`, the flash helper's `flash` (below),
+a line `size <width>x<height>` switches its mode) and `switch-mode`, the flash helper's `flash` and the relay's marks' `marks` (below),
 `test-camera` (lists the test camera's devices with their protocol;
 `--feed <seconds>` feeds it the screen for a look in another app) and
 `install-test-camera` (the test camera's installer, below). `run
@@ -300,8 +300,8 @@ The named scenarios, each about 10 to 25 s of recording:
 | `camera-portrait` | the test camera held portrait from the start, turned to landscape at 5 s | the first file portrait (720 × 1280: the recorder turns a camera boxed at its start, D76), `camera orientation changed`, then a landscape file |
 | `camera-stall` | the feed sends nothing for 3 s at 4 s, for 12 s at 10 s | `camera stalled` and `camera stall ended` for the short stall; `camera stalled`, `camera stream failed` and a new file after the long one; these failure events expected, any other fails |
 | `camera-taken-over` | at 4 s another app (the driver) opens the test camera in portrait | `camera frame size changed` and a new file of the turned size |
-| `calibration` | a reference run of `msr --debug calibrate --unattended --audio-mode all-inputs` and one more, both clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; the flashes in the test camera's file within a frame of those in the screen's file, the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
-| `calibration-fuzz` | a reference run and `EndToEndValues.calibrationFuzzRuns` (5) more, each with a scene effect and a microphone effect, the next kind each run from a drawn start; no recording | each saved value right or refused, never wrong; the run log counts right, refused and wrong per effect |
+| `calibration` | two runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, both clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; the flashes in the test camera's file within a frame of those in the screen's file, the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
+| `calibration-fuzz` | a clean run and `EndToEndValues.calibrationFuzzRuns` (5) more, each with a scene effect and a microphone effect, the next kind each run from a drawn start; no recording | each saved value right or refused, never wrong; the run log counts right, refused and wrong per effect |
 
 The tone scenarios record only BlackHole, made the default microphone
 for the run, so it is the anchor and in the guide track "Audio inputs"
@@ -414,9 +414,22 @@ and twice its delay then stepped and stayed: the loopback's tones at
 +0.331 s for 3 and +0.308 s for the next 7, and at +0.433 s for 2 and
 +0.393 s for the next 8 (no feed running), each a perfect match, the
 step right after a Core Audio overload. So a wrong audio input delay in
-a run whose relay slipped, or whose reference's did, says `maybe the
-rig's`; a slip alone does not move the delay (a reference with 18 slips
-measured all 10 tones at the truth). The relay runs only in the calibration
+a run whose relay slipped says `maybe the rig's`; a slip alone does not
+move the delay (a run with 18 slips measured all 10 tones at the
+truth). The tap stamps what it hears later than the default output
+plays it: by +21.2 to +21.6 ms in 7 starts, once by −10.8 ms (2026-12-04,
+clicks written by an output I/O cycle at its own time stamps, and the
+recorder's way, an `AVAudioPlayerNode` buffer scheduled at the aimed
+host time less the presentation latency, both heard at the same offset:
+the recorder plays its tones at their aimed time, the offset is the
+tap's). It changes with the devices' start, so after the relay starts
+the driver runs the relay's marks (`msr-end-to-end marks`, another
+process, as the tap leaves the driver's own sound out): 4 clicks a
+quarter second apart on the default output, each at a time it prints by
+the output's time stamps; the relay keeps when each loud sound its tap
+heard started (`AudioRelayLine.onsets`), and the tap offset
+(`TapOffset`) is their median difference, none unless every mark is
+heard and all agree within 0.5 ms. The relay runs only in the calibration
 scenarios. While it runs, Core Audio adds an input of its own,
 `CADefaultDeviceAggregate-<pid>-0`, which `all-inputs` records.
 
@@ -447,11 +460,11 @@ whatever a scene effect does to the picture, and it includes the feed's
 own capture lag, which its D leaves out. In a clean run the camera
 file's own flashes, less the screen file's, must give the same within
 half a frame, or the rig fails the run. The audio input delay's is the relay delay plus
-how late the tap hears the speaker against the recorder's aimed time,
-which only the recorder knows: the reference run, clean, measures it,
-and each later run's truth is the reference's saved value moved by the
-difference of the relay delays. The recording that follows
-`calibration` checks the absolute line-up. Each run deletes the
+the run's tap offset (above): the loopback plays a tone the relay
+delay after the tap's stamp, which is the tap offset after the output
+played it; without a tap offset the rig fails the run and the
+microphone is not judged. The recording that follows `calibration`
+checks the line-up in the files too. Each run deletes the
 calibration file first, runs `msr --debug calibrate --unattended` with
 the scenario's flags (about 20 s each), and moves the throwaway
 recording it keeps into the scenario's logs as `calibration-<n>`, with
