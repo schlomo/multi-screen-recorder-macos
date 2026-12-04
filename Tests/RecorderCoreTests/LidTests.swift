@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 import Synchronization
 import Testing
 @testable import RecorderCore
@@ -15,6 +16,18 @@ import Testing
     @MainActor @Test func aListenerForChangesOfThisMacsLidCanBeRegisteredAndCancelled() throws {
         let watch = try LidWatch { _ in }
         watch.cancel()
+    }
+
+    /// A watch let go without `cancel` (a recorder freed unstopped) must not leave IOKit calling into freed memory:
+    /// the root domain's next message crashed the tests with signal 11 in `powerStateMessage` (2026-12-04).
+    @MainActor @Test func aLidWatchLetGoWithoutCancelEndsItsNotification() throws {
+        var watch: LidWatch? = try LidWatch(lid: StandInLid()) { _ in }
+        let notification = try #require(watch?.notification)
+        IOObjectRetain(notification)
+        defer { IOObjectRelease(notification) }
+        let held = IOObjectGetUserRetainCount(notification)
+        watch = nil
+        #expect(IOObjectGetUserRetainCount(notification) == held - 1)
     }
 
     final class StandInLid: LidSensor {
