@@ -429,7 +429,13 @@ quarter second apart on the default output, each at a time it prints by
 the output's time stamps; the relay keeps when each loud sound its tap
 heard started (`AudioRelayLine.onsets`), and the tap offset
 (`TapOffset`) is their median difference, none unless every mark is
-heard and all agree within 0.5 ms. The relay runs only in the calibration
+heard and all agree within 0.5 ms. The driver plays the marks again once `msr
+calibrate` has ended: under host load the offset moved by −61 ms in one
+run, and the recorder's own system audio showed the same shift
+(2026-12-04), so a wrong audio input delay in a run whose offset moved,
+or went unheard at its end, says `maybe the rig's`. Not more: the
+offset also moves when the recorder lets go of the devices (+21.5 to
++24.0 ms and +21.2 to −10.7 ms in runs whose saved values were right). The relay runs only in the calibration
 scenarios. While it runs, Core Audio adds an input of its own,
 `CADefaultDeviceAggregate-<pid>-0`, which `all-inputs` records.
 

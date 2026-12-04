@@ -107,7 +107,7 @@ public struct AudioRelayLine: Sendable {
 public enum TapOffset {
     /// The farthest a mark is heard from where it was played, and the most the marks may disagree.
     static let reach = 0.1
-    static let agreement = 0.0005
+    public static let agreement = 0.0005
 
     /// The marks' median offset; nil unless every mark was heard once within `reach` and all agree within `agreement`.
     public static func measure(played: [Double], heard: [Double]) -> Double? {
