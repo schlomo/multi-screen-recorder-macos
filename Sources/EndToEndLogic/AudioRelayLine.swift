@@ -24,14 +24,14 @@ public struct AudioRelayLine: Sendable {
     public private(set) var largestSlip = 0.0
     static let slipTolerance = 0.001
     /// When each loud sound the tap heard started, by its time stamps: one at `loud` or more after `quiet` seconds
-    /// below it; at most `onsetCapacity`, so keeping one never allocates.
+    /// below it, half a calibration tone's peak of 0.3; at most `onsetCapacity`, so keeping one never allocates.
     public private(set) var onsets: [Double] = []
     /// When each onset's sample was written into the loopback device, by its time stamps: the relay's delay of that
     /// sound is it less the onset, whatever slipped between.
     public private(set) var copies: [Double] = []
     private var onsetIndexes: [Int] = []
     private var quietSamples = Int.max
-    static let loud: Float = 0.5
+    static let loud: Float = 0.15
     static let quiet = 0.1
     static let onsetCapacity = 64
 

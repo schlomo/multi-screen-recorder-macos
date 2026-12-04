@@ -192,6 +192,14 @@ import Testing
         #expect(line.copies.count == 2 && abs(line.copies[1] - 2.6) < 1e-9, "the later block's time stamp, 0.2 s late, moved it 0.2 s later")
     }
 
+    /// A calibration tone peaks at 0.3 of full scale (`CalibrationAnalysis.toneLevel`): the relay must hear it start,
+    /// as at 0.5 it heard none (2026-12-04, every run "copied no sound").
+    @Test func theAudioRelayLineHearsACalibrationTone() {
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 1, noise: 0, seed: 1, longestBlock: 4)
+        line.write([0, 0, 0.29, -0.3], frames: 4, at: 1.0)
+        #expect(line.onsets == [1.2])
+    }
+
     /// The relay's delay over a run's tones is the median of each copy less its onset; a run whose tones the relay
     /// delayed apart by more than half a frame has none (seed 12, 2026-12-04: saved 0.2655 s against 0.3316 s).
     @Test func theRelaysDelayOverARunIsJudgedOnlyWhenItsTonesAgree() {
