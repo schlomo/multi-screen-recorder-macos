@@ -133,8 +133,11 @@ is also placed by the feed's stamps: each flash's feed frame, less its
 stamp and the picture delay, must lie from 1 ms early to one frame late
 (a frame shows from the first tick at or after it). **Lip sync**: the
 test camera's flashes less the test microphone's clicks must lie within
-a frame plus the screenshots' spacing of the physical offset: the
-feed's first screenshot showing each flash less when its click played.
+a frame above and a frame plus the screenshots' spacing below the
+physical offset (the feed's first sight of a flash can only be late):
+the feed's first screenshot showing each flash less when its click
+played. With a spacing above 0.1 s (`lipSyncSpacingLimit`, measured 68
+to 78 ms) it is not judged, and counts toward "too few judged".
 Around each flashing click (50 ms before to 150 ms after) the feed
 takes screenshots back to back, elsewhere 15 a second. No recorder
 file times either side.
@@ -148,7 +151,8 @@ wrong.**
   (1/30 s); a microphone's within half a frame (1/60 s), each plus
   1 ms for rounding (`CalibrationJudge`, `EndToEndValues`).
 - A value not saved is refused. That is allowed in the fuzz, as the
-  recorder is meant to refuse what it cannot measure well.
+  recorder is meant to refuse what it cannot measure well, except in
+  its clean run 0 (not skipped by the rig): refusing a clean scene fails.
 - Any other value is wrong and fails the scenario.
 
 `calibration-fuzz` makes one clean run and five more. Each of the five
@@ -246,9 +250,13 @@ than the recorder; its messages call that "the rig's":
 - **`calibration run 0: the rig's: the VM's audio shifted mid-run (a
   tone by -32.2 ms), so the audio input delay (saved 0.3652 s) is not
   judged`.** A calibration tone in the recorder's own system audio file
-  moved more than half a frame from its aimed time plus the tap offset.
-  The truth moved with it, so the test microphone is not counted. This
-  is the host's load, not a recorder fault.
+  moved more than half a frame from its aimed time plus the tap offset,
+  and the rig shows it too: the relay's stamps slipped beyond half a
+  frame, or the tap offset the marks measured after the run differs from
+  the one before (or went unheard). The truth moved with it, so the test
+  microphone is not counted. This is the host's load, not a recorder
+  fault. A moved tone without that evidence may be the recorder's: the
+  value is judged, and a wrong one fails.
 - **`calibration run 0: the rig's: the relay's delay varied 37.8 ms
   between its 10 sounds, so the audio input delay (saved 0.3582 s) is
   not judged`.** A slip moved the relay mid-run; no truth.

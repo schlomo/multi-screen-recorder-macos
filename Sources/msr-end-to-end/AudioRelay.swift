@@ -36,7 +36,10 @@ final class AudioRelay {
         try CoreAudioDevices.check(AudioObjectGetPropertyData(
             AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &ownProcess),
             "find the driver's own audio process")
-        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: ownProcess == kAudioObjectUnknown ? [] : [ownProcess])
+        guard ownProcess != kAudioObjectUnknown else {
+            throw DriverError("Core Audio has no audio process for the driver (pid \(pid)), so its own sound cannot be left out of the tap")
+        }
+        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [ownProcess])
         description.name = "MSR end-to-end audio relay"
         description.isPrivate = true
         description.muteBehavior = .unmuted

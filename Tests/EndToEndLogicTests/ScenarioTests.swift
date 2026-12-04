@@ -183,4 +183,13 @@ import Testing
         }
         #expect(Set(ownSerials).isDisjoint(with: scenarioSerials))
     }
+
+    /// A refusal fails the `calibration` scenario in every run, the fuzz only in its clean run 0: a regression refusing
+    /// clean scenes must not pass.
+    @Test func aRefusalFailsTheFuzzOnlyInItsCleanRun() {
+        #expect(Scenario.Calibrates.fuzz(runs: 5).failsOnRefusal(runNumber: 0))
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).failsOnRefusal(runNumber: 1))
+        #expect(Scenario.Calibrates.thenRecords.failsOnRefusal(runNumber: 0))
+        #expect(Scenario.Calibrates.thenRecords.failsOnRefusal(runNumber: 1))
+    }
 }

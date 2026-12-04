@@ -8,6 +8,8 @@ public enum TestCameraProtocol {
     public static let version = 2
     /// The device model the camera reports: the protocol number is its last word.
     public static let model = "MSR Test Camera protocol \(version)"
+    /// The subsystem the camera logs its errors under; `SystemLog` saves it.
+    public static let logSubsystem = "org.schapiro.multiscreenrecorder.testcamera"
     public static let manufacturer = "MSR tests"
     public static let framesPerSecond: Int32 = 30
 

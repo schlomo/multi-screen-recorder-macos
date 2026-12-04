@@ -556,7 +556,11 @@ public final class Recorder {
 
     private func registerForChanges() {
         if readsScreens {
-            screenChangeWatch = ScreenChangeWatch { [weak self] in self?.screensReconfigured() }
+            do {
+                screenChangeWatch = try ScreenChangeWatch { [weak self] in self?.screensReconfigured() }
+            } catch {
+                RecorderLog.error("Changes of the screens cannot be followed, the screens stay as read at the start: \(ErrorDetail(error).text)", category: "recorder")
+            }
         }
         let center = NSWorkspace.shared.notificationCenter
         notificationTokens = [

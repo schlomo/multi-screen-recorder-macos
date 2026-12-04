@@ -504,21 +504,37 @@ import Testing
     }
 
     /// The review's lab: the screens light 0.02 s after each aimed time, off the ticks, the camera seeing it 0.35 s
-    /// later, and the screen file showing each flash `late` s after it (a starved stream). Such a screen file shows no
-    /// flash within `screenFlashLatest`, so nothing is measured against it, never a wrong delay (late by 0.1 s it shows
-    /// them 121 to 153 ms after their aimed times; with a window of 0.15 s 8 counted, and the camera agreed on 267 ms,
-    /// not 350).
-    @Test(arguments: [0.1, 0.2, 0.3])
-    func aScreenFileShowingTheFlashesLateCalibratesNoCamera(late: Double) throws {
+    /// later, and the screen file showing each flash `late` s after it (a starved stream).
+    private func cameraAgainstALateScreenFile(late: Double) throws -> (signal: CalibrationAnalysis.FlashSignal, aimed: [Double], screenFlashes: [Double]) {
         var random = SeededRandom(seed: 9)
         let aimed = Self.aimed.map { $0 + Double.random(in: 0..<CalibrationAnalysis.frameDuration, using: &random) }
         var frames = regions(noise: 0.0005)
         lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: 0.37, flashes: aimed)
         let screen = aimed.map { time in Self.times.first { $0 >= time + 0.02 + late }! }
         let signal = try #require(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: aimed).signal)
-        let screenFlashes = CalibrationAnalysis.screenFlashes([screen], aimed: aimed)
+        return (signal, aimed, CalibrationAnalysis.screenFlashes([screen], aimed: aimed))
+    }
+
+    /// A screen file late by 0.1 s or more shows the flashes 0.12 s or more after their aimed times, beyond
+    /// `screenFlashLatest`, so it shows none and nothing is measured against it (late by 0.1 s, with a window of
+    /// 0.15 s 8 counted, and the camera agreed on 267 ms, not 350).
+    @Test(arguments: [0.1, 0.2, 0.3])
+    func aScreenFileShowingTheFlashesLateBeyondTheWindowCalibratesNoCamera(late: Double) throws {
+        let (signal, aimed, screenFlashes) = try cameraAgainstALateScreenFile(late: late)
         #expect(screenFlashes.isEmpty, "\(screenFlashes)")
         #expect(signal.agreement(times: Self.times, aimed: aimed, screenFlashes: screenFlashes) == nil)
+    }
+
+    /// Known limit, recorded in the decisions log ("A screen file's flash counts up to 0.1 s after its aimed time", the
+    /// test-devices-as-merged entry of 2026-12-04): a screen file late by less than 0.1 s less its real lag still
+    /// counts, and the camera's delay is saved too short by the lateness. Late by 0.05 s the saved delay is about 0.30 s,
+    /// not the true 0.35 s. This pins the limit; it does not endorse it.
+    @Test func aScreenFileShowingTheFlashesSlightlyLateStillGivesACameraAShortDelay() throws {
+        let (signal, aimed, screenFlashes) = try cameraAgainstALateScreenFile(late: 0.05)
+        #expect(screenFlashes.count == aimed.count)
+        let found = try #require(signal.agreement(times: Self.times, aimed: aimed, screenFlashes: screenFlashes))
+        #expect(CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "\(found)")
+        #expect(abs(found.delay - 0.30) < CalibrationAnalysis.frameDuration, "\(found)")
     }
 
     /// 4 regions brighten by 0.012 for 8 frames from the frame after 0.085 s, and at the `pulse` frames of it by 0.036
@@ -559,5 +575,38 @@ import Testing
         }
         let (_, refusal, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
         #expect(refusal?.kind == .noSignal, "\(why)")
+    }
+}
+
+/// A camera's flashes against the screen files' flashes are both on ticks: delays differ by whole frames, plus float
+/// rounding that depends on the file's start and on the tick.
+@Suite struct CameraAgreementTests {
+    /// Starts of files, 0 to 12 s every 0.1 s, among them 3.0 and 3.7.
+    static let starts = (0...120).map { Double($0) / 10 }
+
+    /// Ten screen flashes on the ticks of a file starting at `start`, which of them `tick` spreads over the file; the
+    /// camera sees the first five `lateByFrames.0` frames later, the rest `lateByFrames.1`.
+    private func agreement(start: Double, lateByFrames: (Int, Int)) -> CalibrationAnalysis.Agreement? {
+        let offset = Int(start * 1000) % 37
+        let ticks = (0..<10).map { 60 + 43 * $0 + offset }
+        let screen = ticks.map { start + Double($0) / 30 }
+        let camera = ticks.enumerated().map { start + Double($1 + ($0 < 5 ? lateByFrames.0 : lateByFrames.1)) / 30 }
+        return CalibrationAnalysis.delay(of: camera, aimed: screen, within: CalibrationAnalysis.agreementOfCameraFrameTimes)
+    }
+
+    @Test func aSplitOverTwoAdjacentFramesAlwaysAgrees() throws {
+        for start in Self.starts {
+            for lateByFrames in [(2, 3), (5, 6), (6, 5), (3, 2)] {
+                let found = try #require(agreement(start: start, lateByFrames: lateByFrames))
+                #expect(found.agreeing == 10, "start \(start), \(lateByFrames): \(found)")
+            }
+        }
+    }
+
+    @Test func aSplitTwoFramesApartNeverMerges() throws {
+        for start in Self.starts {
+            let found = try #require(agreement(start: start, lateByFrames: (2, 4)))
+            #expect(found.agreeing == 5, "start \(start): \(found)")
+        }
     }
 }

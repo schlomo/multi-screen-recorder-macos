@@ -1002,6 +1002,27 @@ and plays the test tone's clicks on the default output while
 `calibration` records, so a flash and a click can be lined up across
 the recording's files.
 
+## Rig
+
+The end-to-end VM's test devices (the test camera, its feed device, the
+loopback device, the audio relay, the flash helper) and the driver's
+own checks of them, as opposed to the recorder under test. A problem is
+"the rig's" when the evidence of these, not the recorder's files alone,
+shows it ([design/vm-test-devices.md](design/vm-test-devices.md)).
+
+## Slip
+
+A block of the audio relay's time stamps that starts more than 1 ms
+from where the block before it ended; the relay counts them and keeps
+the largest step. One beyond half a frame (1/60 s) may move the relay's
+copies, so the run's microphone is not judged.
+
+## Not run
+
+An end-to-end run that exits 3 because the host was busy
+(`not run: host busy`): nothing failed and nothing was judged, so it is
+neither a pass nor a fail.
+
 ## Error class
 
 A kind of thing that goes wrong with a recording, such as a file lost

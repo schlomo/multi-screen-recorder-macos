@@ -23,7 +23,8 @@ public struct FlashHelperOutput: Sendable, Equatable {
 
 /// Lip sync, judged without the recorder's files (docs/design/vm-test-devices.md): the
 /// recording's offset of a flash in the test camera's file against its click in the loopback device's file must be
-/// within one frame of the physical one, when macOS presented the flash less when the sound was played.
+/// within one frame of the physical one (less the feed's first sight being late by up to the screenshots' spacing),
+/// the physical offset being when the feed first saw the flash less when the sound was played.
 public enum LipSync {
     /// The median over the flashes of each as the test camera's input first saw it (the feed's first screenshot showing
     /// it) less the click it was flashed at, as played (the latest whole second of the tone at or before it); nil
@@ -34,10 +35,17 @@ public enum LipSync {
         return offsets.isEmpty ? nil : offsets[offsets.count / 2]
     }
 
-    /// Within one frame, the recording's tolerance, and the screenshots' `spacing`: a flash is first seen up to that late.
+    /// The recording's offset lies no more than one frame (its tolerance) above the physical one, and no more than one
+    /// frame plus the screenshots' `spacing` below it: the feed's first sight of a flash can only be late, by up to
+    /// `spacing`, never early, so the real light is up to `spacing` before the physical offset's.
     public static func holds(recordingOffset: Double, physicalOffset: Double, spacing: Double) -> Bool {
-        abs(recordingOffset - physicalOffset) <= EndToEndValues.cameraCalibrationTolerance + spacing
+        let difference = recordingOffset - physicalOffset
+        return difference <= EndToEndValues.cameraCalibrationTolerance && difference >= -(EndToEndValues.cameraCalibrationTolerance + spacing)
     }
+
+    /// Whether the screenshots next to the clicks were close enough to judge: a wider spacing makes the window too
+    /// wide to catch a fault.
+    public static func judgeable(spacing: Double) -> Bool { spacing <= EndToEndValues.lipSyncSpacingLimit }
 }
 
 /// When the test camera's feed takes its screenshots: back to back around each click the flash helper flashes at, so a

@@ -99,6 +99,9 @@ public enum EndToEndValues {
     /// screenshot falls inside, and lip sync's tolerance is one frame and the largest gap reached there.
     public static let lipSyncDenseBefore = 0.05
     public static let lipSyncDenseAfter = 0.15
+    /// The widest spacing of those screenshots lip sync judges with: measured 68 to 78 ms (2026-12-04); a wider one is
+    /// not judged, as its window would hide a fault.
+    public static let lipSyncSpacingLimit = 0.1
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5
     /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.

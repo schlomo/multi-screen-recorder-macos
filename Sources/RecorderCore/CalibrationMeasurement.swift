@@ -92,9 +92,9 @@ public enum CalibrationMeasurement {
                     chosen.lumas.min() ?? 0, chosen.lumas.max() ?? 0, chosen.needed, chosen.quiet))
                 let details = CalibrationAnalysis.flashDetails(times: shifted, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
                 outcome.details += details.map { "\(file.name): \($0.text)" }
-                let seen = details.compactMap(\.found)
+                let flashesFound = details.compactMap(\.found)
                 outcome.details += screenFlashes.map { shown in
-                    let found = CalibrationAnalysis.delay(of: seen, after: shown).map { String(format: "found at %.3f s (%+.3f s)", shown + $0, $0) }
+                    let found = CalibrationAnalysis.delay(of: flashesFound, after: shown).map { String(format: "found at %.3f s (%+.3f s)", shown + $0, $0) }
                     return String(format: "%@: the screens' flash at %.3f s: %@", file.name, shown, found ?? "not found")
                 }
             }

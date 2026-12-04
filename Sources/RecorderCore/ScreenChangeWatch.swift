@@ -1,4 +1,5 @@
 import CoreGraphics
+import RecorderLogic
 
 /// Follows the screens: `changed` is called on the main actor after each screen change ends, until `cancel` or until
 /// it is let go. macOS calls back on the main thread, under `NSApplication.run()`.
@@ -12,10 +13,14 @@ final class ScreenChangeWatch {
     private var registered = false
 
     init(changed: @escaping @MainActor () -> Void, register: Register = CGDisplayRegisterReconfigurationCallback,
-         remove: @escaping Remove = { _ = CGDisplayRemoveReconfigurationCallback($0, $1) }) {
+         remove: @escaping Remove = { _ = CGDisplayRemoveReconfigurationCallback($0, $1) }) throws(DeviceReadError) {
         self.changed = changed
         self.remove = remove
-        registered = register(Self.callback, Unmanaged.passUnretained(self).toOpaque()) == .success
+        let status = register(Self.callback, Unmanaged.passUnretained(self).toOpaque())
+        guard status == .success else {
+            throw DeviceReadError("the screen changes cannot be watched (CoreGraphics error \(ErrorDetail.codeText(Int(status.rawValue))))")
+        }
+        registered = true
     }
 
     // macOS holds the watch unretained: let go uncancelled, the next screen change would reach freed memory.

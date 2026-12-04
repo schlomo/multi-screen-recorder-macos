@@ -15,10 +15,10 @@ die() { echo "$me: $*" >&2; exit 1; }
 
 [[ $# == 1 ]] || die "usage: $me <MSR Test Camera.app>"
 [[ $EUID == 0 ]] || die "runs as root"
-[[ $(csrutil status) == *disabled* ]] || die "SIP is enabled; the approval cannot be given"
-for tool in security systemextensionsctl launchctl sudo python3 ditto; do
+for tool in csrutil security systemextensionsctl launchctl sudo python3 ditto; do
     command -v "$tool" >/dev/null || die "$tool is not on the PATH"
 done
+[[ $(csrutil status) == *disabled* ]] || die "SIP is enabled; the approval cannot be given"
 bundle="$1"
 installed="/Applications/$(basename "$bundle")"
 identifier="org.schapiro.multiscreenrecorder.testcamera.extension"

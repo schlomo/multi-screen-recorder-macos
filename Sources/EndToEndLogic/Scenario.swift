@@ -95,6 +95,14 @@ public struct Scenario: Sendable {
         case thenRecords
         /// A clean run and this many more, each with a scene effect and a microphone effect; no recording.
         case fuzz(runs: Int)
+
+        /// Whether a refused value fails the run: always when the recording needs it, in the fuzz only on its clean run 0.
+        public func failsOnRefusal(runNumber: Int) -> Bool {
+            switch self {
+            case .thenRecords: true
+            case .fuzz: runNumber == 0
+            }
+        }
     }
 
     public init(name: String, summary: String, flags: [String], debug: Bool = false, settings: ManifestExpectation.Settings,

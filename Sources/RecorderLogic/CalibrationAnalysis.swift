@@ -8,9 +8,13 @@ public enum CalibrationAnalysis {
     public static let signalsNeeded = 6
     /// Signals timed by a file's frames agree within one frame of the recording either way of their group's center, in
     /// seconds: a camera file's or a screen file's frames are on the recording's ticks whatever the camera's own rate
-    /// while the aimed times are not, so one delay is found up to a frame early or late. For a camera's flashes and for
-    /// the system audio, measured against the screen files' flashes.
+    /// while the aimed times are not, so one delay is found up to a frame early or late. For the system audio, measured
+    /// against the screen files' flashes, and a camera's flashes against the aimed times (its following delay).
     public static let agreementOfFrameTimes = frameDuration
+    /// A camera's flashes against the screen files' flashes: both on ticks, so two delays differ by whole frames, plus
+    /// float rounding that depends on the file's start. A limit at exactly a frame would be decided by that rounding:
+    /// it sits between one and two frames (`oneFrameAtMost`), so a frame apart agrees and two frames apart never do.
+    public static let agreementOfCameraFrameTimes = oneFrameAtMost * frameDuration
     /// A frame of the recording, in seconds: a camera file's and a screen file's frames are on its ticks.
     public static let frameDuration = 1.0 / Double(RecorderValues.framesPerSecond)
     /// Two following delays, or a following delay and an agreed delay, at most this many frames apart are a frame apart
@@ -268,7 +272,7 @@ public enum CalibrationAnalysis {
         public func agreement(times: [Double], aimed: [Double], screenFlashes: [Double]) -> Agreement? {
             CalibrationAnalysis.delay(
                 of: CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: aimed, needed: needed), aimed: screenFlashes,
-                within: agreementOfFrameTimes)
+                within: agreementOfCameraFrameTimes)
         }
 
         /// The delay its flashes (see `flashes`) agree on (see `delay`) against the aimed times, as its following delay

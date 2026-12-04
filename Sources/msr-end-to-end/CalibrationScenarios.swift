@@ -101,7 +101,7 @@ extension Driver {
                 tally.add("camera \(sceneName)", judged.verdict)
                 outcome.details.append(String(format: "calibration %@: truth %.4f s, scene %@: %@ %@", label, pictureTruth,
                                               run.scene?.description ?? "clean", Self.measured(judged.measured), judged.verdict.rawValue))
-                if judged.verdict == .wrong || (calibrates == .thenRecords && judged.verdict == .refused) {
+                if judged.verdict == .wrong || (judged.verdict == .refused && calibrates.failsOnRefusal(runNumber: number)) {
                     outcome.failures.append(String(format: "calibration %@ (scene %@): the test camera's picture delay %@, truth %.4f s",
                                                    label, sceneName, Self.measured(judged.measured), pictureTruth))
                 }
@@ -117,9 +117,11 @@ extension Driver {
             let microphone = CalibrationJudge.microphone(calibration, uid: Machine.loopbackUID, truth: (relayMeasured.delay ?? 0) + (tapOffset ?? 0))
             if let tapOffset, let measuredRelay = relayMeasured.delay {
                 let truth = measuredRelay + tapOffset
-                if let shift = try audioShift(logs.appending(path: "calibration-\(number)"), err: logs.appending(path: "calibration-\(number).err"),
-                                              tapOffset: tapOffset) {
-                    outcome.details.append(String(format: "calibration %@: the rig's: the VM's audio shifted mid-run (a tone by %+.1f ms), so the audio input delay (%@) is not judged",
+                let shift = try audioShift(logs.appending(path: "calibration-\(number)"), err: logs.appending(path: "calibration-\(number).err"),
+                                           tapOffset: tapOffset)
+                let rigMoved = AudioShift.rigMoved(slipLargest: relaySlips.largest, tapOffset: tapOffset, tapOffsetAfter: tapOffsetAfter)
+                if let shift, rigMoved {
+                    outcome.details.append(String(format: "calibration %@: the rig's: the VM's audio shifted mid-run (a tone by %+.1f ms, the relay's stamps or the tap offset moved too), so the audio input delay (%@) is not judged",
                                                   label, shift * 1000, Self.measured(microphone.measured)))
                     microphoneRuns.skip(String(format: "%@: the VM's audio shifted (a tone by %+.1f ms)", label, shift * 1000))
                 } else if AudioShift.slipTooLarge(relaySlips.largest) {
@@ -129,11 +131,14 @@ extension Driver {
                 } else {
                     microphoneRuns.judge()
                     tally.add("audio input \(run.microphone.kind.rawValue)", microphone.verdict)
+                    if let shift {
+                        outcome.details.append(String(format: "calibration %@: a tone of the system audio file shifted by %+.1f ms, though neither the relay's stamps nor the tap offset moved: the recorder's, so judged", label, shift * 1000))
+                    }
                     let after = tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"
                     outcome.details.append(String(format: "calibration %@: audio relay %.3f s, by its time stamps %.4f s over %d sounds (%.1f ms apart), its tap %+.1f ms (after the run %@), %@, truth %.4f s: %@ %@",
                                                   label, relayDelay, measuredRelay, relaySounds.copies.count, relayMeasured.spread * 1000, tapOffset * 1000, after,
                                                   run.microphone.description, truth, Self.measured(microphone.measured), microphone.verdict.rawValue))
-                    if microphone.verdict == .wrong || (calibrates == .thenRecords && microphone.verdict == .refused) {
+                    if microphone.verdict == .wrong || (microphone.verdict == .refused && calibrates.failsOnRefusal(runNumber: number)) {
                         // The tap's offset can move, the recorder's system audio with it (61 ms, seen 2026-12-04); it also moves at the run's end.
                         let moved = tapOffsetAfter.map { abs($0 - tapOffset) > TapOffset.agreement } ?? true
                         outcome.failures.append(String(format: "calibration %@ (%@): the audio input delay of %@ %@, truth %.4f s%@", label,
@@ -335,11 +340,11 @@ extension Driver {
     /// frame, and the clicks in the loopback device's file and the system audio's, less its tap offset and its saved
     /// delay, within half a frame, each file placed by its timecode; the camera's and the loopback device's files carry
     /// the values the calibration saved.
-    /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame and the
-    /// screenshots' spacing of the physical offset, the flashes as the test camera's feed first saw them against the
-    /// helper's clicks as played (the
-    /// loopback device's calibrated value takes the tap offset out); not judged without those or when the system
-    /// audio's clicks moved against the clicks played plus the tap offset (`AudioShift`).
+    /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame and,
+    /// below it, the screenshots' spacing of the physical offset, the flashes as the test camera's feed first saw them
+    /// against the helper's clicks as played (the loopback device's calibrated value takes the tap offset out); not
+    /// judged without those, when the screenshots' spacing is above `EndToEndValues.lipSyncSpacingLimit`, or when the
+    /// system audio's clicks moved against the clicks played plus the tap offset (`AudioShift`).
     func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated, feed: TestCameraFeed?) throws -> [String] {
         var failures: [String] = []
         func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }
@@ -510,6 +515,12 @@ extension Driver {
               let spacing = ScreenshotPace.spacing(times: feed.screenshotTimes, clicks: clicks) else {
             return ["\(what): no flash of the camera's file lies near a click of the loopback device's, or the feed saw no flash or took no screenshots back to back"]
         }
+        guard LipSync.judgeable(spacing: spacing) else {
+            let why = String(format: "the feed's screenshots next to the clicks were up to %.1f ms apart, more than %.0f ms", spacing * 1000, EndToEndValues.lipSyncSpacingLimit * 1000)
+            details.append("\(what): the rig's: \(why), not judged")
+            count.skip(why)
+            return []
+        }
         let offset = recording[recording.count / 2]
         let planned = LipSync.physicalOffset(seen: helper.flashes, toneStart: toneStart)
         count.judge()
@@ -517,7 +528,7 @@ extension Driver {
                               what, offset * 1000, recording.count, physical * 1000, seen.count, spacing * 1000,
                               planned.map { String(format: "%+.1f ms", $0 * 1000) } ?? "none"))
         return LipSync.holds(recordingOffset: offset, physicalOffset: physical, spacing: spacing) ? []
-            : [String(format: "%@: the recording's offset %+.1f ms, the physical %+.1f ms, more than a frame and %.1f ms apart",
+            : [String(format: "%@: the recording's offset %+.1f ms, the physical %+.1f ms, outside one frame above and one frame and %.1f ms below",
                       what, offset * 1000, physical * 1000, spacing * 1000)]
     }
 }

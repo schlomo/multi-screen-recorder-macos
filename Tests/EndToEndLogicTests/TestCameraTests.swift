@@ -182,6 +182,15 @@ import Testing
         #expect(!AudioShift.slipTooLarge(AudioShift.limit))
     }
 
+    /// A shifted tone in the recorder's own system audio file is the rig's only when the rig shows it too: the relay's
+    /// stamps slipped, or the tap offset moved between the marks before and after the run (or went unheard).
+    @Test func aShiftedToneIsTheRigsOnlyWithTheRigsOwnEvidence() {
+        #expect(AudioShift.rigMoved(slipLargest: 0.032, tapOffset: 0.0212, tapOffsetAfter: 0.0212))
+        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0822))
+        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: nil))
+        #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0213))
+    }
+
     /// Each loud sound's copy: when the relay wrote it into the loopback device, by that device's time stamps, so its
     /// delay per sound is that less its onset; a tap block re-timed after it moves the copy, not the onset (seed 12,
     /// 2026-12-04: a run's tones relayed 66 ms early from the third on).
@@ -309,7 +318,18 @@ import Testing
         #expect(LipSync.physicalOffset(seen: [], toneStart: 100.5) == nil)
         #expect(LipSync.holds(recordingOffset: 0.05, physicalOffset: 0.0197, spacing: 0))
         #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197, spacing: 0))
-        #expect(LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197, spacing: 0.045))
+        // The first sight is late, never early: the recording may lie below the physical offset by the spacing, not above.
+        #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197, spacing: 0.045))
+        #expect(LipSync.holds(recordingOffset: -0.0559, physicalOffset: 0.0197, spacing: 0.045))
+        #expect(!LipSync.holds(recordingOffset: -0.0559, physicalOffset: 0.0197, spacing: 0))
+        #expect(!LipSync.holds(recordingOffset: -0.0850, physicalOffset: 0.0197, spacing: 0.045))
+    }
+
+    /// Screenshots next to the clicks 68 to 78 ms apart (measured) are judged with; one wider than the limit is not.
+    @Test func lipSyncIsNotJudgedWithScreenshotsFartherApartThanTheLimit() {
+        #expect(LipSync.judgeable(spacing: 0.078))
+        #expect(LipSync.judgeable(spacing: EndToEndValues.lipSyncSpacingLimit))
+        #expect(!LipSync.judgeable(spacing: 0.101))
     }
 
     /// The feed takes its screenshots back to back from `lipSyncDenseBefore` before each click to `lipSyncDenseAfter`

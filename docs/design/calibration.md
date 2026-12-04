@@ -340,7 +340,8 @@ is 1/30 s.
 | `earliest` | 0.1 s before (tones) | a speaker's reported latency can be a little off |
 | `flashEarliest` | 1 frame before (flashes) | no camera sees a flash before a screen shows it; a page moving just before a flash once outbid it |
 | `signalsNeeded` | 6 of 10 | a majority a chance group cannot reach; the Osmo's microphone wanders by tens of ms within a run |
-| `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals: a camera's flashes, and the system audio measured against the screen files. Frames sit on 1/30 s ticks and the flashes do not, so one delay is found up to a frame early or late |
+| `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals against times off the ticks: a camera's flashes against the aimed times (its following delay), and the system audio measured against the screen files. Frames sit on 1/30 s ticks and the flashes do not, so one delay is found up to a frame early or late |
+| `agreementOfCameraFrameTimes` | 1.25 frames either way | a camera's flashes against the screen files' flashes, both on ticks: two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
 | `Calibration.pictureDelays` | 0 to 400 ms | a camera's frames wait at most this long for their tick |

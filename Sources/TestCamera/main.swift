@@ -8,6 +8,7 @@
 import CoreVideo
 import EndToEndLogic
 import Foundation
+import os
 
 private let usbTransport = 0x7573_6220  // 'usb ', Core Audio's kAudioDeviceTransportTypeUSB
 private let virtualTransport = 0x7669_7274  // 'virt'
@@ -146,14 +147,20 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         queue.async { self.vanish(request) }
     }
 
+    /// The driver waits for the device to vanish and return: say why it will not, in the system log the driver saves
+    /// (`SystemLog`), rather than let it time out.
+    private static func fail(_ step: String, _ error: Error) {
+        Logger(subsystem: TestCameraProtocol.logSubsystem, category: "vanish").error("\(step, privacy: .public) failed: \(error, privacy: .public)")
+    }
+
     /// Removes the device, then adds it again after the request's time, held as it says.
     private func vanish(_ request: VanishRequest) {
-        try? provider?.removeDevice(device)
+        do { try provider?.removeDevice(device) } catch { Self.fail("removing the device", error) }
         sourceRunning = false
         updatePattern()
         queue.asyncAfter(deadline: .now() + .milliseconds(request.milliseconds)) {
             self.activeFormatIndex = request.reappearsHeld.formatIndex
-            try? self.provider?.addDevice(self.device)
+            do { try self.provider?.addDevice(self.device) } catch { Self.fail("adding the device back", error) }
         }
     }
 

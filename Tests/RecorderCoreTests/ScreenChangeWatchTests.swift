@@ -1,4 +1,5 @@
 import CoreGraphics
+import RecorderLogic
 import Testing
 @testable import RecorderCore
 
@@ -10,32 +11,32 @@ import Testing
         var removed: [UnsafeMutableRawPointer?] = []
     }
 
-    private func watch(_ calls: Registrations, changed: @escaping @MainActor () -> Void = {}) -> ScreenChangeWatch {
-        ScreenChangeWatch(changed: changed,
+    private func watch(_ calls: Registrations, changed: @escaping @MainActor () -> Void = {}) throws -> ScreenChangeWatch {
+        try ScreenChangeWatch(changed: changed,
                           register: { _, info in calls.registered.append(info); return .success },
                           remove: { _, info in calls.removed.append(info) })
     }
 
-    @Test func aWatchLetGoWithoutCancelTakesItsCallbackBack() {
+    @Test func aWatchLetGoWithoutCancelTakesItsCallbackBack() throws {
         let calls = Registrations()
-        var watch: ScreenChangeWatch? = watch(calls)
+        var watch: ScreenChangeWatch? = try watch(calls)
         #expect(watch != nil && calls.registered.count == 1)
         watch = nil
         #expect(calls.removed == calls.registered)
     }
 
-    @Test func aCancelledWatchTakesItsCallbackBackOnce() {
+    @Test func aCancelledWatchTakesItsCallbackBackOnce() throws {
         let calls = Registrations()
-        let watch = watch(calls)
+        let watch = try watch(calls)
         watch.cancel()
         watch.cancel()
         #expect(calls.removed == calls.registered)
     }
 
-    @Test func aScreenChangeIsPassedOnOnlyWhenItEnds() {
+    @Test func aScreenChangeIsPassedOnOnlyWhenItEnds() throws {
         let calls = Registrations()
         var changes = 0
-        let watch = watch(calls) { changes += 1 }
+        let watch = try watch(calls) { changes += 1 }
         defer { watch.cancel() }
         ScreenChangeWatch.callback(1, .beginConfigurationFlag, calls.registered[0])
         #expect(changes == 0)
