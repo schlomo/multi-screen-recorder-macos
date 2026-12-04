@@ -75,13 +75,14 @@ import Testing
     /// The owner's cameras facing the room, no paper (see `RoomFlashSeries`, `QuietRoomOsmoSeries`, `FaintRoomSeries`),
     /// timed against the screen files' flashes where the fixture has them (against the aimed times they were 86 and 186
     /// ms at 20:54, 92.3 and 198 ms at 21:25: the screens' lag of 16 to 65 ms each flash): the BRIO 2 frames, the Osmo 5
-    /// frames, in both runs. The regions facing the screens show all 10 flashes, in the lamp-lit Osmo of `FaintRoomSeries` only 3 to 4
+    /// frames, in both runs. The Osmo at 21:14, against its Wacom file alone, is 4 frames: its flashes come 4 to 5
+    /// frames after a screen's, and against one screen only the 20:54 and 21:25 runs read 133.3 ms too. The regions facing the screens show all 10 flashes, in the lamp-lit Osmo of `FaintRoomSeries` only 3 to 4
     /// brightness levels high, but its picture is still between them. For the BRIO of `RoomFlashSeries` the mean of all
     /// the regions kept shows too few at a screen's rise needed, as the whole picture did before regions were chosen.
     @Test(arguments: [
         ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.06667, true),
         ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.osmo, "3 of 17 regions", 0.16667, false),
-        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, nil, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.176, false),
+        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.screens, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.13333, false),
         ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.06667, false),
         ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.osmo, "12 of 14 regions", 0.16667, false),
     ])

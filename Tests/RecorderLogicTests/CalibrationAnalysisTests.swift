@@ -255,9 +255,12 @@ import Testing
         #expect(CalibrationAnalysis.screenFlashes([[1.9667, 3.4667, 5.0333]], aimed: [2.0, 3.4, 4.9]) == [1.9667, 3.4667])
     }
 
-    /// Both of the owner's kept runs: every screen file shows all 10 flashes within the window.
+    /// The owner's runs: every screen file shows all 10 flashes within the window.
     @Test func theOwnersScreensShowEveryFlashWithinTheWindow() {
-        for (screens, aimed) in [(RoomFlashSeries.screens, RoomFlashSeries.aimed), (FaintRoomSeries.screens, FaintRoomSeries.aimed)] {
+        for (screens, aimed) in [
+            (RoomFlashSeries.screens, RoomFlashSeries.aimed), (QuietRoomOsmoSeries.screens, QuietRoomOsmoSeries.aimed),
+            (FaintRoomSeries.screens, FaintRoomSeries.aimed),
+        ] {
             for screen in screens { #expect(CalibrationAnalysis.screenFlashes([screen], aimed: aimed).count == 10) }
         }
     }
