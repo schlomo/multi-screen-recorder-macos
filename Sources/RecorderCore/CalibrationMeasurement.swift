@@ -40,15 +40,18 @@ public enum CalibrationMeasurement {
         let systemAudioFile = audioFiles.first { $0.audioSourceUID == nil }
         // The screen files' flashes, the reference of the cameras' and the system audio's delays: read once.
         var screens: [[Double]] = []
+        var screenDetails: [String] = []
         var screenFileIsUnreadable = false
         if !cameraFiles.isEmpty || systemAudioFile != nil {
             for screen in screenFiles {
                 do {
                     let (times, regions) = try await CalibrationReader.brightness(
                         of: folder.appending(path: screen.name), from: max(0, from - screen.start))
-                    screens.append(CalibrationAnalysis.flashes(
+                    let details = CalibrationAnalysis.flashDetails(
                         times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
-                        needed: CalibrationAnalysis.screenFlashRiseNeeded))
+                        needed: CalibrationAnalysis.screenFlashRiseNeeded)
+                    screens.append(details.compactMap(\.found))
+                    screenDetails += details.map { "\(screen.name): \($0.text)" }
                 } catch {
                     outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
                     screenFileIsUnreadable = true
@@ -56,6 +59,11 @@ public enum CalibrationMeasurement {
             }
         }
         let screenFlashes = CalibrationAnalysis.screenFlashes(screens, aimed: flashes)
+        // Both stop a camera before its own refusals: its flashes are measured against the screens'.
+        let tooFewScreenFlashes = screenFlashes.count < CalibrationAnalysis.signalsNeeded
+        let screensApart = CalibrationAnalysis.screensApart(screens, aimed: flashes)
+        let screensAreApart = screensApart > CalibrationAnalysis.oneFrameAtMost * CalibrationAnalysis.frameDuration
+        if screens.count > 1 { screenDetails.append(String(format: "the screen files show the flashes %.3f s apart", screensApart)) }
         var seen = Set<String>()
         for file in cameraFiles where seen.insert(file.cameraUniqueID).inserted {
             let source = SourceCell.camera(number(file.name), name: file.camera)
@@ -82,13 +90,22 @@ public enum CalibrationMeasurement {
                 outcome.details.append(String(
                     format: "%@: brightness of %@, from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, chosen.followingText,
                     chosen.lumas.min() ?? 0, chosen.lumas.max() ?? 0, chosen.needed, chosen.quiet))
-                outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
-                    .map { "\(file.name): \($0.text)" }
+                let details = CalibrationAnalysis.flashDetails(times: shifted, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
+                outcome.details += details.map { "\(file.name): \($0.text)" }
+                let seen = details.compactMap(\.found)
+                outcome.details += screenFlashes.map { shown in
+                    let found = CalibrationAnalysis.delay(of: seen, after: shown).map { String(format: "found at %.3f s (%+.3f s)", shown + $0, $0) }
+                    return String(format: "%@: the screens' flash at %.3f s: %@", file.name, shown, found ?? "not found")
+                }
             }
             var row = if screenFiles.isEmpty {
                 CalibrationResultRow(source: source, result: .noScreenRecorded)
             } else if screenFileIsUnreadable {
                 CalibrationResultRow(source: source, result: .screenFileUnreadable)
+            } else if tooFewScreenFlashes {
+                CalibrationResultRow(source: source, result: .tooFewScreenFlashes)
+            } else if screensAreApart {
+                CalibrationResultRow(source: source, result: .screensApart)
             } else if let refusal {
                 CalibrationResultRow(source: source, refusal: refusal.kind, agreement: agreement, signals: flashes.count)
             } else {
@@ -124,6 +141,8 @@ public enum CalibrationMeasurement {
                     outcome.rows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
                 } else if screenFileIsUnreadable {
                     outcome.rows.append(CalibrationResultRow(source: source, result: .screenFileUnreadable))
+                } else if tooFewScreenFlashes {
+                    outcome.rows.append(CalibrationResultRow(source: source, result: .tooFewScreenFlashes))
                 } else {
                     let row = CalibrationResultRow(
                         source: source,
@@ -168,6 +187,7 @@ public enum CalibrationMeasurement {
             inputRows.append(CalibrationResultRow(source: .audioInput(source.number, name: source.name), result: .noSoundCame))
         }
         outcome.rows += inputRows.sorted { ($0.source.number ?? .max) < ($1.source.number ?? .max) }
+        outcome.details += screenDetails
         return outcome
     }
 

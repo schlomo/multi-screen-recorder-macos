@@ -463,6 +463,62 @@ import Testing
         }
     }
 
+    /// The owner's aimed times, 3 s earlier: off the ticks by a different phase each flash, so following delays differ
+    /// by any amount, not whole and half frames. `fainter` is the 21:25 run's, `first` the 20:54 run's.
+    private static let realAimed = (fainter: FaintRoomSeries.aimed.map { $0 - 3 }, first: RoomFlashSeries.aimed.map { $0 - 3 })
+
+    /// The fainter follower of `aFainterFollowerMoreThanHalfAFrameEarlierIsRefused`, at the real aimed times, the
+    /// brightening `lead` frames of real time later: 0.3 frames later the following delays are 0.54 frames apart and
+    /// pass, 0.6 frames later 0.82 apart, more than `fainterFollowerLeadFrames`, and the camera is refused.
+    @Test(arguments: [(0.3, false), (0.6, true)])
+    func aFainterFollowerAtRealAimedTimes(lead: Double, refused: Bool) {
+        let aimed = Self.realAimed.fainter
+        var frames = regions(noise: 0.0005)
+        lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: 0.007, after: 0.085, flashes: aimed)
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: 0.085 + lead * CalibrationAnalysis.frameDuration, flashes: aimed)
+        let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: aimed)
+        #expect(refusal?.kind == (refused ? .flashesAtTwoDelays : nil), "\(why)")
+        #expect((signal == nil) == refused, "\(why)")
+    }
+
+    /// The regions of `regionsFollowingAFrameAfterTheEarliestFollowFirst`, at the real aimed times, the fainter 4
+    /// `later` frames of real time later: 1 frame later they follow 1.00 frames after the first, within
+    /// `oneFrameAtMost`, and both are kept; 1.2 frames later 1.36 frames after, and only the first 4 are.
+    @Test(arguments: [(1.0, "8 of 144 regions"), (1.2, "4 of 144 regions")])
+    func regionsFollowingAtRealAimedTimes(later: Double, used: String) {
+        let aimed = Self.realAimed.first
+        var frames = regions(noise: 0.0005)
+        lighting(&frames, regions: [100, 101, 116, 117], by: 0.08, after: 0.085, flashes: aimed)
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: 0.085 + later * CalibrationAnalysis.frameDuration, flashes: aimed)
+        let (signal, _, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: aimed)
+        #expect(signal?.text == used, "\(why)")
+    }
+
+    /// Off the ticks an agreed delay and a following delay differ by any amount: 1.2 frames apart they are near,
+    /// 1.36 apart (as at the real aimed times above) they are not.
+    @Test func anAgreedDelayOffTheTicksIsNearWithinOneFrameAtMost() {
+        let frame = CalibrationAnalysis.frameDuration
+        #expect(CalibrationAnalysis.agreesNear(.init(delay: 0.1 + 1.2 * frame, agreeing: 10), followingDelay: 0.1))
+        #expect(!CalibrationAnalysis.agreesNear(.init(delay: 0.1 - 1.36 * frame, agreeing: 10), followingDelay: 0.1))
+    }
+
+    /// The review's lab: the screens light 0.02 s after each aimed time, off the ticks, the camera seeing it 0.35 s
+    /// later, and the screen file showing each flash `late` s after it (a starved stream). Such a screen file shows no
+    /// flash within `screenFlashLatest`, so nothing is measured against it, never a wrong delay. (Late by 0.1 s it shows
+    /// 8 of them within it, 121 to 147 ms after their aimed times, and the camera agrees on 267 ms, not 350.)
+    @Test(arguments: [0.2, 0.3])
+    func aScreenFileShowingTheFlashesLateCalibratesNoCamera(late: Double) throws {
+        var random = SeededRandom(seed: 9)
+        let aimed = Self.aimed.map { $0 + Double.random(in: 0..<CalibrationAnalysis.frameDuration, using: &random) }
+        var frames = regions(noise: 0.0005)
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: 0.37, flashes: aimed)
+        let screen = aimed.map { time in Self.times.first { $0 >= time + 0.02 + late }! }
+        let signal = try #require(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: aimed).signal)
+        let screenFlashes = CalibrationAnalysis.screenFlashes([screen], aimed: aimed)
+        #expect(screenFlashes.isEmpty, "\(screenFlashes)")
+        #expect(signal.agreement(times: Self.times, aimed: aimed, screenFlashes: screenFlashes) == nil)
+    }
+
     /// 4 regions brighten by 0.012 for 8 frames from the frame after 0.085 s, and at the `pulse` frames of it by 0.036
     /// more for 3 frames, alternating flash by flash: they follow the flashes at the pulse (the brightening stays up),
     /// but the flashes are timed at the brightening's rise. 3 or 4 frames apart the camera saw the flashes at two

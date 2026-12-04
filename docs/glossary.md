@@ -614,6 +614,10 @@ was captured, in seconds, measured by a calibration run for a camera in
 the format it is recorded in, against the screen files' flashes: the
 screens, whose frames the host clock stamps, show a flash a frame or two
 after its aimed time, unevenly, and the camera sees what they show. A
+screen file's flash counts only up to 0.15 s after its aimed time; with
+fewer than 6 flashes in the screen files, or the earliest and the latest
+screen file showing them more than 1.25 frames apart (the median over
+the flashes), no camera is calibrated. A
 calibrated camera's frames are stamped earlier by it; it is the camera
 file's `pictureDelay` in the recording manifest, null when the camera
 is not calibrated (D94). Not the audio delay.
@@ -633,7 +637,9 @@ How much later the system audio's sound arrives than the screens'
 pictures of the same moment, in seconds, negative when earlier:
 measured by a calibration run as the median of each calibration tone's
 time in the system audio file less the time its flash appears in the
-screen files, kept at -100 to 200 ms. A calibrated system audio is
+screen files (the earliest showing it, up to 0.15 s after its aimed
+time; with fewer than 6 flashes there, none is kept), kept at -100 to
+200 ms. A calibrated system audio is
 placed earlier by it as an audio input is by its audio input delay; the
 shift applied is the system audio file's `systemAudioDelay` in
 `recording.json` (D94). Not the audio delay.
@@ -717,9 +723,10 @@ quarter of their median rise: where someone moves or a lamp flickers,
 the brightness rises at other delays too, an auto-exposure's rebound
 climbs out of a dip, and a person reacting stays brighter longer. The
 delay kept, the picture delay, is the one the flashes found in the
-chosen brightness agree on against the screen files' flashes, kept only
-when, against the aimed times as the following delay is, they agree a
-frame at most from it (D94).
+chosen brightness agree on against the screen files' flashes. The
+camera is refused when, against the aimed times as the following delay
+is, at least 6 of those flashes agree on a delay more than 1.25 frames
+from it; with fewer than 6 agreeing no delay is kept anyway (D94).
 
 ## Region
 
@@ -742,7 +749,11 @@ following later show them more strongly, or the chosen brightness's
 flashes agree on a delay more than a frame from its following delay (it
 saw them at two delays): a reaction, a blink or a rebound may be what
 follows first. "A frame at most" is 1.25 frames and "more than half a
-frame" 0.75, as two such delays differ by whole or half frames. A camera refused is never calibrated;
+frame" 0.75: safe against float rounding, and the lead limit catches a
+blink starting about a frame after the flash; as the aimed times are off
+the ticks, two such delays differ by any amount, and a small residual
+of such blinks passes, a frame late (2 of 60 in the review's lab). A
+camera refused is never calibrated;
 its row shows how many flashes of the chosen brightness agree (D94).
 
 ## Calibration tone

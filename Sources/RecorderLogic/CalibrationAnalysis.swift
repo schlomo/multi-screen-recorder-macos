@@ -14,8 +14,9 @@ public enum CalibrationAnalysis {
     /// A frame of the recording, in seconds: a camera file's and a screen file's frames are on its ticks.
     public static let frameDuration = 1.0 / Double(RecorderValues.framesPerSecond)
     /// Two following delays, or a following delay and an agreed delay, at most this many frames apart are a frame apart
-    /// at most: each is a frame time less its aimed time, a following delay also halfway between two, so they differ by
-    /// whole or half frames, and a limit between 1 and 1.5 frames is never decided by float rounding.
+    /// at most. Each is a median of frame times less their aimed times, which are off the ticks by a different phase
+    /// each flash, so two differ by any amount, not only whole and half frames: a limit between 1 and 1.5 frames is safe
+    /// against float rounding of a gap of a whole frame, and a gap near the limit is decided by the flashes' phases.
     public static let oneFrameAtMost = 1.25
     /// Calibration tones found in a microphone's sound are timed to the sample: they agree within half a frame of the
     /// recording either way of their group's center, in seconds.
@@ -27,6 +28,10 @@ public enum CalibrationAnalysis {
     /// How far before its aimed time a flash is looked for: a camera cannot see a flash before the screens show it,
     /// which they do within one frame of the recording's tick grid (the screen files' frame) of the aimed time.
     public static let flashEarliest = frameDuration
+    /// How far after its aimed time a screen file's flash counts, in seconds: the owner's screens showed the flashes 16
+    /// to 65 ms after their aimed times; a screen file showing them later (a starved stream) does not show when the
+    /// light came, which a camera's or the system audio's delay is measured against.
+    public static let screenFlashLatest = 0.15
     /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
     /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
     public static let toneMatchNeeded: Float = 0.3
@@ -50,10 +55,10 @@ public enum CalibrationAnalysis {
     /// A fainter follower: a brightness following the flashes when a rise of this share of its rise needed counts.
     public static let fainterFollowerShare = 0.5
     /// The camera is refused when a fainter follower follows the flashes more than this many frames earlier than the
-    /// chosen brightness: that may be a faint flash, and the chosen brightness a reaction to it (a blink starts about
-    /// 50 ms, 1.5 frames, after a flash, and at 40 ms one frame). A lead of half a frame passes, one of a frame does not:
-    /// between the whole and half frames two following delays differ by (see `oneFrameAtMost`), and a wrong delay is
-    /// worse than a refusal. The largest lead of a fainter follower in the owner's recordings is 8 ms.
+    /// chosen brightness: that may be a faint flash, and the chosen brightness a reaction to it (a blink starts 40 to 50
+    /// ms, 1.2 to 1.5 frames, after a flash). It catches a blink starting about a frame after the flash; with the aimed
+    /// times off the ticks a small residual passes, a frame late (2 of 60 simulated runs in the review's lab).
+    /// The largest lead of a fainter follower in the owner's recordings is 7.5 ms; a wrong delay is worse than a refusal.
     public static let fainterFollowerLeadFrames = 0.75
     /// ... within this many frames: a camera's auto-exposure spreads a flash over 2 to 3 frames, a drift is slower.
     public static let flashRiseFrames = 3
@@ -422,10 +427,27 @@ public enum CalibrationAnalysis {
         agreed.agreeing < signalsNeeded || abs(agreed.delay - followingDelay) <= oneFrameAtMost * frameDuration
     }
 
-    /// For each aimed flash, the earliest frame any screen file shows it in, within the search window after it: the
-    /// screens flash at once. `screens` are each screen file's flashes; a flash no screen shows has none.
+    /// For each aimed flash, the earliest frame any screen file shows it in (see `screenFlash`): the screens flash at
+    /// once. `screens` are each screen file's flashes; a flash no screen shows has none.
     public static func screenFlashes(_ screens: [[Double]], aimed: [Double]) -> [Double] {
-        aimed.compactMap { time in screens.joined().filter { $0 >= time - flashEarliest && $0 <= time + longestDelay }.min() }
+        aimed.compactMap { time in screens.compactMap { screenFlash($0, aimed: time) }.min() }
+    }
+
+    /// How far apart the screen files show the flashes, in seconds: the median over the flashes of the latest less the
+    /// earliest screen file's frame showing each; 0 with one screen or none.
+    public static func screensApart(_ screens: [[Double]], aimed: [Double]) -> Double {
+        let apart = aimed.compactMap { time -> Double? in
+            let shown = screens.compactMap { screenFlash($0, aimed: time) }
+            return shown.max().map { $0 - shown.min()! }
+        }.sorted()
+        guard !apart.isEmpty else { return 0 }
+        return (apart[(apart.count - 1) / 2] + apart[apart.count / 2]) / 2
+    }
+
+    /// The frame of a screen file's `flashes` showing the flash aimed at `time`: the first from `flashEarliest` before
+    /// it to `screenFlashLatest` after it.
+    static func screenFlash(_ flashes: [Double], aimed time: Double) -> Double? {
+        flashes.filter { $0 >= time - flashEarliest && $0 <= time + screenFlashLatest }.min()
     }
 
     /// For each aimed time, where the calibration tone starts in the sound shortly after it: the best match of the
@@ -482,12 +504,16 @@ public enum CalibrationAnalysis {
     /// `agreement` either way of one of them, nil without signals. The caller picks `agreement` by what times its
     /// signals: `agreementOfFrameTimes` or `agreementOfSampleTimes`.
     public static func delay(of signals: [Double], aimed: [Double], within agreement: Double) -> Agreement? {
-        let delays = aimed.compactMap { time in
-            signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
-        }.sorted()
+        let delays = aimed.compactMap { delay(of: signals, after: $0) }.sorted()
         let groups = delays.map { center in delays.filter { abs($0 - center) <= agreement } }
         guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
         return Agreement(delay: group[group.count / 2], agreeing: group.count)
+    }
+
+    /// The delay of the first of `signals` within the search window of `time` (from `earliest` before it to
+    /// `longestDelay` after it), nil when none is.
+    public static func delay(of signals: [Double], after time: Double) -> Double? {
+        signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
     }
 
     /// Whether a value is kept: `signalsNeeded` agreeing, its delay within `range`.

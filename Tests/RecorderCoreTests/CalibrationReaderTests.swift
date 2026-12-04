@@ -48,8 +48,8 @@ extension GlobalRecordingLog {
         }
 
         /// A screen file from the recording's start up to 9 s: white for 3 frames from each of `flashes` on.
-        private func writeScreenFile(flashes: [Double] = flashes) async throws {
-            try await writeVideoFile(Self.screenFile, source: .screen(uuid: "S1", number: 1, name: "LG"), firstTick: 0, litAfter: 0, flashes: flashes)
+        private func writeScreenFile(_ name: String = screenFile, flashes: [Double] = flashes) async throws {
+            try await writeVideoFile(name, source: .screen(uuid: "S1", number: 1, name: "LG"), firstTick: 0, litAfter: 0, flashes: flashes)
         }
 
         private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, litAfter: Double, flashes: [Double] = flashes, lit: CVPixelBuffer? = nil) async throws {
@@ -315,6 +315,52 @@ extension GlobalRecordingLog {
             #expect(outcome.rows.first?.cells[1...2] == ["100 ms", "10 of 10"], "\(outcome.rows)")
             let delay = try #require(outcome.calibration.cameras.first?.pictureDelay)
             #expect(abs(delay - 0.1) < 0.001, "\(delay)")
+        }
+
+        /// With fewer than 6 flashes in the screen files nothing can agree against them: the camera, seeing all 10, and
+        /// the system audio, hearing all 10, are told the screens' fault, never that they saw no flash or heard no tone;
+        /// with none, also a camera seeing none.
+        @Test func tooFewFlashesInTheScreenFilesCalibrateNothingAgainstThem() async throws {
+            try await writeScreenFile(flashes: Array(Self.flashes.prefix(5)))
+            try await writeCameraFile()
+            try await writeSystemAudioFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var manifest = manifest
+            manifest.audioFiles.removeLast()
+            let outcome = await measure(manifest, from: 0)
+            #expect(outcome.rows.map(\.result) == [.tooFewScreenFlashes, .tooFewScreenFlashes], "\(outcome.rows) \(outcome.details)")
+            #expect(outcome.rows.map(\.resultText) == Array(repeating: "the screen files show too few flashes: calibrate again", count: 2))
+            #expect(outcome.calibration.cameras.isEmpty && outcome.calibration.systemAudio == nil)
+            try FileManager.default.removeItem(at: folder)
+            try await writeScreenFile(flashes: [])
+            try await writeCameraFile(flashes: [])
+            manifest.audioFiles = []
+            #expect(await measure(manifest, from: 0).rows.map(\.result) == [.tooFewScreenFlashes])
+        }
+
+        /// A second screen file showing each flash `frames` later than the first, the camera seeing the later one 0.1 s
+        /// after it: a frame apart, as the owner's DELL and Wacom were at most, the camera is calibrated against the
+        /// earliest; 2 frames apart which screen it sees decides its delay, and it is refused. The system audio is
+        /// measured against the earliest either way.
+        @Test(arguments: [(1, CalibrationResultRow.Result.calibrated), (2, .screensApart)])
+        func screensFlashingApartRefuseTheCamera(frames: Int, result: CalibrationResultRow.Result) async throws {
+            let later = Self.flashes.map { $0 + Double(frames) / 30 }
+            try await writeScreenFile()
+            try await writeScreenFile("t Screen 2 - Dell.mov", flashes: later)
+            try await writeCameraFile(flashes: later)
+            try await writeSystemAudioFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var manifest = manifest
+            manifest.audioFiles.removeLast()
+            manifest.files.append(.init(
+                name: "t Screen 2 - Dell.mov", screen: "Dell", screenUUID: "S2", frameSize: Self.frameSize, start: 0, timecode: "00:00:00:00"))
+            let outcome = await measure(manifest, from: 0)
+            #expect(outcome.rows.map(\.result) == [result, .calibrated], "\(outcome.rows) \(outcome.details)")
+            #expect(outcome.calibration.systemAudio != nil)
+            #expect(outcome.details.last == String(format: "the screen files show the flashes %.3f s apart", Double(frames) / 30), "\(outcome.details)")
+            #expect(outcome.details.contains { $0.hasPrefix(String(format: "t Screen 2 - Dell.mov: flash at 4.000 s: found at %.3f s", later[0])) }, "\(outcome.details)")
+            #expect(outcome.details.contains { $0.hasPrefix("\(Self.cameraFile): the screens' flash at 4.000 s: found at ") }, "\(outcome.details)")
+            if result == .screensApart { #expect(outcome.rows.first?.resultText == "the screens flashed too far apart: calibrate again") }
         }
 
         /// A camera's picture delay needs the screen files' flashes: with no screen recorded, or one unreadable, the camera

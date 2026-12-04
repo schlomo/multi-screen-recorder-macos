@@ -248,6 +248,26 @@ import Testing
         #expect(CalibrationAnalysis.screenFlashes([], aimed: [2.0]).isEmpty)
     }
 
+    /// A screen file's flash counts up to `screenFlashLatest`, 0.15 s, after its aimed time: the owner's screens showed
+    /// them at most 65 ms late; a screen file showing them later (a starved stream) is not the light the camera saw.
+    @Test func aScreenFilesFlashCountsUpTo015SecondsAfterItsAimedTime() {
+        #expect(CalibrationAnalysis.screenFlashLatest == 0.15)
+        #expect(CalibrationAnalysis.screenFlashes([[1.9667, 3.5333, 5.1]], aimed: [2.0, 3.4, 4.9]) == [1.9667, 3.5333])
+    }
+
+    /// How far apart the screen files show the flashes: the median over the flashes of the latest less the earliest
+    /// screen file's frame showing each, 0 with one screen. The owner's DELL and Wacom at 21:25 (the Wacom a frame later
+    /// at 5 of 10) are half a frame apart, below `oneFrameAtMost`; two screens 2 frames apart are not.
+    @Test func theScreenFilesShowTheFlashesThisFarApart() {
+        let frame = CalibrationAnalysis.frameDuration
+        #expect(CalibrationAnalysis.screensApart([FaintRoomSeries.screens[0]], aimed: FaintRoomSeries.aimed) == 0)
+        let owners = CalibrationAnalysis.screensApart(FaintRoomSeries.screens, aimed: FaintRoomSeries.aimed)
+        #expect(abs(owners - frame / 2) < 0.001, "\(owners)")
+        #expect(owners <= CalibrationAnalysis.oneFrameAtMost * frame)
+        let apart = CalibrationAnalysis.screensApart([FaintRoomSeries.screens[0], FaintRoomSeries.screens[0].map { $0 + 2 * frame }], aimed: FaintRoomSeries.aimed)
+        #expect(abs(apart - 2 * frame) < 0.001, "\(apart)")
+    }
+
     @Test func aSeenFlashHasItsTimeAndItsBrightnessRise() throws {
         let (times, lumas) = cameraSeeing(delay: 0.185, contrast: 0.6)
         let details = CalibrationAnalysis.flashDetails(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed)

@@ -24,10 +24,16 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case noTonePlayed
         /// A camera's file is missing or cannot be read.
         case noPictureRecorded
-        /// The system audio has no screen file to compare with.
+        /// No screen file was recorded, so a camera or the system audio has nothing to compare with.
         case noScreenRecorded
-        /// A screen file could not be read, so the system audio has nothing to compare with.
+        /// A screen file could not be read, so a camera or the system audio has nothing to compare with.
         case screenFileUnreadable
+        /// The screen files show fewer than `CalibrationAnalysis.signalsNeeded` flashes, so a camera or the system audio
+        /// cannot agree on a delay against them.
+        case tooFewScreenFlashes
+        /// A camera: the earliest and the latest screen file show the flashes more than `CalibrationAnalysis.oneFrameAtMost`
+        /// frames apart (`CalibrationAnalysis.screensApart`), so which screen it sees decides its delay.
+        case screensApart
         /// An audio file is missing or cannot be read.
         case noSoundRecorded
         /// An audio source was recorded but has no file: it delivered no sound.
@@ -94,7 +100,7 @@ public struct CalibrationResultRow: Equatable, Sendable {
     public var resultText: String {
         let slowHint = switch (result, slowFramesPerSecond) {
         case (.noSignal, let rate?), (.disagree, let rate?), (.flashesAtTwoDelays, let rate?), (.flashesUneven, let rate?):
-            String(format: "; at %g frames per second it may not calibrate", rate)
+            String(format: "; at %g frames per second it may not calibrate", (rate * 10).rounded() / 10)
         default: ""
         }
         return resultTextWithoutHint + slowHint
@@ -116,6 +122,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noPictureRecorded: "no picture recorded: calibrate again"
         case .noScreenRecorded: "no screen recorded to compare with"
         case .screenFileUnreadable: "a screen file could not be read: calibrate again"
+        case .tooFewScreenFlashes: "the screen files show too few flashes: calibrate again"
+        case .screensApart: "the screens flashed too far apart: calibrate again"
         case .noSoundRecorded: "no sound recorded: calibrate again"
         case .noSoundCame where source.kind == .systemAudio: "no sound came: calibrate again"
         case .noSoundCame: "no sound came: is it on?"

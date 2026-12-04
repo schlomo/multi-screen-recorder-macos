@@ -32,6 +32,25 @@ import Testing
 
     private var hasErrorLine: Bool { told.contains { $0.hasPrefix("Error:") } }
 
+    /// The ready check `msr calibrate` prints and stops on: `msr check`'s items, then "Screen unlocked", failing on a
+    /// locked screen, which makes it not ready.
+    @Test func theReadyCheckIsMsrChecksAndTheScreenUnlocked() {
+        let facts = ReadyCheckFacts(
+            screenRecording: .granted, microphoneGranted: nil, screens: .success([ScreenInfo(
+                name: "LG", pixelSize: FrameSize(width: 3840, height: 2160), pointSize: FrameSize(width: 3840, height: 2160),
+                isMain: true, originX: 0, originY: 0)]),
+            audioInputs: .success([]),
+            outputFolder: .usable(.bytes(100_000_000_000)))
+        let check = ReadyCheck.evaluate(facts, settings: .defaults)
+        let unlocked = CalibrateCommandSteps.readyCheck(facts, settings: .defaults, screenIsLocked: false)
+        #expect(Array(unlocked.items.dropLast()) == check.items)
+        #expect(unlocked.items.last.map { ($0.title, $0.passed) } ?? ("", false) == ("Screen unlocked", true))
+        #expect(unlocked.isReady && check.isReady, "\(unlocked.text)")
+        let locked = CalibrateCommandSteps.readyCheck(facts, settings: .defaults, screenIsLocked: true)
+        #expect(!locked.isReady)
+        #expect(locked.text.contains("FAIL  Screen unlocked\n      Fix: unlock it: no window shows over the lock screen"), "\(locked.text)")
+    }
+
     @Test func theRecordingStartsThenThePromptWaitsForReturnThenTheSignalsAndTheResult() async throws {
         let calibrating = calibrating(makeSteps())
         try await wait("the prompt") { told == [CalibrateCommandSteps.prompt + "\n"] }
@@ -201,8 +220,8 @@ import Testing
         #expect(saved == 0)
     }
 
-    /// The screen locked as the flashes are to start, after the ready check found it unlocked (a person locked it at
-    /// the prompt): not ready, as the ready check's screen unlocked would be, not a failed run; the message says when.
+    /// The screen locked as the flashes are to start, after the ready check found it unlocked (locked at the
+    /// prompt, or with `--unattended` before the recording's files started): not ready, as the ready check's screen unlocked would be, not a failed run; the message says when.
     @Test func aScreenLockedAsTheFlashesStartIsNotReady() async throws {
         let calibrating = calibrating(makeSteps(unattended: true))
         try await wait("the recording") { self.recording != nil }

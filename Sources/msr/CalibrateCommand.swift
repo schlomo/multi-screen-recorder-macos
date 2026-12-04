@@ -72,7 +72,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
             return CommandLineInterface.exitCode(for: error).rawValue
         }
         let facts = await probeReadyCheckFacts(proof: .captureOneFrame, settings: settings, homeFolder: home)
-        let result = ReadyCheck.evaluate(facts, settings: settings).calibrating(screenIsLocked: CalibrationSignals.screenIsLocked)
+        let result = CalibrateCommandSteps.readyCheck(facts, settings: settings, screenIsLocked: CalibrationSignals.screenIsLocked)
         printError(runningVersion.banner + WhatWillBeRecorded(settings: settings, facts: facts).text + "\n" + result.text)
         guard result.isReady else { return CalibrateCommandSteps.notReadyExitCode }
         if !CalibrationSignals.outputIsWired {
@@ -95,6 +95,11 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 final class CalibrateCommandSteps {
     static let prompt = "Point the cameras at you or at a screen, as you would for a recording. Then press Return."
+
+    /// `msr calibrate`'s ready check, printed before the run: `msr check`'s and the screen unlocked.
+    static func readyCheck(_ facts: ReadyCheckFacts, settings: Settings, screenIsLocked: Bool) -> ReadyCheckResult {
+        ReadyCheck.evaluate(facts, settings: settings).calibrating(screenIsLocked: screenIsLocked)
+    }
     /// How a run that stopped by itself says to start another.
     static let again = "Run msr calibrate again"
     /// How a run says the wait at the prompt ran its limit.

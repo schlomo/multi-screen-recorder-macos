@@ -50,12 +50,21 @@ import Testing
         var slowTooFew = camera(0.2, agreeing: 3)
         slowTooFew.slowFramesPerSecond = 15
         #expect(slowTooFew.resultText.hasSuffix("calibrate again; at 15 frames per second it may not calibrate"))
+        var slowAtAFormatsRate = uneven
+        slowAtAFormatsRate.slowFramesPerSecond = 24.0004
+        #expect(slowAtAFormatsRate.resultText.hasSuffix("; at 24 frames per second it may not calibrate"))
         var slowCalibrated = camera(0.1884, agreeing: 10)
         slowCalibrated.slowFramesPerSecond = 15
         #expect(slowCalibrated.resultText == "calibrated")
         let noFlash = CalibrationResultRow(source: osmo, refusal: .noSignal, agreement: calibratedAgreement, signals: 10)
         #expect(noFlash.result == .noSignal)
         #expect(noFlash.keptDelay == nil)
+        var fewScreenFlashes = CalibrationResultRow(source: osmo, result: .tooFewScreenFlashes)
+        fewScreenFlashes.slowFramesPerSecond = 15
+        #expect(fewScreenFlashes.cells == ["Camera 1 - OsmoPocket4P", "–", "–", "the screen files show too few flashes: calibrate again"])
+        var screensApart = CalibrationResultRow(source: osmo, result: .screensApart)
+        screensApart.slowFramesPerSecond = 15
+        #expect(screensApart.cells == ["Camera 1 - OsmoPocket4P", "–", "–", "the screens flashed too far apart: calibrate again"])
         let unread = CalibrationResultRow(source: osmo, result: .noPictureRecorded)
         #expect(unread.cells == ["Camera 1 - OsmoPocket4P", "–", "–", "no picture recorded: calibrate again"])
     }
@@ -93,6 +102,9 @@ import Testing
         ])
         #expect(CalibrationResultRow(source: system, result: .screenFileUnreadable).cells == [
             "Audio 0 - System", "–", "–", "a screen file could not be read: calibrate again",
+        ])
+        #expect(CalibrationResultRow(source: system, result: .tooFewScreenFlashes).cells == [
+            "Audio 0 - System", "–", "–", "the screen files show too few flashes: calibrate again",
         ])
     }
 
