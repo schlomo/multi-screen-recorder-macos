@@ -95,9 +95,13 @@ import Testing
             "f: frame 3 shows feed frame 167 after 167, a repeat",
             "f: frame 4 shows feed frame 167 after 167, a repeat",
         ])
-        #expect(FrameCounter.failures([166, 167, 167, 167, 169], file: "f", unsent: [168, 169]) == [])
+        #expect(FrameCounter.failures([166, 167, 167, 167, 170], file: "f", unsent: [168, 169]) == [])
+        // The file shows a frame the feed's record says it never sent: contradicted, whatever came before.
+        #expect(FrameCounter.failures([166, 167, 167, 167, 169], file: "f", unsent: [168, 169]) == [
+            "f: frame 4 shows feed frame 169, which the feed's record says it did not send"])
         // The file shows the very frame the feed's record says it did not send: the record is contradicted.
-        #expect(FrameCounter.failures([166, 167, 167, 168], file: "f", unsent: [168]) == ["f: frame 2 shows feed frame 167 after 167, a repeat"])
+        #expect(FrameCounter.failures([166, 167, 167, 168], file: "f", unsent: [168]) == [
+            "f: frame 3 shows feed frame 168, which the feed's record says it did not send"])
     }
 
     /// A record too thin to judge on: more than `EndToEndValues.maxUnsentFeedFrameShare` of the feed frame numbers
@@ -230,19 +234,6 @@ import Testing
         #expect(AudioShift.slipTooLarge(0.032))
         #expect(!AudioShift.slipTooLarge(0.0122))
         #expect(!AudioShift.slipTooLarge(AudioShift.limit))
-    }
-
-    /// A relay that copied no sound is the rig's only when the run's system audio file shows the calibration tones
-    /// (`msr calibrate` played them, the VM's tap missed them); with none found, or no such file, it stays a failure.
-    @Test func aRelayThatCopiedNoSoundIsTheRigsOnlyWhereTheSystemAudioShowsTheTones() {
-        let aimed = [10.0, 11.4, 12.9, 14.2]
-        let tap = 0.021
-        #expect(AudioShift.tonesShown(aimed: aimed, onsets: aimed.map { $0 + tap }, tapOffset: tap, from: 0))
-        #expect(AudioShift.tonesShown(aimed: aimed, onsets: [10.021, 12.921, 14.221], tapOffset: tap, from: 0))
-        #expect(!AudioShift.tonesShown(aimed: aimed, onsets: [10.021], tapOffset: tap, from: 0))
-        #expect(!AudioShift.tonesShown(aimed: aimed, onsets: [], tapOffset: tap, from: 0))
-        #expect(!AudioShift.tonesShown(aimed: aimed, onsets: nil, tapOffset: tap, from: 0))
-        #expect(!AudioShift.tonesShown(aimed: [], onsets: [10.0], tapOffset: tap, from: 0))
     }
 
     /// A shifted tone in the recorder's own system audio file is the rig's only when the rig shows it too: the relay's

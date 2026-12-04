@@ -100,8 +100,8 @@ public struct Scenario: Sendable {
         public static let cleanRunNumber = 0
 
         /// Whether an extra calibration run is made before the recording: its last run's microphone was skipped for a
-        /// reason (`RigSkip`; a tap that heard nothing or a relay that copied no sound is a failure, not one), nothing has failed, and fewer than `EndToEndValues.extraCalibrationRuns`
-        /// were made. Each is judged like any run; if the last is still skipped, the recording's checks stay unjudged
+        /// reason an extra run may cure (`RigSkip`; a tap that heard nothing or a relay that copied no sound is a failure,
+        /// never a skip), nothing has failed, and fewer than `EndToEndValues.extraCalibrationRuns` were made. Each is judged like any run; if the last is still skipped, the recording's checks stay unjudged
         /// and fail as too few judged.
         public func wantsAnExtraRun(lastMicrophoneSkip: RigSkip?, extraRuns: Int, failed: Bool) -> Bool {
             guard case .thenRecords = self, !failed, lastMicrophoneSkip != nil else { return false }
@@ -331,7 +331,7 @@ extension Scenario {
     }
 }
 
-/// Why a calibration run's microphone was not judged on the rig's evidence.
+/// Why a calibration run's microphone was not judged on the rig's own evidence: the reasons an extra run may cure.
 public enum RigSkip: Sendable, Equatable {
     /// The relay's time stamps slipped beyond `AudioShift.limit`.
     case relaySlipped

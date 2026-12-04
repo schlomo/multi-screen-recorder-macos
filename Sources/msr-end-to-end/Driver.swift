@@ -546,7 +546,7 @@ final class Driver {
                 failures += found.failures
                 details += found.rig
             }
-            if let feed, let tooFew = FrameCounter.tooFewSent(unsent: feed.unsent.count, of: feed.feedFrameNumbers) { failures.append(tooFew) }
+            if let feed, let tooFew = FrameCounter.tooFewSent(unsent: unsent.count, of: feed.feedFrameNumbers) { failures.append(tooFew) }
         }
         if scenario.playsTone {
             failures += try toneFailures(check.files, probed: probed, folder: folder)

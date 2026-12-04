@@ -202,12 +202,11 @@ nothing has failed, up to 2 extra runs are made before the recording
 (`EndToEndValues.extraCalibrationRuns`,
 `Scenario.Calibrates.wantsAnExtraRun`), each judged like any run (a wrong
 value fails) and logged `extra run N of 2 is made before the recording`.
-No extra run when the tap heard nothing, which appends a failure; nor
-when the relay copied no sound: that is the rig's (a skip, still no extra
-run) only where the run's system audio file shows the calibration tones
-(`AudioShift.tonesShown`: `msr calibrate` played them and the VM's tap
-missed them), else a failure (`msr calibrate` may have played none, or
-there is no such file); nor when something already failed. If the last run is
+No extra run when the tap heard nothing or the relay copied no sound: each
+is always a failure, never a skip (the deciding evidence for a deaf tap
+against a recorder that played no tone would be the recorder's own file,
+and "the rig's" needs the rig's own evidence); nor when something
+already failed. If the last run is
 still skipped, the recording's click line-up and lip sync stay unjudged
 and the scenario fails as too few judged. No check is dropped and every
 extra run is judged, but a scenario red only for a rig-skipped last
@@ -312,21 +311,24 @@ than the recorder; its messages call that "the rig's":
 - **`the audio relay heard N sounds and copied M during the
   recording`** tells a VM that played nothing from a recording that
   lost the sound.
-- **`… a repeat: the rig's: the feed did not send feed frame N`.** The
+- **`… a repeat: the rig's: the feed did not send feed frame N`** (a
+  detail line in the run log, like the other "the rig's" messages). The
   feed fell behind, so a repeat or gap in the camera file fully explained
   by feed frames the feed's own record says it did not send is not the
   recorder's: a detail line, not a failure (`FrameCounter.check`; the run
   of 2026-12-04: frames 73 and 74 showed feed frames 167, 167, 169 with
   168 unsent, 375 of 377 sent). A repeat where the next feed frame was
-  sent, a gap larger than the unsent run, or any other gap still fails.
-  More than 2 % of the feed frames unsent
+  sent, a gap larger than the unsent run, or any other gap still fails,
+  as does a frame showing a feed frame the feed says it never sent. More
+  than 2 % of the feed frames unsent
   (`EndToEndValues.maxUnsentFeedFrameShare`; the run above was 0.5 %)
-  fails the scenario as `too few frames sent: N of M feed frames`: the
+  fails the scenario as `too few frames sent: N of M feed frames
+  unsent, more than 2 %`: the
   rig's record is then too thin to judge on; the count includes the feed
   frames it skipped when it fell behind. The nth repeat in a row is the
-  rig's only if n unsent feed frames follow the repeated one, and a repeat
-  followed by the very frame the feed claims unsent is a failure. Both
-  apply to the scenario that checks the frame counter, `camera`.
+  rig's only if n unsent feed frames follow the repeated one. The check
+  and the 2 % bound apply to the scenario that checks the frame counter,
+  `camera`.
 - **The bound failures:** `the camera file's flashes lie … from where
   the feed stamped them`, `the screen file's flashes lie … from the
   feed's screenshots` and `the rig's truth … and the camera file's own

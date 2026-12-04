@@ -140,15 +140,18 @@ public enum FrameCounter {
                 repeats = 0
                 continue
             }
+            if unsent.contains(value) {
+                failures.append("\(file): frame \(index) shows feed frame \(value), which the feed's record says it did not send")
+                repeats = 0
+                continue
+            }
             let step = (value - previous + modulus) % modulus
             repeats = step == 0 ? repeats + 1 : 0
             guard step != 1 else { continue }
             let line = "\(file): frame \(index) shows feed frame \(value) after \(previous), \(step == 0 ? "a repeat" : "a gap of \(step - 1)")"
             // The nth consecutive repeat waits for n feed frames, a gap for the ones it skips.
             let missing = (1...max(step == 0 ? repeats : step - 1, 1)).map { (previous + $0) % modulus }
-            let next = index + 1 < values.count ? values[index + 1] : nil
-            let contradicted = step == 0 && next == (previous + 1) % modulus && unsent.contains((previous + 1) % modulus)
-            if missing.allSatisfy(unsent.contains) && !contradicted {
+            if missing.allSatisfy(unsent.contains) {
                 rig.append(line + ": the rig's: the feed did not send feed frame" + (missing.count == 1 ? " " : "s ") + missing.map(String.init).joined(separator: ", "))
             } else {
                 failures.append(line)

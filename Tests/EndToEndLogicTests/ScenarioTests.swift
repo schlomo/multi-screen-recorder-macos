@@ -195,7 +195,7 @@ import Testing
 
     /// The `calibration` scenario makes up to 2 extra runs while its last run's microphone was skipped for the slip rule,
     /// `rigMoved` or a varied relay delay, and nothing failed; never when something failed (the tap heard nothing and the
-    /// relay copying no sound are failures), and never in the fuzz.
+    /// relay copying no sound are always failures, never a `RigSkip`: it has no such case), and never in the fuzz.
     @Test func aRecordingScenarioRepeatsARunWhoseMicrophoneTheRigSkippedUpToTwice() {
         let records = Scenario.Calibrates.thenRecords
         func wants(_ skip: RigSkip?, extra: Int = 0, failed: Bool = false) -> Bool {

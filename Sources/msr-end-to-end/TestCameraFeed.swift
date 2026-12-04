@@ -38,7 +38,7 @@ final class TestCameraFeed: @unchecked Sendable {
     private(set) var feedFrameNumbers = 0
     private(set) var sent = 0
     /// The feed frames the feed did not send, though no trouble asked it to: it fell behind, or its frame could not be made
-    /// or queued (`FrameCounter.check` makes a repeat or gap at them a detail line, not a failure, and bounds how many).
+    /// or queued (`FrameCounter.check` makes a repeat or gap at them a detail line, not a failure; `FrameCounter.tooFewSent` bounds how many).
     private var unsentFeedFrames: Set<Int> = []
     var unsent: Set<Int> { lock.withLock { unsentFeedFrames } }
     /// How many screen frames the feed captured.
