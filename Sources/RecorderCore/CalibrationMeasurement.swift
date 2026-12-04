@@ -21,9 +21,9 @@ public struct CalibrationOutcome: Sendable {
 }
 
 public enum CalibrationMeasurement {
-    /// Each recorded camera's picture delay and each audio input's audio input delay, from its first file still
-    /// recording at `from`, against the flashes and calibration tones (seconds on the recording's shared clock), and the
-    /// system audio delay against the screen files' flashes; the files are read from `from`, the countdown's start, on,
+    /// Each recorded camera's picture delay against the screen files' flashes, each audio input's audio input delay
+    /// against the calibration tones' aimed times (seconds on the recording's shared clock), each from its first file
+    /// still recording at `from`, and the system audio delay against the screen files' flashes; the files are read from `from`, the countdown's start, on,
     /// so the wait before it costs no time. `formats` are the camera files' formats, by file name; `cameras` the
     /// cameras the run was recording and `audioSources` the audio sources it was recording, each of which gets a row,
     /// also when it has no file.
@@ -34,8 +34,30 @@ public enum CalibrationMeasurement {
         var outcome = CalibrationOutcome(calibration: Calibration(), rows: [])
         func number(_ file: String) -> Int { SourceLabel.listPosition(ofFileName: file).number }
         func isRecording(_ end: Double?) -> Bool { (end ?? .infinity) > from }
+        let audioFiles = manifest.audioFiles.filter { isRecording($0.end) }
+        let screenFiles = manifest.files.filter { isRecording($0.end) }
+        let cameraFiles = manifest.cameraFiles.filter { isRecording($0.end) }
+        let systemAudioFile = audioFiles.first { $0.audioSourceUID == nil }
+        // The screen files' flashes, the reference of the cameras' and the system audio's delays: read once.
+        var screens: [[Double]] = []
+        var screenFileIsUnreadable = false
+        if !cameraFiles.isEmpty || systemAudioFile != nil {
+            for screen in screenFiles {
+                do {
+                    let (times, regions) = try await CalibrationReader.brightness(
+                        of: folder.appending(path: screen.name), from: max(0, from - screen.start))
+                    screens.append(CalibrationAnalysis.flashes(
+                        times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
+                        needed: CalibrationAnalysis.screenFlashRiseNeeded))
+                } catch {
+                    outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
+                    screenFileIsUnreadable = true
+                }
+            }
+        }
+        let screenFlashes = CalibrationAnalysis.screenFlashes(screens, aimed: flashes)
         var seen = Set<String>()
-        for file in manifest.cameraFiles where isRecording(file.end) && seen.insert(file.cameraUniqueID).inserted {
+        for file in cameraFiles where seen.insert(file.cameraUniqueID).inserted {
             let source = SourceCell.camera(number(file.name), name: file.camera)
             guard let format = formats[file.name] else {
                 outcome.errors.append("\(file.name): its format is not known")
@@ -55,7 +77,7 @@ public enum CalibrationMeasurement {
             let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes)
             if refusal != nil { outcome.details.append("\(file.name): \(why)") }
             let chosen = signal ?? refusal?.chosen
-            let agreement = chosen?.agreement(times: shifted, aimed: flashes)
+            let agreement = chosen?.agreement(times: shifted, aimed: flashes, screenFlashes: screenFlashes)
             if let chosen {
                 outcome.details.append(String(
                     format: "%@: brightness of %@, from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, chosen.followingText,
@@ -63,7 +85,11 @@ public enum CalibrationMeasurement {
                 outcome.details += CalibrationAnalysis.flashDetails(times: shifted, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
                     .map { "\(file.name): \($0.text)" }
             }
-            var row = if let refusal {
+            var row = if screenFiles.isEmpty {
+                CalibrationResultRow(source: source, result: .noScreenRecorded)
+            } else if screenFileIsUnreadable {
+                CalibrationResultRow(source: source, result: .screenFileUnreadable)
+            } else if let refusal {
                 CalibrationResultRow(source: source, refusal: refusal.kind, agreement: agreement, signals: flashes.count)
             } else {
                 CalibrationResultRow(source: source, agreement: agreement, signals: flashes.count, range: Calibration.pictureDelays)
@@ -82,13 +108,11 @@ public enum CalibrationMeasurement {
         }
         outcome.rows.sort { ($0.source.number ?? .max) < ($1.source.number ?? .max) }
         let recorded = audioSources.filter { $0.state != .notRecorded }
-        let audioFiles = manifest.audioFiles.filter { isRecording($0.end) }
-        let screenFiles = manifest.files.filter { isRecording($0.end) }
         if recorded.contains(where: { $0.id == .systemAudio }), !audioFiles.contains(where: { $0.audioSourceUID == nil }) {
             outcome.errors.append("System audio: no file was recorded")
             outcome.rows.append(CalibrationResultRow(source: .systemAudio(isRecorded: true), result: .noSoundCame))
         }
-        if let file = audioFiles.first(where: { $0.audioSourceUID == nil }) {
+        if let file = systemAudioFile {
             let source = SourceCell.systemAudio(isRecorded: true)
             if screenFiles.isEmpty {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noScreenRecorded))
@@ -96,30 +120,16 @@ public enum CalibrationMeasurement {
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noTonePlayed))
             } else {
                 let heard = await heard(file, in: folder, from: from, aimed: tones, outcome: &outcome)
-                var screens: [[Double]] = []
-                var isUnreadable = false
-                for screen in screenFiles {
-                    do {
-                        let (times, regions) = try await CalibrationReader.brightness(
-                            of: folder.appending(path: screen.name), from: max(0, from - screen.start))
-                        screens.append(CalibrationAnalysis.flashes(
-                            times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
-                            needed: CalibrationAnalysis.screenFlashRiseNeeded))
-                    } catch {
-                        outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
-                        isUnreadable = true
-                    }
-                }
                 if heard == nil {
                     outcome.rows.append(CalibrationResultRow(source: source, result: .noSoundRecorded))
-                } else if isUnreadable {
+                } else if screenFileIsUnreadable {
                     outcome.rows.append(CalibrationResultRow(source: source, result: .screenFileUnreadable))
                 } else {
                     let row = CalibrationResultRow(
                         source: source,
                         agreement: CalibrationAnalysis.delay(
                             of: heard?.compactMap(\.found) ?? [],
-                            aimed: CalibrationAnalysis.screenFlashes(screens, aimed: flashes), within: CalibrationAnalysis.agreementOfFrameTimes),
+                            aimed: screenFlashes, within: CalibrationAnalysis.agreementOfFrameTimes),
                         signals: tones.count, range: Calibration.systemAudioDelays)
                     if let delay = row.keptDelay { outcome.calibration.systemAudio = Calibration.SystemAudio(delay: delay, measured: day) }
                     outcome.rows.append(row)

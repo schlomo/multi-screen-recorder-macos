@@ -72,23 +72,27 @@ import Testing
         }
     }
 
-    /// The owner's cameras facing the room, no paper (see `RoomFlashSeries`, `QuietRoomOsmoSeries`, `FaintRoomSeries`):
-    /// the regions facing the screens show all 10 flashes, in the lamp-lit Osmo of `FaintRoomSeries` only 3 to 4
+    /// The owner's cameras facing the room, no paper (see `RoomFlashSeries`, `QuietRoomOsmoSeries`, `FaintRoomSeries`),
+    /// timed against the screen files' flashes where the fixture has them (against the aimed times they were 86 and 186
+    /// ms at 20:54, 92.3 and 198 ms at 21:25: the screens' lag of 16 to 65 ms each flash): the BRIO 2 frames, the Osmo 5
+    /// frames, in both runs. The regions facing the screens show all 10 flashes, in the lamp-lit Osmo of `FaintRoomSeries` only 3 to 4
     /// brightness levels high, but its picture is still between them. For the BRIO of `RoomFlashSeries` the mean of all
     /// the regions kept shows too few at a screen's rise needed, as the whole picture did before regions were chosen.
     @Test(arguments: [
-        ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.brio, "2 of 20 regions", 0.086, true),
-        ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.osmo, "3 of 17 regions", 0.186, false),
-        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.176, false),
-        ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.brio, "the whole picture", 0.0923, false),
-        ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.osmo, "12 of 14 regions", 0.198, false),
+        ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.06667, true),
+        ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.osmo, "3 of 17 regions", 0.16667, false),
+        ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, nil, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.176, false),
+        ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.06667, false),
+        ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.osmo, "12 of 14 regions", 0.16667, false),
     ])
     func aCameraFacingTheRoomIsCalibratedByTheRegionsFacingTheScreens(
-        camera: String, times: [Double], aimed: [Double], regions: [[Double]], used: String, delay: Double, wholeFails: Bool
+        camera: String, times: [Double], aimed: [Double], screens: [[Double]]?, regions: [[Double]], used: String, delay: Double, wholeFails: Bool
     ) throws {
         let signal = try #require(CalibrationAnalysis.flashSignal(times: times, regions: regions, aimed: aimed).signal)
         #expect(signal.text == used, "\(camera)")
-        let found = try #require(signal.agreement(times: times, aimed: aimed))
+        let found = try #require(screens.map {
+            signal.agreement(times: times, aimed: aimed, screenFlashes: CalibrationAnalysis.screenFlashes($0, aimed: aimed))
+        } ?? signal.agreement(times: times, aimed: aimed))
         #expect(CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "\(camera): \(found)")
         #expect(found.agreeing == 10, "\(camera): \(found)")
         #expect(abs(found.delay - delay) < 0.001, "\(camera): \(found)")
@@ -379,6 +383,28 @@ import Testing
         #expect(seeds.isEmpty, "seeds \(seeds)")
     }
 
+    /// A camera seeing each flash 0.1 s after the screens show it, the screens showing the flashes 0, 1 or 2 frames
+    /// after their aimed times, unevenly: against the aimed times its flashes spread over 2 frames, against the screen
+    /// files' flashes all 10 agree on its own 0.1 s.
+    @Test func aCamerasDelayIsMeasuredAgainstTheScreenFilesFlashes() throws {
+        let lags = [0, 1, 2, 1, 0, 1, 2, 1, 0, 1].map { Double($0) / 30 }
+        var frames = regions(noise: 0.0005)
+        for (aimed, lag) in zip(Self.aimed, lags) {
+            lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: 0.085 + lag, flashes: [aimed])
+        }
+        let signal = try signal(frames)
+        let screens = [zip(Self.aimed, lags).map { aimed, lag in Self.times.first { $0 >= aimed + lag - 0.001 }! }]
+        let againstTheScreens = try #require(signal.agreement(
+            times: Self.times, aimed: Self.aimed, screenFlashes: CalibrationAnalysis.screenFlashes(screens, aimed: Self.aimed)))
+        #expect(againstTheScreens.agreeing == 10)
+        #expect(abs(againstTheScreens.delay - 0.1) < 0.001, "\(againstTheScreens)")
+        let againstTheAimedTimes = try #require(agreement(signal))
+        #expect(abs(againstTheAimedTimes.delay - 0.1) > 0.02, "\(againstTheAimedTimes)")
+        let oneScreenFlashMissing = [screens[0].enumerated().filter { $0.offset != 3 }.map(\.element)]
+        #expect(signal.agreement(
+            times: Self.times, aimed: Self.aimed, screenFlashes: CalibrationAnalysis.screenFlashes(oneScreenFlashMissing, aimed: Self.aimed))?.agreeing == 9)
+    }
+
     /// File starts the frame-count limits are tried at: a following delay is a frame time less an aimed time, so a
     /// limit at a whole frame would be decided by float rounding, differently at different starts (at 12.58 s a lead
     /// of one frame came out as more than one).
@@ -394,11 +420,11 @@ import Testing
     private static let frameStarts = [0.085, 0.115, 0.15]
 
     /// A flash of 0.007 in 6 regions from the frame after 0.085 s, below any region's rise needed, and a brightening of
-    /// 0.05 in 4 others `early` and `late` frames later, at 5 flashes each: leading it by half a frame or one (the
-    /// frames of a screen's light falling apart) the fainter follower is no second delay; by a frame and a half (a
-    /// blink at its earliest) or two it is.
-    @Test(arguments: [(0, 1, false), (1, 1, false), (1, 2, true), (2, 2, true)], fileStarts)
-    func aFainterFollowerMoreThanAFrameEarlierIsRefused(frames lead: (early: Int, late: Int, refused: Bool), start: Double) {
+    /// 0.05 in 4 others `early` and `late` frames later, at 5 flashes each: leading it by half a frame at most (the
+    /// frames of a screen's light falling apart) the fainter follower is no second delay; by a frame (a blink at its
+    /// earliest) or more it is.
+    @Test(arguments: [(0, 0, false), (0, 1, false), (1, 1, true), (1, 2, true)], fileStarts)
+    func aFainterFollowerMoreThanHalfAFrameEarlierIsRefused(frames lead: (early: Int, late: Int, refused: Bool), start: Double) {
         var frames = regions(noise: 0.0005)
         lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: 0.007, after: Self.frameStarts[0])
         lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: Self.frameStarts[lead.early], flashes: Array(Self.aimed[..<5]))
@@ -408,22 +434,17 @@ import Testing
         #expect((signal == nil) == lead.refused, "\(why)")
     }
 
-    /// 4 regions lit by 0.05 from the frame after 0.085 s and 4 others by 0.08 `early` and `late` frames later, at 5
+    /// 4 regions lit by 0.08 from the frame after 0.085 s and 4 others by 0.05 `early` and `late` frames later, at 5
     /// flashes each: a frame later they follow first too, both kept; a frame and a half or two later they follow
-    /// later and more strongly, so the camera saw the flashes at two delays.
-    @Test(arguments: [(1, 1, false), (1, 2, true), (2, 2, true)], fileStarts)
-    func regionsFollowingAFrameAfterTheEarliestFollowFirst(frames later: (early: Int, late: Int, refused: Bool), start: Double) {
+    /// later, more faintly, and only the first 4 are used.
+    @Test(arguments: [(1, 1, "8 of 144 regions"), (1, 2, "4 of 144 regions"), (2, 2, "4 of 144 regions")], fileStarts)
+    func regionsFollowingAFrameAfterTheEarliestFollowFirst(frames later: (early: Int, late: Int, used: String), start: Double) {
         var frames = regions(noise: 0.0005)
-        lighting(&frames, regions: [100, 101, 116, 117], by: 0.05, after: Self.frameStarts[0])
-        lighting(&frames, regions: [20, 21, 36, 37], by: 0.08, after: Self.frameStarts[later.early], flashes: Array(Self.aimed[..<5]))
-        lighting(&frames, regions: [20, 21, 36, 37], by: 0.08, after: Self.frameStarts[later.late], flashes: Array(Self.aimed[5...]))
-        let (signal, refusal, why) = flashSignal(frames, start: start)
-        if later.refused {
-            #expect(refusal?.kind == .flashesAtTwoDelays, "\(why)")
-            #expect(why.hasPrefix("regions following the flashes at "), "\(why)")
-        } else {
-            #expect(signal?.text == "8 of 144 regions", "\(why)")
-        }
+        lighting(&frames, regions: [100, 101, 116, 117], by: 0.08, after: Self.frameStarts[0])
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: Self.frameStarts[later.early], flashes: Array(Self.aimed[..<5]))
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: Self.frameStarts[later.late], flashes: Array(Self.aimed[5...]))
+        let (signal, _, why) = flashSignal(frames, start: start)
+        #expect(signal?.text == later.used, "\(why)")
     }
 
     /// An agreed delay and a following delay are frame times less the aimed time: a frame apart they agree, two
