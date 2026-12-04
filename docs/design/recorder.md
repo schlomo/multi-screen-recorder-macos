@@ -1667,7 +1667,12 @@ the metadata items (see "Output on disk").
   Bluetooth headset's microphone switches to call quality when
   recorded, and a virtual microphone often carries a copy of other
   sound, so those are recorded only under `all-inputs` or as the
-  default microphone. Audio inputs are known by their Core Audio UID,
+  default microphone. A private aggregate (its composition's `private`
+  key set) is no audio input in any mode: Core Audio makes one for a
+  process, `CADefaultDeviceAggregate-<pid>-0` for ours as it plays the
+  calibration tones while it records the system audio, which `all-inputs`
+  recorded (the end-to-end `calibration` scenario, 2026-12-04); an
+  aggregate a person made is listed as before. Audio inputs are known by their Core Audio UID,
   which is also `AVCaptureDevice`'s `uniqueID`; one whose UID cannot be
   read cannot be recorded, which is a problem.
 - **Coming and going.** The recorder reads the audio inputs again

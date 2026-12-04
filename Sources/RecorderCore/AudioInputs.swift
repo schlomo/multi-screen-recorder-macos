@@ -20,7 +20,7 @@ public func currentAudioInputs(lid: any LidSensor = SystemLid()) throws(DeviceRe
         inputVolume: { id in
             CoreAudioInputVolume(device: id, name: "").map { InputVolumeReading(value: $0.read(), isSettable: $0.isSettable) }
         },
-        lidClosed: lid.isClosed)
+        lidClosed: lid.isClosed, isPrivateAggregate: audioDeviceIsPrivateAggregate)
 }
 
 /// A device without input channels is asked nothing more, so it cannot fail
@@ -29,6 +29,8 @@ public func currentAudioInputs(lid: any LidSensor = SystemLid()) throws(DeviceRe
 /// disappeared; `transport` says how an input is connected. Without an audio input the default is not asked for: what
 /// Core Audio answers then has not been observed. `sampleRate` and
 /// `inputVolume` are what the window's mouse-over shows; `lidClosed`: the internal microphone, by its UID, is then left out.
+/// A private aggregate is left out: Core Audio makes one for a process, as "CADefaultDeviceAggregate-<pid>-0" for one
+/// playing sound while it captures the system audio, and it is no input of the person's.
 func audioInputs(
     devices: [AudioObjectID],
     inputChannels: (AudioObjectID) -> InputChannels,
@@ -38,7 +40,8 @@ func audioInputs(
     defaultInput: () throws(DeviceReadError) -> AudioObjectID,
     sampleRate: (AudioObjectID) -> Double? = { _ in nil },
     inputVolume: (AudioObjectID) -> InputVolumeReading? = { _ in nil },
-    lidClosed: Bool = false
+    lidClosed: Bool = false,
+    isPrivateAggregate: (AudioObjectID) -> Bool = { _ in false }
 ) throws(DeviceReadError) -> [AudioInputInfo] {
     var inputs: [(id: AudioObjectID, name: String, channelCount: Result<Int, DeviceReadError>)] = []
     for id in devices {
@@ -49,6 +52,7 @@ func audioInputs(
         case .count(let channels): count = channels
         case .unreadable(let reason): unreadableReason = reason
         }
+        guard !isPrivateAggregate(id) else { continue }
         guard let name = try name(id) else { continue }
         let channelCount: Result<Int, DeviceReadError> = unreadableReason.map {
             .failure(DeviceReadError("the audio device \(name) does not report its channels (\($0))"))
@@ -74,6 +78,17 @@ func audioDeviceTransportType(_ id: AudioObjectID) -> UInt32? {
     var size = UInt32(MemoryLayout<UInt32>.size)
     let status = AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value)
     return status == noErr ? value : nil
+}
+
+/// Whether a device is an aggregate whose composition marks it private.
+private func audioDeviceIsPrivateAggregate(_ id: AudioObjectID) -> Bool {
+    guard deviceTransport(coreAudioValue: audioDeviceTransportType(id)) == .aggregate else { return false }
+    var address = address(kAudioAggregateDevicePropertyComposition)
+    var value: Unmanaged<CFDictionary>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
+    guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr,
+          let composition = value?.takeRetainedValue() as? [String: Any] else { return false }
+    return (composition[kAudioAggregateDeviceIsPrivateKey] as? NSNumber)?.boolValue == true
 }
 
 /// Core Audio's nominal sample rate of a device; nil when it cannot be read.
