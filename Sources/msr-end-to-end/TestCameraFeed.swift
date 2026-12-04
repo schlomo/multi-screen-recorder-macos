@@ -6,7 +6,7 @@ import Foundation
 
 /// Feeds the test camera (docs/design/end-to-end-tests.md, "The test camera"): on every 1/30 s tick t it writes a
 /// frame stamped t into the camera's input stream that shows the VM's screen as it was at t − D, the picture delay,
-/// captured through ScreenCaptureKit, with the tick's number stamped in (`FrameCounter`). The scene's troubles are
+/// captured through ScreenCaptureKit screenshots, with the tick's number stamped in (`FrameCounter`). The scene's troubles are
 /// in the frames: a stall sends nothing, frames held back arrive late with their own stamps, a camera held portrait
 /// boxes its picture, and a scene effect (`SceneEffect`) changes the picture.
 final class TestCameraFeed: @unchecked Sendable {
@@ -264,12 +264,15 @@ final class TestCameraFeed: @unchecked Sendable {
 }
 
 /// The VM's main screen through ScreenCaptureKit, each frame's planes copied out with its capture time on the host
-/// clock.
-final class ScreenFeed: NSObject, SCStreamOutput, @unchecked Sendable {
+/// clock. Screenshots taken back to back, not a stream: in the VM a stream delivers 3 to 5 frames a second and almost
+/// never the flashes, while screenshots come 12 to 40 a second, each stamped 10 to 20 ms before it is handed on
+/// (end-to-end-tests.md).
+final class ScreenFeed: @unchecked Sendable {
     let size: ScreenSize
     var frame: ((Double, [UInt8], [UInt8]) -> Void)?
-    private var stream: SCStream?
-    private let queue = DispatchQueue(label: "screen feed")
+    private let lock = NSLock()
+    private var running = false
+    private let stopped = DispatchSemaphore(value: 0)
 
     init(size: ScreenSize) { self.size = size }
 
@@ -278,38 +281,54 @@ final class ScreenFeed: NSObject, SCStreamOutput, @unchecked Sendable {
         guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
             throw DriverError("ScreenCaptureKit lists no main screen")
         }
+        let filter = SCContentFilter(display: display, excludingWindows: [])
         let configuration = SCStreamConfiguration()
         configuration.width = size.width
         configuration.height = size.height
         configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
-        configuration.queueDepth = 6
         configuration.showsCursor = false
         configuration.preservesAspectRatio = false
-        let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: configuration, delegate: nil)
-        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        try Self.await { try await stream.startCapture() }
-        self.stream = stream
+        try keep(Self.screenshot(filter, configuration))
+        lock.withLock { running = true }
+        let thread = Thread { [self] in
+            while lock.withLock({ running }) {
+                do { try keep(Self.screenshot(filter, configuration)) } catch {
+                    FileHandle.standardError.write(Data("msr-end-to-end: a screenshot for the test camera failed: \(error)\n".utf8))
+                }
+            }
+            stopped.signal()
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
     }
 
     func stop() {
-        guard let stream else { return }
-        _ = try? Self.await { try await stream.stopCapture() }
-        self.stream = nil
+        guard lock.withLock({ () -> Bool in defer { running = false }; return running }) else { return }
+        stopped.wait()
     }
 
-    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
-        // As the recorder takes a screen frame: complete ones only, timed by when they were shown (the host clock).
-        guard type == .screen, let buffer = CMSampleBufferGetImageBuffer(sample),
-              let info = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
-              (info[.status] as? Int).flatMap(SCFrameStatus.init) == .complete,
-              let shown = (info[.displayTime] as? NSNumber)?.uint64Value,
-              CVPixelBufferGetWidth(buffer) == size.width, CVPixelBufferGetHeight(buffer) == size.height else { return }
+    private static func screenshot(_ filter: SCContentFilter, _ configuration: SCStreamConfiguration) throws -> CMSampleBuffer {
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result: Result<CMSampleBuffer, any Error>?
+        SCScreenshotManager.captureSampleBuffer(contentFilter: filter, configuration: configuration) { sample, error in
+            result = sample.map { .success($0) } ?? .failure(error ?? DriverError("ScreenCaptureKit gave no screenshot"))
+            done.signal()
+        }
+        done.wait()
+        return try result!.get()
+    }
+
+    /// Hands on a screenshot timed by its stamp, the host clock.
+    private func keep(_ sample: CMSampleBuffer) throws {
+        guard let buffer = CMSampleBufferGetImageBuffer(sample),
+              CVPixelBufferGetWidth(buffer) == size.width, CVPixelBufferGetHeight(buffer) == size.height else {
+            throw DriverError("a screenshot is not \(size)")
+        }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let luma = Self.copy(buffer, plane: 0, width: size.width, height: size.height)
         let chroma = Self.copy(buffer, plane: 1, width: size.width, height: size.height / 2)
-        frame?(CMClockMakeHostTimeFromSystemUnits(shown).seconds, luma, chroma)
+        frame?(CMSampleBufferGetPresentationTimeStamp(sample).seconds, luma, chroma)
     }
 
     private static func copy(_ buffer: CVPixelBuffer, plane: Int, width: Int, height: Int) -> [UInt8] {
