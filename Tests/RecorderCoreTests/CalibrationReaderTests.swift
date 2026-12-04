@@ -47,9 +47,9 @@ extension GlobalRecordingLog {
                 flashes: flashes, lit: onlyInTheCorner ? try frame(luma: 40, corner: 220) : nil)
         }
 
-        /// A screen file from the recording's start up to 9 s: white for 3 frames from each flash on.
-        private func writeScreenFile() async throws {
-            try await writeVideoFile(Self.screenFile, source: .screen(uuid: "S1", number: 1, name: "LG"), firstTick: 0, litAfter: 0)
+        /// A screen file from the recording's start up to 9 s: white for 3 frames from each of `flashes` on.
+        private func writeScreenFile(flashes: [Double] = flashes) async throws {
+            try await writeVideoFile(Self.screenFile, source: .screen(uuid: "S1", number: 1, name: "LG"), firstTick: 0, litAfter: 0, flashes: flashes)
         }
 
         private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, litAfter: Double, flashes: [Double] = flashes, lit: CVPixelBuffer? = nil) async throws {
@@ -146,9 +146,9 @@ extension GlobalRecordingLog {
             let aimed = Self.flashes.enumerated().map { $1 + ($0 < 5 ? 0 : 0.005) }
             let lit = Self.flashes.enumerated().map { $1 + ($0 < 5 ? 0 : frame + 0.005) }
             try await writeCameraFile(flashes: lit)
+            try await writeScreenFile()
             defer { try? FileManager.default.removeItem(at: folder) }
             var manifest = manifest
-            manifest.files = []
             manifest.audioFiles = []
             let outcome = await measure(manifest, from: 0, flashes: aimed)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
@@ -201,6 +201,7 @@ extension GlobalRecordingLog {
         /// regions are used.
         @Test func aCameraSeeingTheFlashesInACornerIsCalibratedByItsRegions() async throws {
             try await writeCameraFile(onlyInTheCorner: true)
+            try await writeScreenFile()
             defer { try? FileManager.default.removeItem(at: folder) }
             let read = try await CalibrationReader.brightness(of: folder.appending(path: Self.cameraFile), from: 0)
             let brightest = try #require(read.regions.max { $0[0] < $1[0] })
@@ -208,7 +209,6 @@ extension GlobalRecordingLog {
             let corner: Set = [0, 1, 16, 17]
             #expect(brightest.indices.allSatisfy { corner.contains($0) == (brightest[$0] > 0.5) }, "\(brightest)")
             var manifest = manifest
-            manifest.files = []
             manifest.audioFiles = []
             let outcome = await measure(manifest, from: 0)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
@@ -234,9 +234,10 @@ extension GlobalRecordingLog {
             }
         }
 
-        private func measureTheCameraAlone(framesPerSecond: Double = 30) async -> CalibrationOutcome {
+        /// The camera file measured with a screen file showing each flash at its aimed time, no audio.
+        private func measureTheCameraAlone(framesPerSecond: Double = 30) async throws -> CalibrationOutcome {
+            if !FileManager.default.fileExists(atPath: folder.appending(path: Self.screenFile).path) { try await writeScreenFile() }
             var manifest = manifest
-            manifest.files = []
             manifest.audioFiles = []
             return await measure(manifest, from: 0, framesPerSecond: framesPerSecond)
         }
@@ -247,7 +248,7 @@ extension GlobalRecordingLog {
         @Test func aCameraSeeingTheFlashesAtTwoDelaysIsRefused() async throws {
             try await writeCameraFile { _ in [(0, 60, 0.09..<0.19), (2, 100, 0.24..<0.34)] }
             defer { try? FileManager.default.removeItem(at: folder) }
-            let outcome = await measureTheCameraAlone()
+            let outcome = try await measureTheCameraAlone()
             #expect(outcome.rows.map(\.result) == [.flashesAtTwoDelays], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
             #expect(outcome.calibration.cameras.isEmpty)
@@ -263,7 +264,7 @@ extension GlobalRecordingLog {
                 [(0, flash >= 6 ? 70 : 65, 0.09..<(flash >= 6 ? 0.33 : 0.19)), (2, flash < 4 ? 73 : 68, 0.09..<(flash < 4 ? 0.33 : 0.19))]
             }
             defer { try? FileManager.default.removeItem(at: folder) }
-            let outcome = await measureTheCameraAlone()
+            let outcome = try await measureTheCameraAlone()
             #expect(outcome.rows.map(\.result) == [.flashesUneven], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
             #expect(outcome.calibration.cameras.isEmpty)
@@ -276,13 +277,13 @@ extension GlobalRecordingLog {
         @Test func aCameraFallingBackTooLateSeesNoFlash() async throws {
             try await writeCameraFile { _ in [(0, 220, 0.09..<0.29)] }
             defer { try? FileManager.default.removeItem(at: folder) }
-            let outcome = await measureTheCameraAlone()
+            let outcome = try await measureTheCameraAlone()
             #expect(outcome.rows.map(\.result) == [.noSignal], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "0 of 10", "\(outcome.rows)")
             #expect(outcome.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it")
             #expect(outcome.calibration.cameras.isEmpty)
             #expect(outcome.details.first == "\(Self.cameraFile): no part of its picture follows the flashes", "\(outcome.details)")
-            let slow = await measureTheCameraAlone(framesPerSecond: 15)
+            let slow = try await measureTheCameraAlone(framesPerSecond: 15)
             #expect(slow.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it; at 15 frames per second it may not calibrate")
         }
 
@@ -292,11 +293,47 @@ extension GlobalRecordingLog {
         @Test func aCameraWhoseFlashesAgreeAwayFromItsFollowingDelayIsRefused() async throws {
             try await writeCameraFile { _ in [(0, 43, 0.085..<0.352), (0, 51, 0.218..<0.318)] }
             defer { try? FileManager.default.removeItem(at: folder) }
-            let outcome = await measureTheCameraAlone()
+            let outcome = try await measureTheCameraAlone()
             #expect(outcome.rows.map(\.result) == [.flashesAtTwoDelays], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
             #expect(outcome.calibration.cameras.isEmpty)
             #expect(outcome.details.first == "\(Self.cameraFile): its flashes agree on +0.100 s, more than a frame from 4 of 144 regions, following the flashes at +0.233 s", "\(outcome.details)")
+        }
+
+        /// The screens showing the flashes 0, 1 or 2 frames after their aimed times, unevenly, and the camera seeing each
+        /// 0.1 s after its screen does: its picture delay is that 0.1 s, all 10 agreeing, not its delay from the aimed
+        /// times, which the screens' lag spreads.
+        @Test func aCamerasPictureDelayIsMeasuredAgainstTheScreenFilesFlashes() async throws {
+            let shown = zip(Self.flashes, [0, 1, 2, 1, 0, 1, 2, 1, 0, 1]).map { $0 + Double($1) / 30 }
+            try await writeScreenFile(flashes: shown)
+            try await writeCameraFile(flashes: shown)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var manifest = manifest
+            manifest.audioFiles = []
+            let outcome = await measure(manifest, from: 0)
+            #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows) \(outcome.details)")
+            #expect(outcome.rows.first?.cells[1...2] == ["100 ms", "10 of 10"], "\(outcome.rows)")
+            let delay = try #require(outcome.calibration.cameras.first?.pictureDelay)
+            #expect(abs(delay - 0.1) < 0.001, "\(delay)")
+        }
+
+        /// A camera's picture delay needs the screen files' flashes: with no screen recorded, or one unreadable, the camera
+        /// is not calibrated, its row saying so as the system audio's does.
+        @Test func aCameraWithoutReadableScreenFilesIsNotCalibrated() async throws {
+            try await writeCameraFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var manifest = manifest
+            manifest.audioFiles = []
+            let unreadable = await measure(manifest, from: 0)
+            #expect(unreadable.rows.map(\.result) == [.screenFileUnreadable], "\(unreadable.rows)")
+            #expect(unreadable.rows.first?.resultText == "a screen file could not be read: calibrate again")
+            #expect(unreadable.errors.count == 1 && unreadable.errors[0].hasPrefix("\(Self.screenFile) could not be read: "), "\(unreadable.errors)")
+            #expect(unreadable.calibration.cameras.isEmpty)
+            manifest.files = []
+            let noScreen = await measure(manifest, from: 0)
+            #expect(noScreen.rows.map(\.result) == [.noScreenRecorded], "\(noScreen.rows)")
+            #expect(noScreen.rows.first?.resultText == "no screen recorded to compare with")
+            #expect(noScreen.calibration.cameras.isEmpty)
         }
 
         @Test func anAudioFileIsReadOnlyFromTheCountdownOn() async throws {

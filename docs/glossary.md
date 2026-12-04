@@ -610,8 +610,10 @@ failure.
 ## Picture delay
 
 How much later a camera's picture arrives than the host clock says it
-was captured, in seconds, measured against the host clock by a
-calibration run for a camera in the format it is recorded in. A
+was captured, in seconds, measured by a calibration run for a camera in
+the format it is recorded in, against the screen files' flashes: the
+screens, whose frames the host clock stamps, show a flash a frame or two
+after its aimed time, unevenly, and the camera sees what they show. A
 calibrated camera's frames are stamped earlier by it; it is the camera
 file's `pictureDelay` in the recording manifest, null when the camera
 is not calibrated (D94). Not the audio delay.
@@ -715,8 +717,9 @@ quarter of their median rise: where someone moves or a lamp flickers,
 the brightness rises at other delays too, an auto-exposure's rebound
 climbs out of a dip, and a person reacting stays brighter longer. The
 delay kept, the picture delay, is the one the flashes found in the
-chosen brightness agree on, and only when it is a frame at most from its
-following delay (D94).
+chosen brightness agree on against the screen files' flashes, kept only
+when, against the aimed times as the following delay is, they agree a
+frame at most from it (D94).
 
 ## Region
 
@@ -734,12 +737,12 @@ camera is refused when no part of the picture follows the flashes (it
 saw no flash), when the mean of the regions kept does not follow them
 (it saw them unevenly; the chosen brightness is then the strongest of
 those regions), or when a fainter follower, a part following them with
-half its rise needed, follows them more than a frame earlier, regions
+half its rise needed, follows them more than half a frame earlier, regions
 following later show them more strongly, or the chosen brightness's
 flashes agree on a delay more than a frame from its following delay (it
 saw them at two delays): a reaction, a blink or a rebound may be what
-follows first. "A frame at most" is 1.25 frames, as two such delays
-differ by whole or half frames. A camera refused is never calibrated;
+follows first. "A frame at most" is 1.25 frames and "more than half a
+frame" 0.75, as two such delays differ by whole or half frames. A camera refused is never calibrated;
 its row shows how many flashes of the chosen brightness agree (D94).
 
 ## Calibration tone

@@ -51,9 +51,10 @@ public enum CalibrationAnalysis {
     public static let fainterFollowerShare = 0.5
     /// The camera is refused when a fainter follower follows the flashes more than this many frames earlier than the
     /// chosen brightness: that may be a faint flash, and the chosen brightness a reaction to it (a blink starts about
-    /// 50 ms, 1.5 frames, after a flash). A lead of one frame passes, one of 1.5 does not (see `oneFrameAtMost`). The
-    /// largest lead of a fainter follower in the owner's recordings is 8 ms.
-    public static let fainterFollowerLeadFrames = oneFrameAtMost
+    /// 50 ms, 1.5 frames, after a flash, and at 40 ms one frame). A lead of half a frame passes, one of a frame does not:
+    /// between the whole and half frames two following delays differ by (see `oneFrameAtMost`), and a wrong delay is
+    /// worse than a refusal. The largest lead of a fainter follower in the owner's recordings is 8 ms.
+    public static let fainterFollowerLeadFrames = 0.75
     /// ... within this many frames: a camera's auto-exposure spreads a flash over 2 to 3 frames, a drift is slower.
     public static let flashRiseFrames = 3
     /// A rise following a flash is halfway up within this many frames of its start: a flash's rise is steep.
@@ -254,7 +255,17 @@ public enum CalibrationAnalysis {
             return (rises[(rises.count - 1) / 2] + rises[rises.count / 2]) / 2 / needed
         }
 
-        /// The delay its flashes (see `flashes`) agree on (see `delay`).
+        /// The delay its flashes, looked for after the aimed times (see `flashes`), agree on (see `delay`) against each
+        /// flash's time in the screen files (see `screenFlashes`): the screens show a flash a frame or two after its
+        /// aimed time, unevenly, and a camera sees what they show. A flash no screen file shows is not counted.
+        public func agreement(times: [Double], aimed: [Double], screenFlashes: [Double]) -> Agreement? {
+            CalibrationAnalysis.delay(
+                of: CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: aimed, needed: needed), aimed: screenFlashes,
+                within: agreementOfFrameTimes)
+        }
+
+        /// The delay its flashes (see `flashes`) agree on (see `delay`) against the aimed times, as its following delay
+        /// is measured.
         public func agreement(times: [Double], aimed: [Double]) -> Agreement? {
             CalibrationAnalysis.delay(
                 of: CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: aimed, needed: needed), aimed: aimed,

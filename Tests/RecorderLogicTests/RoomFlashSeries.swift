@@ -10,6 +10,10 @@
 enum RoomFlashSeries {
     static let start = 5.0
     static let aimed = [5.214, 6.639, 8.023, 9.323, 10.857, 12.407, 13.616, 15.216, 16.542, 18.142]
+    /// The frames, as ticks of the shared clock (30 a second), in which the run's screen files, the DELL P3421W's and the
+    /// Wacom One 13T's, show each flash, read as the calibration reads them: 17 to 53 ms after its aimed time.
+    static let screenTicks = [[158, 200, 242, 281, 327, 373, 410, 458, 497, 545], [157, 200, 242, 281, 327, 373, 409, 458, 497, 545]]
+    static let screens = screenTicks.map { $0.map { Double($0) / 30 } }
     static let times = (0..<brio.count).map { start + Double($0) / 30 }
     /// The BRIO's regions kept: the first 2 face the screens.
     static let brioRegions = [138, 139, 74, 88, 89, 103, 73, 119, 12, 43, 5, 75, 24, 42, 134, 44, 120, 133, 4, 143]

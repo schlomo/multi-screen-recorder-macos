@@ -9,6 +9,10 @@
 enum FaintRoomSeries {
     static let start = 5.0
     static let aimed = [5.149, 6.641, 7.950, 9.342, 10.917, 12.134, 13.551, 14.835, 16.102, 17.402]
+    /// The frames, as ticks of the shared clock (30 a second), in which the run's screen files, the DELL P3421W's and the
+    /// Wacom One 13T's, show each flash, read as the calibration reads them: 16 to 65 ms after its aimed time.
+    static let screenTicks = [[155, 200, 239, 281, 328, 365, 408, 446, 484, 523], [156, 200, 240, 281, 329, 365, 408, 447, 485, 523]]
+    static let screens = screenTicks.map { $0.map { Double($0) / 30 } }
     static let times = (0..<osmo.count).map { start + Double($0) / 30 }
     /// The BRIO's regions kept: the first 4 face the screens.
     static let brioRegions = [57, 58, 56, 59, 136, 36]
