@@ -329,7 +329,7 @@ extension Driver {
 
     /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one
     /// frame, and the clicks in the loopback device's file and the system audio's, less its tap offset and its saved
-    /// delay, within one frame, each file placed by its timecode; the camera's and the loopback device's files carry
+    /// delay, within half a frame, each file placed by its timecode; the camera's and the loopback device's files carry
     /// the values the calibration saved.
     /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame and the
     /// screenshots' spacing of the physical offset, the flashes as the test camera's feed first saw them against the
@@ -418,11 +418,12 @@ extension Driver {
             case .heard(let clicks, let tapOffset):
                 // The system audio stamps a click its tap offset after it played, and its file moves it by the delay
                 // saved against the screen files (none when not saved); the loopback device's file, on the delay saved
-                // against the tones' aimed times, places it where it played (calibration.md, "Two references"). The
-                // system audio delay is right within a frame, as a camera's: frame-timed against the screen files.
+                // against the tones' aimed times, places it where it played (calibration.md, "Two references"). Both by
+                // the values saved, so within the loopback's own tolerance: fault-free recordings lay 1.0 to 1.1 ms off
+                // (2026-12-04); a system audio delay of -12.9 ms applied the wrong way round, 26.6 ms.
                 let late = tapOffset - (system.delay ?? 0)
                 lineUp("the clicks of \(loopback.name) against \(system.name) less its tap offset and delay (\(String(format: "%+.1f ms", late * 1000)))",
-                       clicks.map { $0 - late }, loopbackClicks, within: EndToEndValues.cameraCalibrationTolerance)
+                       clicks.map { $0 - late }, loopbackClicks, within: EndToEndValues.microphoneCalibrationTolerance)
                 clickLineUp.judge()
             case .shifted(let shift):
                 let why = String(format: "the VM's audio shifted mid-run (a click by %+.1f ms from the others)", shift * 1000)
