@@ -3,22 +3,26 @@
 ## Next session starts here
 
 **PR #37 (item 22, branch `camera-calibration`), state on 2026-12-04
-(Europe/Berlin):** the calibration rule and the VM test devices are
-built, reviewed in rounds and merged on the branch; read
+19:00 (Europe/Berlin):** built, reviewed (one top-tier review of
+590e83d..b625fd5, then seven delta rounds; every ruling is in the
+decisions log) and marked ready for the owner. Read
 [docs/design/calibration.md](docs/design/calibration.md) and
-[docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first
-(intent, history, what was tried and ruled out). Left before ready:
-the calibration-fuzz on 3 seeds and the full
-suite on the merged head; one top-tier delta review of everything
-after 590e83d; a live `msr calibrate` on the owner's Mac (older
-calibration files hold camera values measured against the aimed
-times, longer by the screens' lag: calibrate again), (the clap test
-passed on 2026-12-04 15:13: both cameras within a frame of the sound,
-see the decisions log); the PR
-description rewritten from the diff; one green full end-to-end run on
-an idle Mac (the owner lends the laptop; ClamXAV paused, no aerial
-wallpaper, no local builds or labs running: host load stalls the VM's
-audio); then one unmarked commit for CI, wait, mark ready.
+[docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first.
+At f735932: `scripts/test` green; the full end-to-end suite 14 of 15,
+`calibration` red because run 0's relay copied no sound (the system
+audio file shows all 10 tones where aimed, but the VM's BlackHole ran
+neither way: the relay copied nothing into it and the recorder's
+BlackHole input delivered no buffer, "no audio started"; fail closed
+by ruling). Open for the owner: camera against screen in the
+recording fails some fault-free VM runs at one flash (-66.7 ms twice,
+the camera's placement right at every flash), because it judges the
+worst flash against the screen file's uneven lag; options: judge the
+median within one frame (the architect's recommendation), allow 2
+frames, or keep it. Also open: a live "Full calibration…" on the
+owner's Mac on the 1.25-frame span and tie rules (agree counts not yet
+measured live); why the VM's BlackHole sometimes stalls both ways
+(rig, not recorder: a VM audio engine issue to chase with the relay's
+heard and copied counts).
 
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are
