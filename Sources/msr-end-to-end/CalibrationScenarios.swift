@@ -122,6 +122,10 @@ extension Driver {
                     outcome.details.append(String(format: "calibration %@: the rig's: the VM's audio shifted mid-run (a tone by %+.1f ms), so the audio input delay (%@) is not judged",
                                                   label, shift * 1000, Self.measured(microphone.measured)))
                     microphoneRuns.skip(String(format: "%@: the VM's audio shifted (a tone by %+.1f ms)", label, shift * 1000))
+                } else if AudioShift.slipTooLarge(relaySlips.largest) {
+                    outcome.details.append(String(format: "calibration %@: the rig's: the relay's time stamps slipped up to %.1f ms, so the audio input delay (%@, truth by the stamps %.4f s) is not judged",
+                                                  label, relaySlips.largest * 1000, Self.measured(microphone.measured), truth))
+                    microphoneRuns.skip(String(format: "%@: the relay's time stamps slipped up to %.1f ms", label, relaySlips.largest * 1000))
                 } else {
                     microphoneRuns.judge()
                     tally.add("audio input \(run.microphone.kind.rawValue)", microphone.verdict)

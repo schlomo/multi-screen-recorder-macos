@@ -173,6 +173,15 @@ import Testing
         #expect(abs(line.largestSlip - 0.023) < 1e-9)
     }
 
+    /// A slip beyond half a frame can move the loopback device's sound against its own time stamps, the relay's
+    /// copies with it (seed 11, 2026-12-04: slips up to 32.0 ms, the audio input delay saved 32.0 ms short of the
+    /// truth by the stamps), so the run's microphone is not judged; a smaller slip leaves it judged.
+    @Test func aRelaySlipBeyondHalfAFrameLeavesTheMicrophoneUnjudged() {
+        #expect(AudioShift.slipTooLarge(0.032))
+        #expect(!AudioShift.slipTooLarge(0.0122))
+        #expect(!AudioShift.slipTooLarge(AudioShift.limit))
+    }
+
     /// Each loud sound's copy: when the relay wrote it into the loopback device, by that device's time stamps, so its
     /// delay per sound is that less its onset; a tap block re-timed after it moves the copy, not the onset (seed 12,
     /// 2026-12-04: a run's tones relayed 66 ms early from the third on).
