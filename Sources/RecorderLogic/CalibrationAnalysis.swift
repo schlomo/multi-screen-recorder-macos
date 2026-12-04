@@ -42,23 +42,27 @@ public enum CalibrationAnalysis {
     /// share of the rise needed below the frame before the window: an auto-exposure's rebound climbs out of a dip.
     public static let noDipShare = 0.25
     /// A fainter follower: a brightness following the flashes when a rise of this share of its rise needed counts.
-    /// The camera is refused when one follows more than `fainterFollowerLead` frames earlier than the brightness
-    /// chosen: that may be a faint flash, and the brightness chosen a reaction to it.
-    public static let faintFollowerShare = 0.5
-    public static let fainterFollowerLead = 2
+    public static let fainterFollowerShare = 0.5
+    /// The camera is refused when a fainter follower follows the flashes more than this many frames earlier than the
+    /// chosen brightness: that may be a faint flash, and the chosen brightness a reaction to
+    /// it (a blink starts about 50 ms, 1.5 frames, after a flash). The largest lead of a fainter follower in the
+    /// owner's recordings is 8 ms.
+    public static let fainterFollowerLeadFrames = 1
     /// ... within this many frames: a camera's auto-exposure spreads a flash over 2 to 3 frames, a drift is slower.
     public static let flashRiseFrames = 3
     /// A rise following a flash is halfway up within this many frames of its start: a flash's rise is steep.
     public static let flashHalfwayFrames = 2
     /// How long each flash keeps the screens white, in seconds.
     public static let flashLength = 0.1
-    /// A rise following a flash falls at least halfway back within this many frames of its halfway frame: the screens
-    /// are white for `flashLength` (3 frames), and a camera's fall lags them by up to a frame (the owner's BRIO and
-    /// Osmo, 70 flashes on 2026-12-03: 1 to 4 frames, 3 most often). A person reacting or moving, or a light switched
-    /// on, stays up longer.
+    /// A rise following a flash falls at least halfway back, after its top, within this many frames of its halfway
+    /// frame: the screens are white for `flashLength` (3 frames), and a camera's fall lags them by up to a frame. The
+    /// owner's BRIO and Osmo, 70 flashes on 2026-12-03 in the brightness chosen: 69 fell back in 1 to 4 frames (1 in 1,
+    /// 19 in 2, 45 in 3, 4 in 4), the Osmo's first at 20:54 not at all while its exposure settled. The Osmo is at the
+    /// limit: of its single regions' flashes, 86 of 790 took 4 frames and 23 took 5 to 7. A person reacting or moving,
+    /// or a light switched on, stays up longer; a camera falling back later sees no flash.
     public static let flashFallFrames = Int((flashLength * Double(RecorderValues.framesPerSecond)).rounded()) + 1
     /// A brightness only follows the flashes at a delay when at the delays more than `flashRiseFrames` frames from it
-    /// no flash rises this share of the flashes' median rise at that delay: movement or flicker rises at many delays,
+    /// no rise passing the same rules reaches this share of the flashes' median rise at that delay: movement or flicker rises at many delays,
     /// a single brightening of the picture (a sheet of paper moved) far less than the flashes.
     public static let otherDelayShare = 0.25
 
@@ -254,14 +258,22 @@ public enum CalibrationAnalysis {
         public var text: String { regionsUsed == regionsInPicture ? "the whole picture" : "\(regionsUsed) of \(regionsInPicture) regions" }
 
         /// `6 of 144 regions, following the flashes at +0.188 s`.
-        public var following: String { String(format: "%@, following the flashes at %+.3f s", text, followingDelay) }
+        public var followingText: String { String(format: "%@, following the flashes at %+.3f s", text, followingDelay) }
     }
 
-    /// Why a camera's flashes are not timed (see `flashSignal`): the result its row shows, and the brightness that
-    /// followed the flashes, when one did, for how many of them agree.
+    /// Why a camera's flashes are not timed (see `flashSignal`): the result its row shows, and the chosen brightness,
+    /// when a brightness followed the flashes, whose agreement the row shows, never kept.
     public struct Refusal: Equatable, Sendable {
-        public var result: CalibrationResultRow.Result
-        public var seen: FlashSignal?
+        public enum Kind: Equatable, Sendable {
+            /// No part of the picture follows the flashes.
+            case sawNoFlash
+            /// The picture follows them at two delays.
+            case atTwoDelays
+            /// The regions following them first do not follow them together.
+            case uneven
+        }
+        public var kind: Kind
+        public var chosen: FlashSignal?
     }
 
     /// Each frame's mean brightness over all its regions.
@@ -286,8 +298,9 @@ public enum CalibrationAnalysis {
     /// (see `flashFrames`) at which at least `followingFlashesNeeded` of them rise at least `needed` within
     /// `flashRiseFrames` frames from the frame at that delay, halfway up within `flashHalfwayFrames` frames, to a top as
     /// far above the frame before the search window, with no frame between more than `noDipShare` of it below that
-    /// frame, and fall at least halfway back within `flashFallFrames` frames, while at the delays more than
-    /// `flashRiseFrames` frames away none rises `otherDelayShare` of their median rise: movement or flicker rises at
+    /// frame, and fall at least halfway back after their top within `flashFallFrames` frames of the halfway frame, while
+    /// at the delays more than `flashRiseFrames` frames away no rise passing these same rules reaches `otherDelayShare` of
+    /// their median rise: movement or flicker rises at
     /// many delays, an auto-exposure's rebound climbs out of a dip, a reaction stays up. The delay is the median of
     /// those flashes' first frames at least halfway up less their aimed times, as the flashes found are timed.
     static func followingDelay(times: [Double], lumas: [Double], needed: Double, frames: [[(aimed: Double, before: Int, at: Int)]]) -> Double? {
@@ -295,13 +308,15 @@ public enum CalibrationAnalysis {
             flashes.compactMap { flash -> (delay: Double, rise: Double)? in
                 let before = lumas[flash.before]
                 let start = lumas[flash.at]
-                let top = lumas[(flash.at + 1)...(flash.at + flashRiseFrames)].max()!
+                let rising = (flash.at + 1)...(flash.at + flashRiseFrames)
+                let topFrame = rising.max { lumas[$0] < lumas[$1] }!
+                let top = lumas[topFrame]
                 let lowest = flash.before <= flash.at ? lumas[flash.before...flash.at].min()! : start
                 let halfwayUp = start + (top - start) / 2
                 guard top - start >= needed, top - before >= needed, before - lowest <= noDipShare * needed,
                       let halfway = (flash.at + 1...flash.at + flashHalfwayFrames).first(where: { lumas[$0] >= halfwayUp }),
-                      halfway + flashFallFrames < lumas.count,
-                      lumas[(halfway + 1)...(halfway + flashFallFrames)].contains(where: { $0 <= halfwayUp })
+                      halfway + flashFallFrames < lumas.count, topFrame < halfway + flashFallFrames,
+                      lumas[(topFrame + 1)...(halfway + flashFallFrames)].contains(where: { $0 <= halfwayUp })
                 else { return nil }
                 return (times[halfway] - flash.aimed, top - start)
             }
@@ -320,10 +335,10 @@ public enum CalibrationAnalysis {
     /// `followingDelay`), those following first, within a frame of the recording of the earliest, are a screen's light;
     /// reactions, rebounds and lagging screens come later. The signal is the mean of those at least
     /// `regionStrengthShare` as strong as their strongest, or the whole picture when it follows the flashes as early and
-    /// shows them at least as strongly. Refused when nothing follows the flashes (`noSignal`), when the mean of those
-    /// regions does not follow them (`flashesUneven`), or when a part of the picture follows them more than
-    /// `fainterFollowerLead` frames earlier with `faintFollowerShare` of its rise needed (a faint flash before a
-    /// reaction to it) or regions following later show them more strongly (`flashesAtTwoDelays`).
+    /// shows them at least as strongly. Refused when nothing follows the flashes (`sawNoFlash`), when the mean of those
+    /// regions does not follow them (`uneven`; the chosen brightness is then the strongest of them), or when a
+    /// fainter follower (`fainterFollowerShare`) follows them more than `fainterFollowerLeadFrames` frames earlier (a
+    /// faint flash before a reaction to it) or regions following later show them more strongly (`atTwoDelays`).
     public static func flashSignal(
         times: [Double], regions frames: [[Double]], aimed: [Double]
     ) -> (signal: FlashSignal?, refusal: Refusal?, why: String) {
@@ -336,15 +351,15 @@ public enum CalibrationAnalysis {
             return FlashSignal(
                 lumas: lumas, regionsUsed: regionsUsed, regionsInPicture: regionCount, quiet: quiet, needed: needed, followingDelay: delay)
         }
-        func refused(_ result: CalibrationResultRow.Result, _ seen: FlashSignal?, _ why: String) -> (FlashSignal?, Refusal?, String) {
-            (nil, Refusal(result: result, seen: seen), why)
+        func refused(_ kind: Refusal.Kind, _ chosen: FlashSignal?, _ why: String) -> (FlashSignal?, Refusal?, String) {
+            (nil, Refusal(kind: kind, chosen: chosen), why)
         }
         let whole = following(wholePicture(frames), regionsUsed: regionCount)
         let regions = (0..<regionCount).compactMap { region in
             following(frames.map { $0[region] }, regionsUsed: 1).map { (region: region, signal: $0, strength: $0.strength(times: times, aimed: aimed)) }
         }
         guard let earliest = (regions.map(\.signal.followingDelay) + [whole?.followingDelay].compactMap(\.self)).min() else {
-            return refused(.noSignal, nil, "no part of its picture follows the flashes")
+            return refused(.sawNoFlash, nil, "no part of its picture follows the flashes")
         }
         let isFirst = { (signal: FlashSignal) in signal.followingDelay <= earliest + agreementOfFrameTimes }
         let first = regions.filter { isFirst($0.signal) }
@@ -359,22 +374,22 @@ public enum CalibrationAnalysis {
             chosen = wholeFirst
         }
         guard let chosen else {
-            return refused(.flashesUneven, first.max { $0.strength < $1.strength }?.signal,
+            return refused(.uneven, first.max { $0.strength < $1.strength }?.signal,
                            "the regions following the flashes first do not follow them together")
         }
         let faintest = ([wholePicture(frames)] + (0..<regionCount).map { region in frames.map { $0[region] } }).compactMap { lumas in
-            followingDelay(times: times, lumas: lumas, needed: faintFollowerShare * riseNeeded(quiet: quietRise(times: times, lumas: lumas, aimed: aimed)), frames: flashFrames)
+            followingDelay(times: times, lumas: lumas, needed: fainterFollowerShare * riseNeeded(quiet: quietRise(times: times, lumas: lumas, aimed: aimed)), frames: flashFrames)
         }.min()
-        if let faintest, faintest < chosen.followingDelay - Double(fainterFollowerLead) * agreementOfFrameTimes {
-            return refused(.flashesAtTwoDelays, chosen, String(
-                format: "a fainter part of its picture follows the flashes earlier, at %+.3f s, than %@", faintest, chosen.following))
+        if let faintest, faintest < chosen.followingDelay - Double(fainterFollowerLeadFrames) * agreementOfFrameTimes {
+            return refused(.atTwoDelays, chosen, String(
+                format: "a fainter part of its picture follows the flashes earlier, at %+.3f s, than %@", faintest, chosen.followingText))
         }
         let strength = chosen.strength(times: times, aimed: aimed)
         if let later = regions.filter({ !isFirst($0.signal) && $0.strength > strength }).max(by: { $0.strength < $1.strength }) {
-            return refused(.flashesAtTwoDelays, chosen, String(
-                format: "regions following the flashes at %+.3f s show them more strongly than %@", later.signal.followingDelay, chosen.following))
+            return refused(.atTwoDelays, chosen, String(
+                format: "regions following the flashes at %+.3f s show them more strongly than %@", later.signal.followingDelay, chosen.followingText))
         }
-        return (chosen, nil, chosen.following)
+        return (chosen, nil, chosen.followingText)
     }
 
     /// For each aimed flash, the earliest frame any screen file shows it in, within the search window after it: the

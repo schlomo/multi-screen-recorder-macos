@@ -31,16 +31,22 @@ import Testing
             "Camera 1 - OsmoPocket4P", "–", "0 of 10",
             "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it",
         ])
-        var twoDelays = camera(0.19, agreeing: 10)
-        twoDelays.result = .flashesAtTwoDelays
+        let calibratedAgreement = CalibrationAnalysis.Agreement(delay: 0.19, agreeing: 10)
+        let twoDelays = CalibrationResultRow(source: osmo, refusal: .atTwoDelays, agreement: calibratedAgreement, signals: 10)
         #expect(twoDelays.cells == [
             "Camera 1 - OsmoPocket4P", "–", "10 of 10",
-            "saw the flashes at two delays (a second screen or a reflection?): point it at one screen and calibrate again",
+            "saw the flashes at two delays: keep still, keep a second screen out of view and calibrate again",
         ])
-        var uneven = camera(0.19, agreeing: 7)
-        uneven.result = .flashesUneven
-        #expect(uneven.cells == ["Camera 1 - OsmoPocket4P", "–", "7 of 10", "saw the flashes unevenly: keep still and calibrate again"])
+        #expect(twoDelays.keptDelay == nil)
+        let uneven = CalibrationResultRow(source: osmo, refusal: .uneven, agreement: .init(delay: 0.19, agreeing: 7), signals: 10)
+        #expect(uneven.cells == [
+            "Camera 1 - OsmoPocket4P", "–", "7 of 10",
+            "saw the flashes unevenly: keep still and calibrate again; a camera at less than 30 frames per second may not calibrate",
+        ])
         #expect(uneven.keptDelay == nil)
+        let noFlash = CalibrationResultRow(source: osmo, refusal: .sawNoFlash, agreement: calibratedAgreement, signals: 10)
+        #expect(noFlash.result == .noSignal)
+        #expect(noFlash.keptDelay == nil)
         let unread = CalibrationResultRow(source: osmo, result: .noPictureRecorded)
         #expect(unread.cells == ["Camera 1 - OsmoPocket4P", "–", "–", "no picture recorded: calibrate again"])
     }

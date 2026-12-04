@@ -18,8 +18,9 @@ extension GlobalRecordingLog {
         private static let systemAudioFile = "t Audio 0 - System.mov"
         private static let screenFile = "t Screen 1 - LG.mov"
 
-        /// A frame of `luma`, its top left 40 by 40 pixels, 4 of the 144 regions, at `corner` when given.
-        private func frame(luma: UInt8, corner: UInt8? = nil) throws -> CVPixelBuffer {
+        /// A frame of `luma`, its top left 40 by 40 pixels, 4 of the 144 regions, at `corner` when given, and each 40 by 40
+        /// block of its top row in `blocks` (by its column, 0 the top left) at its luma.
+        private func frame(luma: UInt8, corner: UInt8? = nil, blocks: [Int: UInt8] = [:]) throws -> CVPixelBuffer {
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(
                 nil, Self.frameSize.width, Self.frameSize.height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
@@ -30,9 +31,9 @@ extension GlobalRecordingLog {
                 let bytes = CVPixelBufferGetBytesPerRowOfPlane(picture, plane) * CVPixelBufferGetHeightOfPlane(picture, plane)
                 memset(CVPixelBufferGetBaseAddressOfPlane(picture, plane)!, Int32(plane == 0 ? luma : 128), bytes)
             }
-            if let corner {
-                let row = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
-                for line in 0..<40 { memset(CVPixelBufferGetBaseAddressOfPlane(picture, 0)! + line * row, Int32(corner), 40) }
+            let row = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
+            for (column, blockLuma) in blocks.merging(corner.map { [0: $0] } ?? [:], uniquingKeysWith: { $1 }) {
+                for line in 0..<40 { memset(CVPixelBufferGetBaseAddressOfPlane(picture, 0)! + line * row + column * 40, Int32(blockLuma), 40) }
             }
             CVPixelBufferUnlockBaseAddress(picture, [])
             return picture
@@ -52,18 +53,24 @@ extension GlobalRecordingLog {
         }
 
         private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, litAfter: Double, flashes: [Double] = flashes, lit: CVPixelBuffer? = nil) async throws {
+            let dark = try frame(luma: 40), white = try lit ?? frame(luma: 220)
+            try await writeVideoFile(name, source: source, firstTick: firstTick) { time in
+                flashes.contains { time >= $0 + litAfter && time < $0 + litAfter + 0.1 } ? white : dark
+            }
+        }
+
+        /// A video file from `firstTick` up to 9 s into the recording, each frame `picture` at its time.
+        private func writeVideoFile(_ name: String, source: VideoFileMetadata.Source, firstTick: Int64, picture: (Double) -> CVPixelBuffer) async throws {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let writer = try VideoFileWriter(
                 url: folder.appending(path: name), frameSize: Self.frameSize, firstTick: firstTick,
                 timecode: Timecode(start: Date(), timeZone: .current),
                 metadata: VideoFileMetadata(
                     source: source, frameSize: Self.frameSize, recordingStarted: "2026-12-03T10:00:00.000+01:00", app: "tests"))
-            let dark = try frame(luma: 40), white = try lit ?? frame(luma: 220)
             let lastTick: Int64 = 270
             for tick in firstTick...lastTick {
-                let time = TickGrid.recording.seconds(ofTick: tick)
-                let lit = flashes.contains { time >= $0 + litAfter && time < $0 + litAfter + 0.1 }
-                while try !writer.append(lit ? white : dark, tick: tick) { try await Task.sleep(for: .milliseconds(1)) }
+                let frame = picture(TickGrid.recording.seconds(ofTick: tick))
+                while try !writer.append(frame, tick: tick) { try await Task.sleep(for: .milliseconds(1)) }
             }
             try await writer.finish(lastTick: lastTick)
         }
@@ -207,6 +214,73 @@ extension GlobalRecordingLog {
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows)")
             #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions, following the flashes at ") == true, "\(outcome.details)")
             #expect(outcome.details.first?.contains(", a flash needs 0.010 (quiet 0.000)") == true, "\(outcome.details)")
+        }
+
+        /// The camera's frames dark but for 40 by 40 blocks of their top row: after each flash, each block in `lit` at
+        /// its luma while its time since the flash is in its range.
+        private func writeCameraFile(lit: (Int) -> [(column: Int, luma: UInt8, after: Range<Double>)]) async throws {
+            var pictures: [Double: CVPixelBuffer] = [:]
+            for tick in Self.cameraFirstTick...270 {
+                let time = TickGrid.recording.seconds(ofTick: tick)
+                var blocks: [Int: UInt8] = [:]
+                for (index, flash) in Self.flashes.enumerated() {
+                    for block in lit(index) where block.after.contains(time - flash) { blocks[block.column] = block.luma }
+                }
+                if !blocks.isEmpty { pictures[time] = try frame(luma: 40, blocks: blocks) }
+            }
+            let dark = try frame(luma: 40)
+            try await writeVideoFile(Self.cameraFile, source: .camera(uniqueID: "C1", number: 1, name: "Osmo"), firstTick: Self.cameraFirstTick) { time in
+                pictures[time] ?? dark
+            }
+        }
+
+        private func measureTheCameraAlone() async -> CalibrationOutcome {
+            var manifest = manifest
+            manifest.files = []
+            manifest.audioFiles = []
+            return await measure(manifest, from: 0)
+        }
+
+        /// A camera refused is never calibrated, however many of the flashes its chosen brightness agrees on: its row
+        /// says why and shows that count, its detail lines why and that brightness. A faint flash in the top left corner and,
+        /// later, a stronger brightening in the next block but one: two delays.
+        @Test func aCameraSeeingTheFlashesAtTwoDelaysIsRefused() async throws {
+            try await writeCameraFile { _ in [(0, 60, 0.09..<0.19), (2, 100, 0.24..<0.34)] }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let outcome = await measureTheCameraAlone()
+            #expect(outcome.rows.map(\.result) == [.flashesAtTwoDelays], "\(outcome.rows) \(outcome.details)")
+            #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
+            #expect(outcome.calibration.cameras.isEmpty)
+            #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): regions following the flashes at +0.267 s show them more strongly than 4 of 144 regions, following the flashes at +0.100 s") == true, "\(outcome.details)")
+            #expect(outcome.details.dropFirst().first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions, following the flashes at +0.100 s, from ") == true, "\(outcome.details)")
+        }
+
+        /// Two blocks each staying lit past 4 of the flashes, each at other ones (someone leaning into the light): each
+        /// follows the flashes, their mean only at the 2 where neither stays. Refused, its row showing how many of the
+        /// stronger block's flashes agree.
+        @Test func aCameraSeeingTheFlashesUnevenlyIsRefused() async throws {
+            try await writeCameraFile { flash in
+                [(0, flash >= 6 ? 70 : 65, 0.09..<(flash >= 6 ? 0.33 : 0.19)), (2, flash < 4 ? 73 : 68, 0.09..<(flash < 4 ? 0.33 : 0.19))]
+            }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let outcome = await measureTheCameraAlone()
+            #expect(outcome.rows.map(\.result) == [.flashesUneven], "\(outcome.rows) \(outcome.details)")
+            #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
+            #expect(outcome.calibration.cameras.isEmpty)
+            #expect(outcome.details.first == "\(Self.cameraFile): the regions following the flashes first do not follow them together", "\(outcome.details)")
+            #expect(outcome.details.dropFirst().first?.hasPrefix("\(Self.cameraFile): brightness of 1 of 144 regions, following the flashes at +0.100 s, from ") == true, "\(outcome.details)")
+        }
+
+        /// A camera whose picture falls back from each flash later than `flashFallFrames` after it, here lit for 6
+        /// frames, sees no flash.
+        @Test func aCameraFallingBackTooLateSeesNoFlash() async throws {
+            try await writeCameraFile { _ in [(0, 220, 0.09..<0.29)] }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let outcome = await measureTheCameraAlone()
+            #expect(outcome.rows.map(\.result) == [.noSignal], "\(outcome.rows) \(outcome.details)")
+            #expect(outcome.rows.first?.cells[2] == "0 of 10", "\(outcome.rows)")
+            #expect(outcome.calibration.cameras.isEmpty)
+            #expect(outcome.details.first == "\(Self.cameraFile): no part of its picture follows the flashes", "\(outcome.details)")
         }
 
         @Test func anAudioFileIsReadOnlyFromTheCountdownOn() async throws {
