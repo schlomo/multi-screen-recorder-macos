@@ -6,8 +6,10 @@ public enum AudioShift {
     /// The loudness a tone's start reaches, and how long before it the system audio stays below it.
     static let threshold: Float = 0.05
     static let quiet = 0.15
-    /// How far from where it should start a tone is looked for.
-    static let reach = 0.1
+    /// How far before and after where it should start a tone is looked for: after up to 0.8 s, short of the next
+    /// tone (1.2 s or more apart), as the system audio may lose the original and carry only the relay's copy.
+    static let reachBefore = 0.1
+    static let reachAfter = 0.8
     /// The most a tone may move: half a frame, as the audio input delay's tolerance.
     public static let limit = 1.0 / 60
 
@@ -22,11 +24,12 @@ public enum AudioShift {
         return found
     }
 
-    /// For each aimed tone heard, its first onset within `reach` of the aimed time plus `tapOffset`, less that.
+    /// For each aimed tone heard, its first onset from `reachBefore` before the aimed time plus `tapOffset` to
+    /// `reachAfter` after, less that.
     public static func shifts(aimed: [Double], onsets: [Double], tapOffset: Double) -> [Double] {
         aimed.compactMap { time in
             let expected = time + tapOffset
-            return onsets.first { abs($0 - expected) <= reach }.map { $0 - expected }
+            return onsets.first { $0 >= expected - reachBefore && $0 <= expected + reachAfter }.map { $0 - expected }
         }
     }
 

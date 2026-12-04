@@ -206,6 +206,16 @@ import Testing
         #expect(AudioShift.shifted([0.001, -0.002]) == nil, "within half a frame")
     }
 
+    /// A tone the system audio carries only later than its place, with nothing at its place, moved too: seed 12 lost
+    /// the originals from the third tone on and showed only the relay's copies, 240 ms after the aimed times, while the
+    /// loopback device heard every tone 66 ms early (2026-12-04).
+    @Test func aToneHeardOnlyLateInTheSystemAudioShifted() {
+        let shifts = AudioShift.shifts(aimed: [5.120, 8.049], onsets: [5.1416, 5.4516, 8.289], tapOffset: 0.0216)
+        #expect(shifts.count == 2)
+        #expect(AudioShift.shifted(shifts).map { abs($0 - 0.2184) < 1e-9 } == true)
+        #expect(AudioShift.shifts(aimed: [5.120], onsets: [6.4], tapOffset: 0.0216).isEmpty, "the next tone's is no part of it")
+    }
+
     /// The helper's output: when its tone's first sample played, and for each flash when its first frame went out and
     /// by which source: macOS's presented time, or where that is 0 the display link's target time.
     @Test func theFlashHelpersLinesGiveItsToneStartAndItsFlashesTimesWithTheirSource() {

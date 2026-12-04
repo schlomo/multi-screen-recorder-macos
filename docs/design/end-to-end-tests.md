@@ -440,7 +440,11 @@ offset also moves when the recorder lets go of the devices (+21.5 to
 A shift in the middle of a run, gone again by its end, is caught
 another way (`AudioShift`): each calibration tone in the run's system
 audio file must start within half a frame of its aimed time (from `msr
---debug`'s detail lines) plus the tap offset. Otherwise the run log
+--debug`'s detail lines) plus the tap offset, looked for from 0.1 s
+before to 0.8 s after, as the system audio may lose the original and
+carry only the relay's copy (seed 12 from its third tone on, while
+the loopback device heard every tone 66 ms early, 2026-12-04).
+Otherwise the run log
 says `the rig's: the VM's audio shifted mid-run` and the microphone is
 not judged. Under load a run shifted by −30.6 ms that way (2026-12-04). The relay runs only in the calibration
 scenarios. While it runs, Core Audio adds an input of its own,
