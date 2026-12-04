@@ -3,7 +3,7 @@ import EndToEndLogic
 import Foundation
 
 /// The test camera as Core Media I/O's C interface shows it to the driver: its device, its output and input streams,
-/// its custom property (docs/design/end-to-end-tests.md, "The test camera").
+/// its custom property (docs/design/vm-test-devices.md).
 struct TestCameraDevice {
     /// The camera, which takes the vanish request.
     let id: CMIOObjectID

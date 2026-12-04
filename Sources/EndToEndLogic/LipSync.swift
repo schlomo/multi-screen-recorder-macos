@@ -21,7 +21,7 @@ public struct FlashHelperOutput: Sendable, Equatable {
     }
 }
 
-/// Lip sync, judged without the recorder's files (docs/design/end-to-end-tests.md, "The flash helper"): the
+/// Lip sync, judged without the recorder's files (docs/design/vm-test-devices.md): the
 /// recording's offset of a flash in the test camera's file against its click in the loopback device's file must be
 /// within one frame of the physical one, when macOS presented the flash less when the sound was played.
 public enum LipSync {
