@@ -113,7 +113,7 @@ D28).
   sync and full calibration (D94): basic sync, what every recording
   does on its own, and full calibration, an optional upgrade: a camera's
   frames are stamped earlier by its picture delay, measured per camera
-  and format against the host clock by a calibration run (`msr
+  and format against the screen files' flashes by a calibration run (`msr
   calibrate`, the start window's "Full calibration…"; the run's
   recording starts first and the wizard's previews show its own camera
   captures, so the flashes come on the running recording), kept in the
