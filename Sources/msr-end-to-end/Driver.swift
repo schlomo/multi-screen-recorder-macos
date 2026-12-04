@@ -31,7 +31,9 @@ final class Driver {
     /// The last scenario's failing click spacings pardoned because the player broke (D67).
     private(set) var pardons: [String] = []
     /// The last scenario's lines about the test camera and the draws it used, for the run log.
-    private(set) var details: [String] = []
+    var details: [String] = []
+    /// The audio relay's tap offset while the recording on full calibration runs (`TapOffset`).
+    var calibratedTapOffset: Double?
     /// The run's seed: every draw comes from it (`SeededDraws`).
     let seed: UInt64
     /// The last scenario's recording, for its review files.
@@ -176,6 +178,7 @@ final class Driver {
         if let calibrated {
             relay = try AudioRelay(delay: calibrated.run.relayDelay, effect: calibrated.run.microphone, seed: seed)
             try relay?.start()
+            self.calibratedTapOffset = try relay.flatMap { try relayTapOffset($0, logs: logs, name: "marks-recording") }
             let helper = try ChildProcess(executable: ownExecutable, arguments: ["flash"], environment: ProcessInfo.processInfo.environment,
                                           standardOutput: logs.appending(path: "flash.out"), standardError: logs.appending(path: "flash.err"))
             try restorer.started(helper, stopSignal: SIGTERM)
@@ -504,7 +507,7 @@ final class Driver {
             failures += try toneFailures(check.files, probed: probed, folder: folder)
         }
         if let calibrated {
-            failures += try lineUpFailures(check.files, folder: folder, calibrated: calibrated)
+            failures += try lineUpFailures(check.files, folder: folder, logs: logs, calibrated: calibrated)
         }
         return failures
     }

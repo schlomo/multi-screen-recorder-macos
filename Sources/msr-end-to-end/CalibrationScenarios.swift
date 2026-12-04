@@ -1,3 +1,4 @@
+import CoreAudio
 import EndToEndLogic
 import Foundation
 
@@ -129,11 +130,17 @@ extension Driver {
                                                    moved ? "; the tap offset moved or went unheard by the run's end (\(after)): maybe the rig's" : ""))
                 }
             }
-            if calibrates == .thenRecords, let pictureDelay = camera?.measured, let audioInputDelay = microphone.measured {
-                outcome.calibrated = Calibrated(run: run, pictureDelay: pictureDelay, audioInputDelay: audioInputDelay)
+            if calibrates == .thenRecords {
+                // The recording uses the last run's calibration file: without both its values there is none to check.
+                outcome.calibrated = camera?.measured.flatMap { pictureDelay in
+                    microphone.measured.map { Calibrated(run: run, pictureDelay: pictureDelay, audioInputDelay: $0) }
+                }
             }
         }
         if case .fuzz = calibrates { outcome.details += tally.lines.map { "calibration-fuzz \($0)" } }
+        if calibrates == .thenRecords, outcome.calibrated == nil, outcome.failures.isEmpty {
+            outcome.failures.append("calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with")
+        }
         return outcome
     }
 
@@ -233,7 +240,7 @@ extension Driver {
 
     /// How much later the relay's tap stamps what it hears than the default output plays it, from the marks the
     /// `marks` helper plays (`TapOffset`); nil when it did not hear them alike.
-    private func relayTapOffset(_ relay: AudioRelay, logs: URL, name: String) throws -> Double? {
+    func relayTapOffset(_ relay: AudioRelay, logs: URL, name: String) throws -> Double? {
         let marks = try ChildProcess(executable: ownExecutable, arguments: ["marks"], environment: ProcessInfo.processInfo.environment,
                                      standardOutput: logs.appending(path: "\(name).out"), standardError: logs.appending(path: "\(name).err"))
         try restorer.started(marks, stopSignal: SIGTERM)
@@ -269,9 +276,10 @@ extension Driver {
     /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one
     /// frame, and the clicks in the loopback device's file and the system audio's within half a frame, each file
     /// placed by its timecode; the camera's and the loopback device's files carry the values the calibration saved.
-    /// Lip sync: the test camera's flashes lie within one frame of the loopback device's clicks, as the flash helper
-    /// starts each flash with a click; how far the screen's flashes lie from the system audio's is the helper's own.
-    func lineUpFailures(_ files: [ListedFile], folder: URL, calibrated: Calibrated) throws -> [String] {
+    /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame of
+    /// the physical offset, the flash helper's flashes as macOS presented them against its clicks as played plus the
+    /// tap offset; not judged without those or when the system audio's clicks moved (`AudioShift`).
+    func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated) throws -> [String] {
         var failures: [String] = []
         func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }
         func flashes(_ file: ListedFile, frameSize: [Int]) throws -> [Double] {
@@ -328,17 +336,41 @@ extension Driver {
         } else {
             failures.append("the recording has no file of \(Machine.loopbackName) or no system audio file to line up")
         }
-        if !cameraFlashes.isEmpty, !loopbackClicks.isEmpty {
-            let before = failures.count
-            lineUp("lip sync: the flashes of \(TestCameraProtocol.camera.name) against the clicks of \(Machine.loopbackName)", cameraFlashes,
-                   loopbackClicks, within: EndToEndValues.cameraCalibrationTolerance)
-            if failures.count > before {
-                let helper = SignalAnalysis.clickOffsets(screenFlashes, systemClicks).sorted()
-                failures[failures.count - 1] += helper.isEmpty ? "; the screen's flashes match no click of the system audio"
-                    : String(format: "; the flash helper's own: the system audio's clicks lie %+.1f ms from the screen's flashes (median)",
-                             helper[helper.count / 2] * 1000)
-            }
-        }
+        failures += lipSyncFailures(helper: FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? ""),
+                                    cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks, screenFlashes: screenFlashes,
+                                    systemClicks: systemClicks)
         return failures
+    }
+
+    /// The lip sync check of `lineUpFailures`, on times of day; its numbers go into the run log.
+    private func lipSyncFailures(helper: FlashHelperOutput, cameraFlashes: [Double], loopbackClicks: [Double], screenFlashes: [Double],
+                                 systemClicks: [Double]) -> [String] {
+        let what = "lip sync of \(TestCameraProtocol.camera.name) and \(Machine.loopbackName)"
+        guard let toneStart = helper.toneStart, !helper.flashes.isEmpty else {
+            return ["\(what): the flash helper told no tone start or no presented flash (flash.out)"]
+        }
+        guard let tapOffset = calibratedTapOffset else { return ["\(what): the audio relay's tap did not hear its marks alike (marks-recording.out)"] }
+        // Host time to time of day, as the recording's timecodes count.
+        let now = Date(), host = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
+        let midnight = Calendar.current.startOfDay(for: now)
+        func timeOfDay(_ hostTime: Double) -> Double { now.addingTimeInterval(hostTime - host).timeIntervalSince(midnight) }
+        let clicksPlayed = (0..<Int((helper.flashes.max()! - toneStart).rounded(.up))).map { timeOfDay(toneStart + Double($0)) }
+        let presented = helper.flashes.map(timeOfDay)
+        let againstScreen = SignalAnalysis.clickOffsets(presented, screenFlashes).sorted()
+        details.append("lip sync: the screen file's flashes less macOS's presented times: "
+                       + againstScreen.map { String(format: "%+.1f", $0 * 1000) }.joined(separator: ", ") + " ms")
+        if let shift = AudioShift.shifted(AudioShift.shifts(aimed: clicksPlayed, onsets: systemClicks, tapOffset: tapOffset)) {
+            details.append(String(format: "%@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged", what, shift * 1000))
+            return []
+        }
+        let recording = SignalAnalysis.clickOffsets(loopbackClicks, cameraFlashes).sorted()
+        guard !recording.isEmpty, let physical = LipSync.physicalOffset(presented: helper.flashes, toneStart: toneStart, soundAfterPlayed: tapOffset) else {
+            return ["\(what): no flash of the camera's file lies near a click of the loopback device's"]
+        }
+        let offset = recording[recording.count / 2]
+        details.append(String(format: "%@: the recording's offset %+.1f ms (camera flash less loopback click, median of %d), the physical %+.1f ms (presented less played less the tap offset %+.1f ms)",
+                              what, offset * 1000, recording.count, physical * 1000, tapOffset * 1000))
+        return LipSync.holds(recordingOffset: offset, physicalOffset: physical) ? []
+            : [String(format: "%@: the recording's offset %+.1f ms, the physical %+.1f ms, more than a frame apart", what, offset * 1000, physical * 1000)]
     }
 }

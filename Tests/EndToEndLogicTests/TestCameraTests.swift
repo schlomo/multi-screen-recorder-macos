@@ -206,6 +206,23 @@ import Testing
         #expect(AudioShift.shifted([0.001, -0.002]) == nil, "within half a frame")
     }
 
+    /// The helper's output: when its tone's first sample played and when each flash's first frame was presented.
+    @Test func theFlashHelpersLinesGiveItsToneStartAndItsFlashesPresentedTimes() {
+        let helper = FlashHelperOutput(text: "flashing\ntone 100.5\nflash 101.53\nflash 103.54\nother\n")
+        #expect(helper.toneStart == 100.5)
+        #expect(helper.flashes == [101.53, 103.54])
+    }
+
+    /// The physical offset: each flash's presented time less the click it was flashed at, the latest at or before it;
+    /// lip sync holds when the recording's offset is within one frame of it.
+    @Test func lipSyncComparesTheRecordingsOffsetWithTheLightsPresentedTimeLessTheSoundsPlayedTime() {
+        let physical = LipSync.physicalOffset(presented: [101.543, 103.541, 105.539], toneStart: 100.5, soundAfterPlayed: 0.0213)
+        #expect(physical.map { abs($0 - 0.0197) < 1e-9 } == true, "\(String(describing: physical))")
+        #expect(LipSync.physicalOffset(presented: [], toneStart: 100.5, soundAfterPlayed: 0) == nil)
+        #expect(LipSync.holds(recordingOffset: 0.05, physicalOffset: 0.0197))
+        #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197))
+    }
+
     @Test func eachMicrophoneEffectIsItsKind() {
         var draws = SeededDraws(seed: 3)
         #expect(MicrophoneEffect.draw(.clean, using: &draws) == MicrophoneEffect(kind: .clean, gain: 1, noise: 0))

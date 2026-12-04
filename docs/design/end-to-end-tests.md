@@ -510,21 +510,25 @@ one a second, and a borderless window over the main screen, black,
 white for 0.3 s from every other click on, timed by the tone's own
 render time stamps, so a flash and its click start together; another
 process than the driver's, as the relay leaves the driver's own sound
-out. The recording that follows checks lip sync: the test camera's
-flashes within one frame of the loopback device's clicks. A failure
-names the helper's own offset, the system audio's clicks against the
-screen's flashes. [KNOWN: seed 11, 2026-12-04 about 07:45
-Europe/Berlin, load about 50] in one recording every flash came 95.6 ms
-after its click in the loopback device's file, so the check failed.
-That breaks down into the screen's flashes 43.2 ms after the system
-audio's clicks (the helper's window drawn late against its time stamps;
-the flashes in the test camera's file 0.0 ms from the screen file's),
-and the loopback device's clicks 52.3 ms before the system audio's
-clicks, a −30.6 ms audio shift like the calibration run's plus the
-tap offset (21.3 ms). In the VM the recorder sets aside the system
-audio's own delay as not plausible, because the relayed copy is in it,
-so the tap offset is not taken out of the system audio. What the rig is
-to take as the light's true time is open.
+out. It draws through a Metal layer and prints, in host time, when its
+tone's first sample played (`tone <seconds>`) and when macOS presented
+each flash's first frame (`flash <seconds>`, `MTLDrawable.presentedTime`;
+`flash-not-presented` when macOS reports none), so no recorder file
+times the light. The recording that follows checks lip sync
+(`LipSync`): the test camera's flashes less the loopback device's
+clicks (median) within one frame of the physical offset, the presented
+times less the clicks played less the recording's own tap offset
+(`marks-recording`); not judged when the system audio's clicks moved
+(`AudioShift`); the run log gives the screen file's flashes less the
+presented times. [KNOWN: seed 11, 2026-12-04 about 07:58
+Europe/Berlin] in the VM macOS presented no flash: every one
+`flash-not-presented`, though the screen file and the camera's showed
+them, so lip sync fails there for want of the light's time. Before,
+flashing a window's background at its click times, every flash came
+95.6 ms after its click in the loopback device's file: the screen's
+flashes 43.2 ms after the system audio's clicks, and the loopback
+device's clicks 52.3 ms before the system audio's, a −30.6 ms audio
+shift plus the tap offset.
 
 **A limit found building it** [KNOWN: the runs of 2026-12-03 from
 about 23:30 Europe/Berlin, the probe VM, a host load of 20 to 40 with a

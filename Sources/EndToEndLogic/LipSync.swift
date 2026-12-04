@@ -1,0 +1,37 @@
+/// The flash helper's standard output (`msr-end-to-end flash`): a line `tone <seconds>`, the host time its tone's
+/// first sample played, and a line `flash <seconds>` for each flash, the host time macOS presented its first frame.
+public struct FlashHelperOutput: Sendable, Equatable {
+    public var toneStart: Double?
+    public var flashes: [Double] = []
+
+    public init(text: String) {
+        for line in text.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: " ")
+            guard fields.count == 2, let value = Double(fields[1]) else { continue }
+            switch fields[0] {
+            case "tone": toneStart = value
+            case "flash": flashes.append(value)
+            default: break
+            }
+        }
+    }
+}
+
+/// Lip sync, judged without the recorder's files (docs/design/end-to-end-tests.md, "The flash helper"): the
+/// recording's offset of a flash in the test camera's file against its click in the loopback device's file must be
+/// within one frame of the physical one, when macOS presented the flash less when the sound was played.
+public enum LipSync {
+    /// The median over the flashes of each presented time less the click it was flashed at (the latest whole second
+    /// of the tone at or before it) and `soundAfterPlayed`; nil without flashes.
+    public static func physicalOffset(presented: [Double], toneStart: Double, soundAfterPlayed: Double) -> Double? {
+        let offsets = presented.map { time in
+            let click = toneStart + (time - toneStart).rounded(.down)
+            return time - click - soundAfterPlayed
+        }.sorted()
+        return offsets.isEmpty ? nil : offsets[offsets.count / 2]
+    }
+
+    public static func holds(recordingOffset: Double, physicalOffset: Double) -> Bool {
+        abs(recordingOffset - physicalOffset) <= EndToEndValues.cameraCalibrationTolerance
+    }
+}

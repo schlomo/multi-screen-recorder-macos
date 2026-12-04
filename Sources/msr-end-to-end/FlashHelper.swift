@@ -1,4 +1,6 @@
 import AppKit
+import Metal
+import QuartzCore
 import ArgumentParser
 import CoreAudio
 import EndToEndLogic
@@ -21,8 +23,8 @@ struct FlashHelper: ParsableCommand {
         }
         let tone = try TonePlayer(deviceUID: output)
         try tone.start()
-        MainActor.assumeIsolated {
-            let flashes = Flashes(firstSample: tone.firstSample)
+        try MainActor.assumeIsolated {
+            let flashes = try Flashes(firstSample: tone.firstSample)
             print("flashing")
             fflush(stdout)
             withExtendedLifetime((tone, flashes)) { NSApplication.shared.run() }
@@ -30,12 +32,23 @@ struct FlashHelper: ParsableCommand {
     }
 }
 
+/// The flash window, drawn through a Metal layer so macOS tells when each flash's first frame went out
+/// (`MTLDrawable.presentedTime`); each is printed as `flash <seconds>`, the tone's start as `tone <seconds>`, both host
+/// time (`FlashHelperOutput`).
 @MainActor
 private final class Flashes {
     private let window: NSWindow
+    private let layer = CAMetalLayer()
+    private let queue: MTLCommandQueue
     private var timer: Timer?
+    private var white: Bool?
+    private var toneTold = false
 
-    init(firstSample: FirstSample) {
+    init(firstSample: FirstSample) throws {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+            throw DriverError("no Metal device for the flash window")
+        }
+        self.queue = queue
         NSApplication.shared.setActivationPolicy(.accessory)
         let frame = NSScreen.screens.first?.frame ?? .zero
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -43,16 +56,51 @@ private final class Flashes {
         window.ignoresMouseEvents = true
         window.hasShadow = false
         window.level = .screenSaver
-        window.backgroundColor = .black
+        layer.device = device
+        layer.pixelFormat = .bgra8Unorm
+        layer.framebufferOnly = true
+        let view = NSView(frame: frame)
+        view.wantsLayer = true
+        view.layer = layer
+        layer.drawableSize = CGSize(width: frame.width * window.backingScaleFactor, height: frame.height * window.backingScaleFactor)
+        window.contentView = view
         window.setFrame(frame, display: true)
         window.orderFrontRegardless()
+        draw(white: false)
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                let now = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
-                let phase = firstSample.hostTime.map { (now - $0).truncatingRemainder(dividingBy: EndToEndValues.flashPeriod) }
-                let color: NSColor = phase.map { $0 >= 0 && $0 < EndToEndValues.flashLength } == true ? .white : .black
-                if self?.window.backgroundColor != color { self?.window.backgroundColor = color }
-            }
+            MainActor.assumeIsolated { self?.tick(firstSample.hostTime) }
         }
+    }
+
+    private func tick(_ toneStart: Double?) {
+        guard let toneStart else { return }
+        if !toneTold {
+            toneTold = true
+            Self.tell("tone \(toneStart)")
+        }
+        let now = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
+        let phase = (now - toneStart).truncatingRemainder(dividingBy: EndToEndValues.flashPeriod)
+        let white = phase >= 0 && phase < EndToEndValues.flashLength
+        if white != self.white { draw(white: white) }
+    }
+
+    private func draw(white: Bool) {
+        self.white = white
+        guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = white ? MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1) : MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
+        // presentedTime is 0 when the frame never went out.
+        if white { drawable.addPresentedHandler { Self.tell($0.presentedTime > 0 ? "flash \($0.presentedTime)" : "flash-not-presented") } }
+        buffer.present(drawable)
+        buffer.commit()
+    }
+
+    nonisolated private static func tell(_ line: String) {
+        print(line)
+        fflush(stdout)
     }
 }
