@@ -331,8 +331,9 @@ extension Driver {
     /// frame, and the clicks in the loopback device's file and the system audio's, less its tap offset and its saved
     /// delay, within one frame, each file placed by its timecode; the camera's and the loopback device's files carry
     /// the values the calibration saved.
-    /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame of
-    /// the physical offset, the flash helper's flashes as macOS presented them against its clicks as played (the
+    /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame and the
+    /// screenshots' spacing of
+    /// the physical offset, the flashes as the test camera's feed first saw them against the helper's clicks as played (the
     /// loopback device's calibrated value takes the tap offset out); not judged without those or when the system
     /// audio's clicks moved against the clicks played plus the tap offset (`AudioShift`).
     func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated, feed: TestCameraFeed?) throws -> [String] {
@@ -436,7 +437,7 @@ extension Driver {
             failures.append("the recording has no file of \(Machine.loopbackName) or no system audio file to line up")
         }
         failures += lipSyncFailures(helper: helper, cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks,
-                                    screenFlashes: screenFlashes, notJudged: audioNotJudged, count: &lipSync)
+                                    screenFlashes: screenFlashes, notJudged: audioNotJudged, feed: feed, count: &lipSync)
         for count in [clickLineUp, lipSync] {
             details.append("judged: \(count.line)")
             if let failure = count.failure(least: EndToEndValues.leastJudged(count.kind, runs: 2, records: true)) { failures.append(failure) }
@@ -481,7 +482,7 @@ extension Driver {
 
     /// The lip sync check of `lineUpFailures`, on times of day; its numbers go into the run log.
     private func lipSyncFailures(helper: FlashHelperOutput, cameraFlashes: [Double], loopbackClicks: [Double], screenFlashes: [Double],
-                                 notJudged: String?, count: inout JudgedCount) -> [String] {
+                                 notJudged: String?, feed: TestCameraFeed?, count: inout JudgedCount) -> [String] {
         let what = "lip sync of \(TestCameraProtocol.camera.name) and \(Machine.loopbackName)"
         guard let toneStart = helper.toneStart, !helper.flashes.isEmpty else {
             return ["\(what): the flash helper told no tone start or no flash's time (flash.out)"]
@@ -495,15 +496,23 @@ extension Driver {
             count.skip(notJudged)
             return []
         }
+        guard let feed else { return ["\(what): the recording has no test camera feed to see the light"] }
+        // The light as the test camera's input saw it: the feed's first screenshot showing each flash.
+        let seen = feed.flashesSeenHostTimes.filter { $0 >= toneStart }
+        let clicks = (0...Int((helper.flashes.max()! - toneStart).rounded(.up))).map { toneStart + Double($0) }
         let recording = SignalAnalysis.clickOffsets(loopbackClicks, cameraFlashes).sorted()
-        guard !recording.isEmpty, let physical = LipSync.physicalOffset(presented: helper.flashes, toneStart: toneStart) else {
-            return ["\(what): no flash of the camera's file lies near a click of the loopback device's"]
+        guard !recording.isEmpty, let physical = LipSync.physicalOffset(seen: seen, toneStart: toneStart),
+              let spacing = ScreenshotPace.spacing(times: feed.screenshotTimes, clicks: clicks) else {
+            return ["\(what): no flash of the camera's file lies near a click of the loopback device's, or the feed saw no flash or took no screenshots back to back"]
         }
         let offset = recording[recording.count / 2]
+        let planned = LipSync.physicalOffset(seen: helper.flashes, toneStart: toneStart)
         count.judge()
-        details.append(String(format: "%@: the recording's offset %+.1f ms (camera flash less loopback click, median of %d), the physical %+.1f ms (presented less played)",
-                              what, offset * 1000, recording.count, physical * 1000))
-        return LipSync.holds(recordingOffset: offset, physicalOffset: physical) ? []
-            : [String(format: "%@: the recording's offset %+.1f ms, the physical %+.1f ms, more than a frame apart", what, offset * 1000, physical * 1000)]
+        details.append(String(format: "%@: the recording's offset %+.1f ms (camera flash less loopback click, median of %d), the physical %+.1f ms (the feed's first sight less played, %d flashes, screenshots up to %.1f ms apart around the clicks; the display link's planned time less played %@)",
+                              what, offset * 1000, recording.count, physical * 1000, seen.count, spacing * 1000,
+                              planned.map { String(format: "%+.1f ms", $0 * 1000) } ?? "none"))
+        return LipSync.holds(recordingOffset: offset, physicalOffset: physical, spacing: spacing) ? []
+            : [String(format: "%@: the recording's offset %+.1f ms, the physical %+.1f ms, more than a frame and %.1f ms apart",
+                      what, offset * 1000, physical * 1000, spacing * 1000)]
     }
 }

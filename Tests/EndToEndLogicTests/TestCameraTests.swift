@@ -290,15 +290,30 @@ import Testing
         #expect(helper.sources == ["presented", "display-link"])
     }
 
-    /// The physical offset: each flash's presented time less the click it was flashed at, the latest at or before it,
-    /// as played, with no tap offset: the microphone's calibrated value takes the tap offset out, so its clicks land at
-    /// the played time; lip sync holds when the recording's offset is within one frame of it.
-    @Test func lipSyncComparesTheRecordingsOffsetWithTheLightsPresentedTimeLessTheSoundsPlayedTime() {
-        let physical = LipSync.physicalOffset(presented: [101.543, 103.541, 105.539], toneStart: 100.5)
+    /// The physical offset: each flash as the test camera's input first saw it (the feed's screenshot) less the click
+    /// it was flashed at, the latest at or before it, as played, with no tap offset: the microphone's calibrated value
+    /// takes the tap offset out, so its clicks land at the played time; lip sync holds when the recording's offset is
+    /// within one frame and the screenshots' spacing of it.
+    @Test func lipSyncComparesTheRecordingsOffsetWithTheFeedsFirstSightLessTheSoundsPlayedTime() {
+        let physical = LipSync.physicalOffset(seen: [101.543, 103.541, 105.539], toneStart: 100.5)
         #expect(physical.map { abs($0 - 0.041) < 1e-9 } == true, "\(String(describing: physical))")
-        #expect(LipSync.physicalOffset(presented: [], toneStart: 100.5) == nil)
-        #expect(LipSync.holds(recordingOffset: 0.05, physicalOffset: 0.0197))
-        #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197))
+        #expect(LipSync.physicalOffset(seen: [], toneStart: 100.5) == nil)
+        #expect(LipSync.holds(recordingOffset: 0.05, physicalOffset: 0.0197, spacing: 0))
+        #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197, spacing: 0))
+        #expect(LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197, spacing: 0.045))
+    }
+
+    /// The feed takes its screenshots back to back from `lipSyncDenseBefore` before each click to `lipSyncDenseAfter`
+    /// after, so a flash's first sight is precise there; elsewhere 15 a second, as more starves the VM's audio.
+    @Test func theFeedsScreenshotsAreBackToBackAroundEachClick() {
+        let clicks = [10.0, 11.0]
+        #expect(ScreenshotPace.isDense(at: 9.96, clicks: clicks))
+        #expect(ScreenshotPace.isDense(at: 11.14, clicks: clicks))
+        #expect(!ScreenshotPace.isDense(at: 10.5, clicks: clicks))
+        #expect(!ScreenshotPace.isDense(at: 9.9, clicks: clicks))
+        let spacing = ScreenshotPace.spacing(times: [9.8, 9.96, 9.98, 10.01, 10.03, 10.3, 10.97, 11.0], clicks: clicks)
+        #expect(spacing.map { abs($0 - 0.03) < 1e-9 } == true, "the largest gap inside a window: 0.02, 0.03, 0.02, 0.03")
+        #expect(ScreenshotPace.spacing(times: [5, 6], clicks: clicks) == nil)
     }
 
     /// The recording on full calibration uses the calibration file of the last run: an earlier run's values must not

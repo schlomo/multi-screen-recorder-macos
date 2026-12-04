@@ -59,7 +59,15 @@ final class TestCameraFeed: @unchecked Sendable {
 
     /// The flashes the feed saw in its screen capture, as times of day (seconds since midnight, local): for the run
     /// log, beside the flashes the recorder's files show.
-    var flashesSeen: [Double] { Self.timesOfDay(lock.withLock { flashes.onsets }) }
+    var flashesSeen: [Double] { Self.timesOfDay(flashesSeenHostTimes) }
+    /// The same on the host clock, as the flash helper tells its tone's start.
+    var flashesSeenHostTimes: [Double] { lock.withLock { flashes.onsets } }
+    /// Each screenshot's capture time on the host clock.
+    var screenshotTimes: [Double] { lock.withLock { screenshotList } }
+    private var screenshotList: [Double] = []
+
+    /// Takes the screenshots back to back around each of `clicks` (host clock, `ScreenshotPace`).
+    func screenshotsDense(around clicks: [Double]) { capture.clicks = clicks }
 
     /// The feed frames that first showed a flash the feed saw: their frame counters mark the flashes in the camera's file
     /// whatever a scene effect does to its picture.
@@ -257,6 +265,7 @@ final class TestCameraFeed: @unchecked Sendable {
         lock.withLock {
             flashes.add(time: time, meanBrightness: mean)
             captured.append((time, luma, chroma))
+            screenshotList.append(time)
             captures += 1
             let oldest = time - feedDelay - Self.keptSeconds - (effect?.secondPicture?.lag ?? 0)
             if let keep = captured.firstIndex(where: { $0.time >= oldest }), keep > 1 { captured.removeFirst(keep - 1) }
@@ -299,6 +308,12 @@ final class ScreenFeed: @unchecked Sendable {
     var frame: ((Double, [UInt8], [UInt8]) -> Void)?
     private let lock = NSLock()
     private var running = false
+    private var denseClicks: [Double] = []
+    /// The clicks around which the screenshots come back to back.
+    var clicks: [Double] {
+        get { lock.withLock { denseClicks } }
+        set { lock.withLock { denseClicks = newValue } }
+    }
     private let stopped = DispatchSemaphore(value: 0)
 
     /// Screenshots back to back starved the VM's audio (Core Audio overloads, the calibration tones unheard); one in
@@ -324,11 +339,14 @@ final class ScreenFeed: @unchecked Sendable {
         let thread = Thread { [self] in
             var next = TestCameraFeed.now()
             while lock.withLock({ running }) {
-                next = max(next + Self.interval, TestCameraFeed.now())
+                let now = TestCameraFeed.now(), clicks = self.clicks
+                next = ScreenshotPace.isDense(at: now, clicks: clicks) ? now : max(next + Self.interval, now)
                 do { try keep(Self.screenshot(filter, configuration)) } catch {
                     FileHandle.standardError.write(Data("msr-end-to-end: a screenshot for the test camera failed: \(error)\n".utf8))
                 }
-                Thread.sleep(forTimeInterval: max(0, next - TestCameraFeed.now()))
+                // Not past the start of the next back-to-back window.
+                let windowStart = clicks.map { $0 - EndToEndValues.lipSyncDenseBefore }.first { $0 > TestCameraFeed.now() }
+                Thread.sleep(forTimeInterval: max(0, min(next, windowStart ?? next) - TestCameraFeed.now()))
             }
             stopped.signal()
         }

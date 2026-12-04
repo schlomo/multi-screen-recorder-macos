@@ -183,6 +183,15 @@ final class Driver {
                                           standardOutput: logs.appending(path: "flash.out"), standardError: logs.appending(path: "flash.err"))
             try restorer.started(helper, stopSignal: SIGTERM)
             flashes = helper
+            // The feed's screenshots back to back around each click, so lip sync's physical offset is precise.
+            let toneDeadline = Date().addingTimeInterval(10)
+            var toneStart: Double?
+            while toneStart == nil {
+                toneStart = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "").toneStart
+                guard toneStart != nil || Date() < toneDeadline else { throw DriverError("the flash helper told no tone start within 10 s (flash.out)") }
+                if toneStart == nil { try interruption.sleep(until: Date().addingTimeInterval(0.05)) }
+            }
+            feed?.screenshotsDense(around: (0..<600).map { toneStart! + Double($0) })
         }
 
         var environment = ProcessInfo.processInfo.environment
