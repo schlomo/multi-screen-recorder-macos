@@ -59,6 +59,11 @@ final class AudioRelay {
             throw DriverError("Core Audio could not make the audio relay's aggregate device: OSStatus \(status)")
         }
         self.aggregate = aggregate
+        // The line counts samples at the loopback's rate on both sides: a tap at another rate would bend the delay.
+        guard let tapRate = CoreAudioDevices.sampleRate(aggregate), tapRate == rate else {
+            stop()
+            throw DriverError("the audio relay's tap runs at \(CoreAudioDevices.sampleRate(aggregate).map { "\($0) Hz" } ?? "no rate"), the loopback device \(Machine.loopbackName) at \(rate) Hz")
+        }
     }
 
     /// How often its devices' time stamps slipped, and the largest step (`AudioRelayLine.slips`).

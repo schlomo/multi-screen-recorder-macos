@@ -1489,7 +1489,7 @@ desktop) with a soft shadow, from Start until the
 common start; our own windows are recorded as they are, and a screen
 file starts with the frame held from before the common start, at the
 common start even when its display time is a little later than its
-arrival (in the VM by up to 4 ms, which had started a file a tick
+arrival (in the VM by 0.3 to 4.2 ms, which had started a file a tick
 late, the end-to-end tests 2026-12-04), so its
 first moments, up to about 0.2 s, show the starting sign. At the common start every screen recorded then shows the
 green dot: a filled circle 56 pt across, a calm green (sRGB `#3DBE6B`

@@ -121,7 +121,7 @@ import Testing
     }
 
     /// A frame that arrived before the common start was there before it, though its display time can be later (the VM
-    /// stamped one 7 ms after its arrival): the file still starts at the common start, not a tick later.
+    /// stamped them 0.3 to 4.2 ms after their arrival): the file still starts at the common start, not a tick later.
     @Test func aFrameHeldFromBeforeTheCommonStartStartsTheFileThereWhateverItsDisplayTime() {
         let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
         let (ticker, writer) = ticker(startGate: gate)

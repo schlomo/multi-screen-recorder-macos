@@ -56,7 +56,7 @@ struct Run: ParsableCommand {
     @Option(name: .customLong("scenario"), help: "A scenario to run; repeat for several. One of: \(Scenario.named.map(\.name).joined(separator: ", ")).")
     var scenarioNames: [String] = []
 
-    @Option(help: "The seed every random draw of the run comes from (the test camera's picture delay, the microphone's audio input delay, the scene effects); the run log gives it, and the same seed replays a run exactly. Drawn at random when not given.")
+    @Option(help: "The seed every random draw of the run comes from (the test camera's feed delay, the audio relay's delay, the scene effects and the microphone effects); the run log gives it, and the same seed replays a run exactly. Drawn at random when not given.")
     var seed: UInt64?
 
     @Flag(help: "Told by scripts/end-to-end-test: this runs in the throwaway VM, where the driver may switch the system appearance to dark and drives the status and Finder windows. Without it, the start window in light only.")

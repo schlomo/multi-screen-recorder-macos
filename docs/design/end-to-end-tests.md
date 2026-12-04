@@ -437,7 +437,8 @@ or went unheard at its end, says `maybe the rig's`. Not more: the
 offset also moves when the recorder lets go of the devices (+21.5 to
 +24.0 ms and +21.2 to −10.7 ms in runs whose saved values were right). The relay runs only in the calibration
 scenarios. While it runs, Core Audio adds an input of its own,
-`CADefaultDeviceAggregate-<pid>-0`, which `all-inputs` records.
+`CADefaultDeviceAggregate-<pid>-0`, a private aggregate, which the
+recorder leaves out (`audioDeviceIsPrivateAggregate`).
 
 ### Seeds
 
@@ -538,11 +539,12 @@ the same way in the VM; not tried.
 2026-12-04 about 02:20 Europe/Berlin, load 14 to 94, recorder of
 e003387]: picture against picture the test camera's delay was 0.1667 s
 and 0.2333 s at feed delays of 0.146 s and 0.220 s, the camera file's
-own flashes agreeing exactly; the recorder saved 0.2101 s and 0.2933 s.
-Its picture delay is measured against its aimed flash times, and in
-the VM the screen files showed the flashes 27 to 60 ms after those
-(both runs, every flash, read from the kept recordings), so the saved
-value is the picture-against-picture delay plus the screen files' lag.
+own flashes agreeing exactly; the recorder then saved 0.2101 s and
+0.2933 s. It measured the picture delay against its aimed flash times,
+and in the VM the screen files showed the flashes 27 to 60 ms after
+those (both runs, every flash, read from the kept recordings), so the
+saved value was the picture-against-picture delay plus the screen
+files' lag.
 The owner's Mac shows the same lag (kept run of 2026-12-03 21:25: 16
 to 49 ms and 25 to 65 ms on its two screens), so the recorder is to
 measure a camera against the screen files' flashes (calibration round
@@ -560,6 +562,12 @@ in a run without the feed): [ASSUMED: a real-time thread that late
 means the VM itself was not run] the host's load. A run with the
 feed's screenshots off lost tones too (one of 6). The feed now takes at
 most 15 screenshots a second, which costs the truth nothing.
+With calibration round 6 merged, the recorder measures a camera against
+the screen files' flashes [KNOWN: `calibration-fuzz` seeds 20261204,
+11 and 12, a rerun of 12, and the full run's, 2026-12-04 06:00 to
+06:40 Europe/Berlin, load 4 to 88, 2e433bf and 9decbb1]: of 34 camera
+runs 28 right and 4 refused, none wrong; 23 saved the truth exactly,
+5 one frame off.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly
