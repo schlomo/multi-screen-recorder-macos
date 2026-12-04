@@ -142,13 +142,14 @@ final class CalibrateCommandSteps {
         }
     }
 
-    /// The run, to its exit status: 0 measured and saved, 1 stopped by itself, 3 failed, 130 interrupted.
+    /// The run, to its exit status: 0 measured and saved, 1 not ready (a locked screen) or stopped by itself, 3 failed,
+    /// 130 interrupted.
     func calibrate(startRecording: CalibrationRun.StartRecording, save: (Calibration) throws -> Void) async -> Int32 {
         guard !stopRequests.isStopping else { return Self.interruptedExitCode }
         // Also refused as the flashes are to start; a person at the prompt can still unlock meanwhile.
         if unattended && screenIsLocked() {
             tell("Error: \(ErrorDetail(ScreenLocked()).text)\n")
-            return recordingEndedWithErrorExitCode
+            return Self.notReadyExitCode
         }
         defer {
             if let line = run.keptFolderLine { tell(line + "\n") }
@@ -175,7 +176,8 @@ final class CalibrateCommandSteps {
                 return Self.notReadyExitCode
             }
             tell("Error: \(ErrorDetail(error).text)\n")
-            return recordingEndedWithErrorExitCode
+            // A locked screen is a missing precondition, not a failed run.
+            return error is ScreenLocked ? Self.notReadyExitCode : recordingEndedWithErrorExitCode
         }
     }
 }

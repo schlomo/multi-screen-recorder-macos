@@ -31,6 +31,16 @@ import Testing
             "Camera 1 - OsmoPocket4P", "–", "0 of 10",
             "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it",
         ])
+        var twoDelays = camera(0.19, agreeing: 10)
+        twoDelays.result = .flashesAtTwoDelays
+        #expect(twoDelays.cells == [
+            "Camera 1 - OsmoPocket4P", "–", "10 of 10",
+            "saw the flashes at two delays (a second screen or a reflection?): point it at one screen and calibrate again",
+        ])
+        var uneven = camera(0.19, agreeing: 7)
+        uneven.result = .flashesUneven
+        #expect(uneven.cells == ["Camera 1 - OsmoPocket4P", "–", "7 of 10", "saw the flashes unevenly: keep still and calibrate again"])
+        #expect(uneven.keptDelay == nil)
         let unread = CalibrationResultRow(source: osmo, result: .noPictureRecorded)
         #expect(unread.cells == ["Camera 1 - OsmoPocket4P", "–", "–", "no picture recorded: calibrate again"])
     }

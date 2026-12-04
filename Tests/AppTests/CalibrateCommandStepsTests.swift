@@ -203,8 +203,19 @@ import Testing
 
     /// `--unattended` on a locked screen is refused before the recording starts.
     @Test func unattendedOnALockedScreenIsRefusedBeforeTheRecordingStarts() async {
-        #expect(await calibrating(makeSteps(unattended: true, screenIsLocked: true)).value == recordingEndedWithErrorExitCode)
+        #expect(await calibrating(makeSteps(unattended: true, screenIsLocked: true)).value == CalibrateCommandSteps.notReadyExitCode)
         #expect(recordings.started == 0)
         #expect(told == ["Error: The screen is locked: unlock it to calibrate.\n"])
+    }
+
+    /// The screen locked as the flashes are to start: not ready, like a locked screen before, not a failed run.
+    @Test func aScreenLockedAsTheFlashesStartIsNotReady() async throws {
+        let calibrating = calibrating(makeSteps(unattended: true))
+        try await wait("the recording") { self.recording != nil }
+        signals.error = ScreenLocked()
+        recording?.commonStartPassed = true
+        #expect(await calibrating.value == CalibrateCommandSteps.notReadyExitCode)
+        #expect(saved == 0)
+        #expect(told.last == "Error: The screen is locked: unlock it to calibrate.\n")
     }
 }
