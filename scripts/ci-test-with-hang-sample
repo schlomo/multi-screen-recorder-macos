@@ -1,16 +1,28 @@
 #!/usr/bin/env bash
-# TEMPORARY diagnostic for the CI hang of PR #37: runs scripts/test and, if it
-# is still running after 6 minutes, prints a stack sample of the test
-# processes. Reverted once the hang is found.
+# TEMPORARY diagnostic for the CI hang of PR #37: runs scripts/test and writes
+# memory, process and stack snapshots next to the JUnit file, which CI uploads
+# even after a timeout. Reverted once the hang is found.
 set -euo pipefail
-command -v sample >/dev/null || { echo "ci-test-with-hang-sample: sample is not on the PATH" >&2; exit 1; }
+for tool in sample vm_stat top; do
+    command -v "$tool" >/dev/null || { echo "ci-test-with-hang-sample: $tool is not on the PATH" >&2; exit 1; }
+done
+out=${RUNNER_TEMP:?}/unit-tests-junit/hang
+mkdir -p "$out"
 "$(dirname "$0")/test" "$@" &
 test_pid=$!
 (
-    sleep 360
-    for pid in $(pgrep -f swiftpm-testing-helper || true); do
-        echo "=== hang sample of $pid: $(ps -o command= -p "$pid" | cut -c1-200)"
-        sample "$pid" 5 -mayDie 2>&1 || true
+    for round in $(seq 1 60); do
+        {
+            echo "=== $(date -u +%T)"
+            vm_stat
+            top -l 1 -o mem -n 10 -stats pid,command,cpu,mem,threads,state
+        } >> "$out/snapshots.txt" 2>&1
+        if (( round % 6 == 0 )); then
+            for pid in $(pgrep -f swiftpm-testing-helper || true); do
+                sample "$pid" 3 -mayDie -file "$out/sample-$round-$pid.txt" >/dev/null 2>&1 || true
+            done
+        fi
+        sleep 20
     done
 ) &
 wait "$test_pid"
