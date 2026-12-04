@@ -56,9 +56,9 @@ public enum EndToEndValues {
     /// The shortest quiet run counted as a hole: one period of the tone.
     public static let holeSeconds = 0.001
 
-    /// The camera's picture delay a run draws for the test camera, in seconds: about what real cameras show (a
+    /// The feed delay a run draws for the test camera, in seconds: about the picture delays real cameras show (a
     /// Logitech BRIO about 70 ms, a DJI Osmo Pocket about 190 ms, the owner's Mac).
-    public static let pictureDelays = 0.030...0.300
+    public static let feedDelays = 0.030...0.300
     /// The audio relay's delay a run draws, in seconds, before the relay's own latency: the loopback device's audio input delay is it and that latency.
     public static let relayDelays = 0.0...0.600
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.

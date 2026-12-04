@@ -356,17 +356,18 @@ vanish for some milliseconds and come back held landscape or portrait.
 640 × 360 through ScreenCaptureKit screenshots (`SCScreenshotManager`),
 at most one every 1/15 s, so each 0.1 s flash of `msr calibrate` is in
 one, each timed by its stamp on the host clock, as a stream starves in
-the VM (below). On every
-30 fps tick at time t it sends the newest capture shown at or before
-t − D, D the picture delay drawn for the run from `pictureDelays`
+the VM (below). Every 1/30 s it sends a feed frame stamped t, the
+newest capture shown at or before t − D, D the feed delay drawn for
+the run from `feedDelays`
 (30 to 300 ms), stamped t: held landscape, the whole screen; held
 portrait, the screen's middle in 9:16, boxed between black bars in a
-landscape frame (D76). Each frame carries a frame counter: the tick's
-number in 16 black and white blocks at the picture's top left, read
-back from the decoded file. A tick the feed did not send, though no
-trouble asked it to (it fell behind under load, or its frame could not
-be made or queued), is kept; a repeat or gap in the file at such ticks
-only is named the rig's (`rig: the feed did not send tick …`), still a
+landscape frame (D76). Each frame carries a frame counter: the feed
+frame's number in 16 black and white blocks at the picture's top left,
+read back from the decoded file. A feed frame the feed did not send,
+though no trouble asked it to (it fell behind under load, or its frame
+could not be made or queued), is kept; a repeat or gap in the file at
+such feed frames only is named the rig's (`rig: the feed did not send
+feed frame …`), still a
 failure. Its troubles: a stall (no frames), a hold
 back (frames sent late at once, with their own stamps), a turn, a
 vanish, and another app opening the camera in its other format.
@@ -443,7 +444,7 @@ recorder leaves out (`audioDeviceIsPrivateAggregate`).
 ### Seeds
 
 Every random draw of a run comes from its seed (`SeededDraws`,
-SplitMix64): the picture delay, the relay delay, the scene and
+SplitMix64): the feed delay, the relay delay, the scene and
 microphone effects and their strengths. A scenario draws from its own
 stream, the seed mixed with its name, so a scenario run alone with the
 seed draws what it drew in the whole run. `run.log`'s first line gives
@@ -459,12 +460,12 @@ camera (picture delay) or half of one (audio input delay), each plus a
 millisecond for rounding, is right; none saved is refused; any other is
 wrong and fails the scenario (`CalibrationJudge`). The picture delay's
 truth is picture against picture in the run's kept recording
-(`PictureDelayTruth`): the feed marks each tick whose frame first shows
+(`PictureDelayTruth`): the feed marks each feed frame that first shows
 a flash it saw; the camera file's frames carrying those frame counters,
 less the screen file's flash before each (at most 0.8 s), their median.
 It is the camera's delay against what the recorder's screen files show,
 whatever a scene effect does to the picture, and it includes the feed's
-own capture lag, which its D leaves out. In a clean run the camera
+own capture lag, which the feed delay leaves out. In a clean run the camera
 file's own flashes, less the screen file's, must give the same within
 half a frame, or the rig fails the run. The audio input delay's is the relay delay plus
 the run's tap offset (above): the loopback plays a tone the relay
@@ -515,7 +516,7 @@ one. With the recorder's calibration of aa1eaac, the same seed at about
 00:50: the camera refused in 7 of 8 runs and wrong in one, the
 reaction (0.026 s saved, 0.169 s true); the microphone as before. The
 diagnostic run of 2026-12-03 found the test camera's flashes 0.03 to
-0.17 s after the screen file's at a picture delay of 0.162 s, sooner
+0.17 s after the screen file's at a feed delay of 0.162 s, sooner
 than the feed can show them, so the screen file's flash or the feed's
 capture time is late at times; which one is not known.
 

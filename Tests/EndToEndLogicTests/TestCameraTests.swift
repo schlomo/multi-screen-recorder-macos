@@ -60,38 +60,38 @@ import Testing
         #expect(FrameCounter.failures([5, 6, 7, 8], file: "f").isEmpty)
         #expect(FrameCounter.failures([65535, 0, 1], file: "f").isEmpty)
         #expect(FrameCounter.failures([103, 104, 104, 107, nil], file: "f") == [
-            "f: frame 2 shows tick 104 after 104, a repeat",
-            "f: frame 3 shows tick 107 after 104, a gap of 2",
+            "f: frame 2 shows feed frame 104 after 104, a repeat",
+            "f: frame 3 shows feed frame 107 after 104, a gap of 2",
             "f: frame 4 has no readable counter",
         ])
     }
 
-    /// A tick the feed never sent leaves the recorder nothing but the frame before, then the next: the rig's gap.
+    /// A feed frame the feed never sent leaves the recorder nothing but the frame before, then the next: the rig's gap.
     @Test func theFrameCounterTellsTheFeedsGapFromTheRecorders() {
         #expect(FrameCounter.failures([189, 190, 190, 192, 193, 193], file: "f", unsent: [191, 65536 + 3]) == [
-            "f: frame 2 shows tick 190 after 190, a repeat: rig: the feed did not send tick 191",
-            "f: frame 3 shows tick 192 after 190, a gap of 1: rig: the feed did not send tick 191",
-            "f: frame 5 shows tick 193 after 193, a repeat",
+            "f: frame 2 shows feed frame 190 after 190, a repeat: rig: the feed did not send feed frame 191",
+            "f: frame 3 shows feed frame 192 after 190, a gap of 1: rig: the feed did not send feed frame 191",
+            "f: frame 5 shows feed frame 193 after 193, a repeat",
         ])
     }
 
     @Test func theSameSeedDrawsTheSameAndEachStreamItsOwn() {
         var first = SeededDraws(seed: 42, stream: "camera"), again = SeededDraws(seed: 42, stream: "camera")
         var other = SeededDraws(seed: 42, stream: "camera-stall")
-        let drawn = (0..<5).map { _ in first.rounded(in: EndToEndValues.pictureDelays) }
-        #expect(drawn == (0..<5).map { _ in again.rounded(in: EndToEndValues.pictureDelays) })
-        #expect(drawn != (0..<5).map { _ in other.rounded(in: EndToEndValues.pictureDelays) })
-        #expect(drawn.allSatisfy { EndToEndValues.pictureDelays.contains($0) && ($0 * 1000).rounded() == $0 * 1000 })
+        let drawn = (0..<5).map { _ in first.rounded(in: EndToEndValues.feedDelays) }
+        #expect(drawn == (0..<5).map { _ in again.rounded(in: EndToEndValues.feedDelays) })
+        #expect(drawn != (0..<5).map { _ in other.rounded(in: EndToEndValues.feedDelays) })
+        #expect(drawn.allSatisfy { EndToEndValues.feedDelays.contains($0) && ($0 * 1000).rounded() == $0 * 1000 })
         // SplitMix64's published first output for the seed 0, so every Mac draws the same.
         var zero = SeededDraws(seed: 0)
         #expect(zero.next() == 0xE220_A839_7B1D_CDAF)
     }
 
-    @Test func aTickShowsTheNewestCaptureAtOrBeforeItsTimeLessTheDelay() {
+    @Test func aFeedFrameShowsTheNewestCaptureAtOrBeforeItsTimeLessTheDelay() {
         let captured = [1.0, 1.033, 1.066]
-        #expect(TickSchedule.shown(at: 0.99, captured: captured) == nil)
-        #expect(TickSchedule.shown(at: 1.033, captured: captured) == 1)
-        #expect(TickSchedule.shown(at: 1.5, captured: captured) == 2)
+        #expect(FeedFrameSchedule.shown(at: 0.99, captured: captured) == nil)
+        #expect(FeedFrameSchedule.shown(at: 1.033, captured: captured) == 1)
+        #expect(FeedFrameSchedule.shown(at: 1.5, captured: captured) == 2)
     }
 
     @Test func aFlashIsARiseOfTheCapturesBrightness() {
@@ -238,10 +238,10 @@ import Testing
         #expect(FfprobeFrames.times(csv: "0.000000,\n0.033333\n\n2.000000,\n") == [0, 0.033333, 2])
     }
 
-    @Test func theFirstFrameShowingAFlashIsTheFirstWithItsTickOrALaterOne() {
+    @Test func theFirstFrameShowingAFlashIsTheFirstWithItsFeedFrameOrALaterOne() {
         let counters: [Int?] = [10, 11, nil, 13, 14, 16]
         let times = (0..<6).map { 3.0 + Double($0) / 30 }
-        #expect(PictureDelayTruth.frameTimes(ofTicks: [11, 12, 15, 20], counters: counters, times: times) == [times[1], times[3], times[5]])
+        #expect(PictureDelayTruth.frameTimes(ofFeedFrames: [11, 12, 15, 20], counters: counters, times: times) == [times[1], times[3], times[5]])
     }
 
     @Test func aFedCameraExpectsAFileOfTheTurnedSizeAfterATakeover() {

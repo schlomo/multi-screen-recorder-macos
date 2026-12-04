@@ -292,16 +292,16 @@ struct TestCameraCommand: ParsableCommand {
         commandName: "test-camera",
         abstract: "Lists the test camera's two devices with their protocol; fails when one is missing or older than the checkout.")
 
-    @Option(help: "Also feeds the test camera with this screen for this many seconds, at a picture delay of 0.1 s, for a look at it in another app.")
+    @Option(help: "Also feeds the test camera with this screen for this many seconds, at a feed delay of 0.1 s, for a look at it in another app.")
     var feed: Double?
 
     func run() throws {
         for line in try TestCameraDevice.listed() { print(line) }
         guard let feed else { return }
-        let feeder = try TestCameraFeed(pictureDelay: 0.1)
+        let feeder = try TestCameraFeed(feedDelay: 0.1)
         feeder.start()
         RunLoop.main.run(until: Date().addingTimeInterval(feed))
         feeder.stop()
-        print("fed \(feeder.sent) of \(feeder.ticks) ticks from \(feeder.captures) screen frames; flashes seen at \(feeder.flashesSeen.map(Driver.clock))")
+        print("fed \(feeder.sent) of \(feeder.feedFrames) feed frames from \(feeder.captures) screen frames; flashes seen at \(feeder.flashesSeen.map(Driver.clock))")
     }
 }

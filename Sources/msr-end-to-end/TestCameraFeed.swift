@@ -4,25 +4,25 @@ import EndToEndLogic
 import Foundation
 @preconcurrency import ScreenCaptureKit
 
-/// Feeds the test camera (docs/design/end-to-end-tests.md, "The test camera"): on every 1/30 s tick t it writes a
-/// frame stamped t into the camera's input stream that shows the VM's screen as it was at t − D, the picture delay,
-/// captured through ScreenCaptureKit screenshots, with the tick's number stamped in (`FrameCounter`). The scene's troubles are
+/// Feeds the test camera (docs/design/end-to-end-tests.md, "The test camera"): every 1/30 s it writes a feed frame
+/// stamped t into the camera's input stream that shows the VM's screen as it was at t − D, the feed delay,
+/// captured through ScreenCaptureKit screenshots, with the feed frame's number stamped in (`FrameCounter`). The scene's troubles are
 /// in the frames: a stall sends nothing, frames held back arrive late with their own stamps, a camera held portrait
 /// boxes its picture, and a scene effect (`SceneEffect`) changes the picture.
 final class TestCameraFeed: @unchecked Sendable {
     /// The screen as the feed captures it: small, as the camera's picture only needs its brightness and shapes.
     static let captureSize = ScreenSize(width: 640, height: 360)
-    /// How much of the screen's past the feed keeps, beyond the longest picture delay.
+    /// How much of the screen's past the feed keeps, beyond the longest feed delay.
     static let keptSeconds = 1.0
-    static let tick = 1.0 / Double(TestCameraProtocol.framesPerSecond)
+    static let frameInterval = 1.0 / Double(TestCameraProtocol.framesPerSecond)
 
-    let pictureDelay: Double
+    let feedDelay: Double
     private let lock = NSLock()
     private var captured: [(time: Double, luma: [UInt8], chroma: [UInt8])] = []
     private var flashes = FlashTrail()
-    /// The capture time of the screen the latest tick showed.
+    /// The capture time of the screen the latest feed frame showed.
     private var lastShown = -Double.infinity
-    private var flashTickList: [Int] = []
+    private var flashFeedFrameList: [Int] = []
     private var holding: CameraHolding
     private var effect: SceneEffect?
     private var stallUntil = -Double.infinity
@@ -32,20 +32,20 @@ final class TestCameraFeed: @unchecked Sendable {
     private var sink: (feed: CMIOObjectID, input: CMIOStreamID, queue: CMSimpleQueue)?
     private var pools: [String: CVPixelBufferPool] = [:]
     private var running = true
-    private(set) var ticks = 0
+    private(set) var feedFrames = 0
     private(set) var sent = 0
-    /// The ticks the feed did not send, though no trouble asked it to: it fell behind, or its frame could not be made
+    /// The feed frames the feed did not send, though no trouble asked it to: it fell behind, or its frame could not be made
     /// or queued (`FrameCounter.failures` names a gap at them the rig's).
-    private var unsentTicks: Set<Int> = []
-    var unsent: Set<Int> { lock.withLock { unsentTicks } }
+    private var unsentFeedFrames: Set<Int> = []
+    var unsent: Set<Int> { lock.withLock { unsentFeedFrames } }
     /// How many screen frames the feed captured.
     private(set) var captures = 0
     private let capture: ScreenFeed
     private var thread: Thread?
     private var startedAt = 0.0
 
-    init(pictureDelay: Double, holding: CameraHolding = .landscape, effect: SceneEffect? = nil) throws {
-        self.pictureDelay = pictureDelay
+    init(feedDelay: Double, holding: CameraHolding = .landscape, effect: SceneEffect? = nil) throws {
+        self.feedDelay = feedDelay
         self.holding = holding
         self.effect = effect
         capture = ScreenFeed(size: Self.captureSize)
@@ -66,12 +66,12 @@ final class TestCameraFeed: @unchecked Sendable {
         return onsets.map { now.addingTimeInterval($0 - host).timeIntervalSince(midnight) }
     }
 
-    /// The ticks whose frame first showed a flash the feed saw: their frame counters mark the flashes in the camera's file
+    /// The feed frames that first showed a flash the feed saw: their frame counters mark the flashes in the camera's file
     /// whatever a scene effect does to its picture.
-    var flashTicks: [Int] { lock.withLock { flashTickList } }
+    var flashFeedFrames: [Int] { lock.withLock { flashFeedFrameList } }
 
     func start() {
-        startedAt = (Self.now() / Self.tick).rounded(.up) * Self.tick + Self.tick
+        startedAt = (Self.now() / Self.frameInterval).rounded(.up) * Self.frameInterval + Self.frameInterval
         let thread = Thread { [self] in run() }
         thread.qualityOfService = .userInteractive
         thread.start()
@@ -92,7 +92,7 @@ final class TestCameraFeed: @unchecked Sendable {
     /// Holds every frame back for `seconds` from now, then sends them at once with their own stamps, late.
     func holdBack(for seconds: Double) { lock.withLock { holdBackUntil = Self.now() + seconds } }
 
-    /// Turns the camera: from the next tick its picture is the other orientation's.
+    /// Turns the camera: from the next feed frame its picture is the other orientation's.
     func hold(_ holding: CameraHolding) { lock.withLock { self.holding = holding } }
 
     /// Makes the camera vanish for the request's time; returns once it is listed again.
@@ -116,18 +116,18 @@ final class TestCameraFeed: @unchecked Sendable {
         throw DriverError("the test camera did not come back within 15 s of its vanishing")
     }
 
-    // MARK: The ticks
+    // MARK: The feed frames
 
     private func run() {
         var index = 0
         while lock.withLock({ running }) {
-            let t = startedAt + Double(index) * Self.tick
+            let t = startedAt + Double(index) * Self.frameInterval
             Self.wait(until: t + 0.001)
             send(at: t, index: index)
             index += 1
-            let behind = Int(((Self.now() - startedAt) / Self.tick).rounded(.down))
+            let behind = Int(((Self.now() - startedAt) / Self.frameInterval).rounded(.down))
             if behind > index + 2 {
-                lock.withLock { unsentTicks.formUnion(index..<behind) }
+                lock.withLock { unsentFeedFrames.formUnion(index..<behind) }
                 index = behind
             }
         }
@@ -142,11 +142,11 @@ final class TestCameraFeed: @unchecked Sendable {
         let (stalled, holding, effect, sink, camera, holdBackUntil) = lock.withLock {
             (stallUntil > t, self.holding, self.effect, self.sink, self.camera, self.holdBackUntil)
         }
-        lock.withLock { ticks += 1 }
+        lock.withLock { feedFrames += 1 }
         guard !stalled else { return }
         let size = camera?.activeSize() ?? TestCameraProtocol.landscape
         guard let sink, let sample = frame(at: t, index: index, size: size, holding: holding, effect: effect) else {
-            lock.withLock { _ = unsentTicks.insert(index) }
+            lock.withLock { _ = unsentFeedFrames.insert(index) }
             return
         }
         if t < holdBackUntil {
@@ -157,7 +157,7 @@ final class TestCameraFeed: @unchecked Sendable {
             let element = Unmanaged.passRetained(late).toOpaque()
             if CMSimpleQueueEnqueue(sink.queue, element: element) != noErr {
                 Unmanaged<CMSampleBuffer>.fromOpaque(element).release()
-                lock.withLock { _ = unsentTicks.insert(Int(((late.presentationTimeStamp.seconds - startedAt) / Self.tick).rounded())) }
+                lock.withLock { _ = unsentFeedFrames.insert(Int(((late.presentationTimeStamp.seconds - startedAt) / Self.frameInterval).rounded())) }
             } else {
                 lock.withLock { sent += 1 }
             }
@@ -165,7 +165,7 @@ final class TestCameraFeed: @unchecked Sendable {
         heldBack = []
     }
 
-    /// The frame of tick `index` at `t`: the screen at t − D, as the camera holds it, in a frame of `size`.
+    /// Feed frame `index`, at `t`: the screen at t − D, as the camera holds it, in a frame of `size`.
     private func frame(at t: Double, index: Int, size: ScreenSize, holding: CameraHolding, effect: SceneEffect?) -> CMSampleBuffer? {
         guard let buffer = pixelBuffer(size) else { return nil }
         CVPixelBufferLockBaseAddress(buffer, [])
@@ -177,16 +177,16 @@ final class TestCameraFeed: @unchecked Sendable {
         luma.fill([CameraPicture.black])
         chroma.fill([CameraPicture.neutralChroma, CameraPicture.neutralChroma])
         let place = CameraPicture.place(holding: holding, frame: size)
-        let screenTime = t - pictureDelay
+        let screenTime = t - feedDelay
         let (shown, second, sinceFlash) = lock.withLock {
             let times = captured.map(\.time)
-            let shown = TickSchedule.shown(at: screenTime, captured: times).map { captured[$0] }
+            let shown = FeedFrameSchedule.shown(at: screenTime, captured: times).map { captured[$0] }
             if let shown, shown.time > lastShown {
-                if flashes.onsets.contains(where: { $0 > lastShown && $0 <= shown.time }) { flashTickList.append(index) }
+                if flashes.onsets.contains(where: { $0 > lastShown && $0 <= shown.time }) { flashFeedFrameList.append(index) }
                 lastShown = shown.time
             }
             return (shown,
-                    effect?.secondPicture.flatMap { TickSchedule.shown(at: screenTime - $0.lag, captured: times) }.map { captured[$0].luma },
+                    effect?.secondPicture.flatMap { FeedFrameSchedule.shown(at: screenTime - $0.lag, captured: times) }.map { captured[$0].luma },
                     flashes.sinceFlash(at: screenTime))
         }
         if let shown {
@@ -254,7 +254,7 @@ final class TestCameraFeed: @unchecked Sendable {
             flashes.add(time: time, meanBrightness: mean)
             captured.append((time, luma, chroma))
             captures += 1
-            let oldest = time - pictureDelay - Self.keptSeconds - (effect?.secondPicture?.lag ?? 0)
+            let oldest = time - feedDelay - Self.keptSeconds - (effect?.secondPicture?.lag ?? 0)
             if let keep = captured.firstIndex(where: { $0.time >= oldest }), keep > 1 { captured.removeFirst(keep - 1) }
         }
     }

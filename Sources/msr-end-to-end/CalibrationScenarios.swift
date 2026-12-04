@@ -2,15 +2,15 @@ import EndToEndLogic
 import Foundation
 
 /// The calibration scenarios' runs of `msr calibrate` (docs/design/end-to-end-tests.md, "The calibration scenarios"):
-/// the test camera fed at a drawn picture delay, the audio relay playing into the loopback device at a drawn delay,
+/// the test camera fed at a drawn feed delay, the audio relay playing into the loopback device at a drawn delay,
 /// each saved value judged against the truth. The picture delay's truth is picture against picture in the run's own
 /// recording: the camera file's frames the feed marked as first showing each flash, less the screen file's flashes
-/// (`PictureDelayTruth`), as the feed's own delay leaves out its capture's lag; the audio input delay's is the
+/// (`PictureDelayTruth`), as the feed delay leaves out the feed's capture lag; the audio input delay's is the
 /// relay's delay plus how much later its tap stamps what it hears than the output plays it, measured each run from
 /// the relay's marks (`TapOffset`) before `msr calibrate` starts, and again after it ends to see whether it moved.
 extension Driver {
     struct CalibrationRun {
-        var pictureDelay: Double
+        var feedDelay: Double
         /// The audio relay's delay, before its own latency.
         var relayDelay: Double
         var scene: SceneEffect?
@@ -34,7 +34,7 @@ extension Driver {
     func calibrationRuns(_ scenario: Scenario, _ calibrates: Scenario.Calibrates, home: URL, logs: URL,
                          draws: inout SeededDraws) throws -> CalibrationOutcome {
         func drawnRun(scene: SceneEffect.Kind?, microphone: MicrophoneEffect.Kind) -> CalibrationRun {
-            CalibrationRun(pictureDelay: draws.rounded(in: EndToEndValues.pictureDelays),
+            CalibrationRun(feedDelay: draws.rounded(in: EndToEndValues.feedDelays),
                            relayDelay: draws.rounded(in: EndToEndValues.relayDelays),
                            scene: scene.map { SceneEffect.draw($0, using: &draws) },
                            microphone: MicrophoneEffect.draw(microphone, using: &draws))
@@ -58,18 +58,18 @@ extension Driver {
         for (number, run) in runs.enumerated() {
             try interruption.check()
             let label = "run \(number)"
-            var seen: [Double] = [], captures = 0, flashTicks: [Int] = [], relaySlips = (count: 0, largest: 0.0)
+            var seen: [Double] = [], captures = 0, flashFeedFrames: [Int] = [], relaySlips = (count: 0, largest: 0.0)
             var tapOffset: Double?, tapOffsetAfter: Double?
             let calibration = try calibrateOnce(run, number: number, scenario: scenario, home: home, logs: logs, seen: &seen,
-                                                captures: &captures, flashTicks: &flashTicks, relaySlips: &relaySlips,
+                                                captures: &captures, flashFeedFrames: &flashFeedFrames, relaySlips: &relaySlips,
                                                 tapOffset: &tapOffset, tapOffsetAfter: &tapOffsetAfter)
             outcome.details.append("calibration \(label): the test camera's feed captured \(captures) screen frames, saw flashes at "
                                    + seen.map(Self.clock).joined(separator: ", "))
             let relayDelay = run.relayDelay
             let sceneName = run.scene?.kind.rawValue ?? "clean"
-            let pictures = try pictureDelays(logs.appending(path: "calibration-\(number)"), flashTicks: flashTicks)
-            outcome.details.append(String(format: "calibration %@: the feed's delay %.3f s; picture against picture: %@, the camera file's own flashes %@",
-                                          label, run.pictureDelay, Self.seconds(pictures.truth), Self.seconds(pictures.direct)))
+            let pictures = try pictureDelays(logs.appending(path: "calibration-\(number)"), flashFeedFrames: flashFeedFrames)
+            outcome.details.append(String(format: "calibration %@: the feed delay %.3f s; picture against picture: %@, the camera file's own flashes %@",
+                                          label, run.feedDelay, Self.seconds(pictures.truth), Self.seconds(pictures.direct)))
             if run.scene == nil, let truth = pictures.truth, let direct = pictures.direct,
                abs(truth - direct) > EndToEndValues.cameraCalibrationTolerance / 2 {
                 outcome.failures.append(String(format: "calibration %@: the rig's truth %.4f s and the camera file's own flashes %.4f s disagree",
@@ -132,9 +132,9 @@ extension Driver {
     private static func seconds(_ value: Double?) -> String { value.map { String(format: "%.4f s", $0) } ?? "none" }
 
     /// The test camera's picture delay in the run's kept recording, picture against picture: `truth` from the frames
-    /// whose frame counter is a tick the feed marked as first showing a flash, `direct` from the camera file's own
+    /// whose frame counter is a feed frame the feed marked as first showing a flash, `direct` from the camera file's own
     /// brightness (a scene effect may change it); each less the screen file's flashes.
-    private func pictureDelays(_ kept: URL, flashTicks: [Int]) throws -> (truth: Double?, direct: Double?, why: String?) {
+    private func pictureDelays(_ kept: URL, flashFeedFrames: [Int]) throws -> (truth: Double?, direct: Double?, why: String?) {
         guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first,
               let files = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))["files"]?.array else {
             return (nil, nil, "no recording kept in \(kept.path)")
@@ -159,7 +159,7 @@ extension Driver {
         let screenFlashes = try flashes(screen)
         let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: camera.size[0], height: camera.size[1]))
         let counted = try frames(camera, crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
-        let marked = PictureDelayTruth.frameTimes(ofTicks: flashTicks, counters: counted.strips.map(FrameCounter.read), times: counted.times)
+        let marked = PictureDelayTruth.frameTimes(ofFeedFrames: flashFeedFrames, counters: counted.strips.map(FrameCounter.read), times: counted.times)
         return (PictureDelayTruth.delay(cameraFlashes: marked, screenFlashes: screenFlashes),
                 PictureDelayTruth.delay(cameraFlashes: try flashes(camera), screenFlashes: screenFlashes), nil)
     }
@@ -167,14 +167,14 @@ extension Driver {
     /// One `msr --debug calibrate --unattended` with the feed and the relay as `run` says, its throwaway folder moved
     /// into the logs: the calibration file it saved, nil when none.
     private func calibrateOnce(_ run: CalibrationRun, number: Int, scenario: Scenario, home: URL, logs: URL,
-                               seen: inout [Double], captures: inout Int, flashTicks: inout [Int],
+                               seen: inout [Double], captures: inout Int, flashFeedFrames: inout [Int],
                                relaySlips: inout (count: Int, largest: Double), tapOffset: inout Double?, tapOffsetAfter: inout Double?) throws -> JSONValue? {
         let file = home.appending(path: "Library/Application Support/Multi Screen Recorder/calibration.json")
         try? FileManager.default.removeItem(at: file)
-        let feed = try TestCameraFeed(pictureDelay: run.pictureDelay, holding: .landscape, effect: run.scene)
+        let feed = try TestCameraFeed(feedDelay: run.feedDelay, holding: .landscape, effect: run.scene)
         feed.start()
         defer { feed.stop() }
-        defer { seen = feed.flashesSeen; captures = feed.captures; flashTicks = feed.flashTicks }
+        defer { seen = feed.flashesSeen; captures = feed.captures; flashFeedFrames = feed.flashFeedFrames }
         let relay = try AudioRelay(delay: run.relayDelay, effect: run.microphone, seed: seed &+ UInt64(number))
         defer { relaySlips = relay.slips; relay.stop() }
         try relay.start()

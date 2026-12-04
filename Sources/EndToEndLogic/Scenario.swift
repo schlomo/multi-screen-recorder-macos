@@ -85,7 +85,7 @@ public struct Scenario: Sendable {
     /// How the driver holds the test camera it feeds from the start; nil: it does not feed it, and the camera sends
     /// its own moving pattern.
     public var feedsCameraHeld: CameraHolding?
-    /// Whether every frame of the test camera's file shows the next tick's counter (`FrameCounter`).
+    /// Whether every frame of the test camera's file shows the next feed frame's number (`FrameCounter`).
     public var checksCameraCounter: Bool
     /// The calibration runs before the recording, if any (docs/design/end-to-end-tests.md, "The calibration scenarios").
     public var calibrates: Calibrates?

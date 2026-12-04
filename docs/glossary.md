@@ -908,9 +908,23 @@ device.
 The end-to-end tests' camera, a camera extension installed only in the
 end-to-end VM: "MSR Test Camera" (USB, so auto mode records it), "MSR
 Test Camera Virtual" (virtual) and the feed device. The driver feeds it
-the VM's own screen at a picture delay drawn from the seed
+the VM's own screen in feed frames, at a feed delay drawn from the seed
 ([design/end-to-end-tests.md](design/end-to-end-tests.md), "The test
 camera").
+
+## Feed frame
+
+A frame the driver writes into the test camera's feed device, one
+every 1/30 s, numbered from the feed's start by its frame counter; not
+a tick, which is the recording's.
+
+## Feed delay
+
+How far in the past the screen a feed frame shows is: the feed frame
+stamped t shows the screen as it was at t − the feed delay, drawn from
+the seed. Not the picture delay, which is what a camera's calibration
+measures; the test camera's picture delay is the feed delay plus the
+feed's own capture lag.
 
 ## Feed device
 
@@ -921,7 +935,7 @@ another app.
 
 ## Frame counter
 
-The tick's number in 16 black and white blocks the driver stamps into
+The feed frame's number in 16 black and white blocks the driver stamps into
 each frame it feeds the test camera, read back from the camera's file
 to find a repeated or missing frame.
 
@@ -935,12 +949,12 @@ after the relay delay, with a microphone effect.
 
 How long after the tap heard a sound the audio relay plays it, by the
 devices' time stamps, drawn from the seed; the loopback device's audio
-input delay is it plus how late the tap hears the speaker.
+input delay is it plus the tap offset.
 
 ## Seed
 
 The number every random draw of an end-to-end run comes from (the
-picture delay, the relay delay, the scene and microphone effects);
+feed delay, the relay delay, the scene and microphone effects);
 `--seed <n>` replays a run. Each scenario draws from its own stream of
 it.
 

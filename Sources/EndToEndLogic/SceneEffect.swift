@@ -1,8 +1,8 @@
 import Foundation
 
-/// Which captured screen frame a camera frame shows: the newest captured at or before `time` (the tick less the
-/// picture delay); nil before the first.
-public enum TickSchedule {
+/// Which captured screen frame a feed frame shows: the newest captured at or before `time` (the feed frame's time
+/// less the feed delay); nil before the first.
+public enum FeedFrameSchedule {
     public static func shown(at time: Double, captured times: [Double]) -> Int? {
         times.lastIndex { $0 <= time }
     }

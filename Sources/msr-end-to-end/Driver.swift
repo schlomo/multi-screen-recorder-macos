@@ -170,7 +170,7 @@ final class Driver {
             feed?.stop()
         }
         if let held = scenario.feedsCameraHeld {
-            feed = try TestCameraFeed(pictureDelay: calibrated?.run.pictureDelay ?? draws.rounded(in: EndToEndValues.pictureDelays), holding: held)
+            feed = try TestCameraFeed(feedDelay: calibrated?.run.feedDelay ?? draws.rounded(in: EndToEndValues.feedDelays), holding: held)
             feed?.start()
         }
         if let calibrated {
@@ -287,7 +287,7 @@ final class Driver {
         if let fed = feed {
             fed.stop()
             unsent = fed.unsent
-            details.append(String(format: "test camera: picture delay %.3f s (seed %llu), %d of %d ticks sent", fed.pictureDelay, seed, fed.sent, fed.ticks))
+            details.append(String(format: "test camera: feed delay %.3f s (seed %llu), %d of %d feed frames sent", fed.feedDelay, seed, fed.sent, fed.feedFrames))
             feed = nil
         }
         tone?.stop()

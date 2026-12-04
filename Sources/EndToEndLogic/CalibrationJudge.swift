@@ -76,10 +76,10 @@ public enum PictureDelayTruth {
         return delays[delays.count / 2]
     }
 
-    /// The time of the first frame whose frame counter is each tick or later (a frame may be missing), read by
+    /// The time of the first frame whose frame counter is each feed frame's number or later (a frame may be missing), read by
     /// `FrameCounter.read`.
-    public static func frameTimes(ofTicks ticks: [Int], counters: [Int?], times: [Double]) -> [Double] {
-        ticks.compactMap { tick in counters.firstIndex { ($0 ?? .min) >= tick }.map { times[$0] } }
+    public static func frameTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {
+        feedFrames.compactMap { number in counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] } }
     }
 }
 
