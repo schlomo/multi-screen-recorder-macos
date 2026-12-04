@@ -287,6 +287,7 @@ final class Driver {
         relay?.stop()
         relay = nil
         var unsent: Set<Int> = []
+        let stoppedFeed = feed
         if let fed = feed {
             fed.stop()
             unsent = fed.unsent
@@ -300,7 +301,7 @@ final class Driver {
 
         var failures = try assertions(scenario, recorder: recorder, output: output, logs: logs, ownScreenCount: ownScreenCount,
                                       happened: happened, cameraActions: cameraActions, stoppedAt: stoppedAt, calibrated: calibrated,
-                                      unsent: unsent, feed: feed)
+                                      unsent: unsent, feed: stoppedFeed)
         if let recording = lastRecording {
             do {
                 try Review(scratch: scratch, scenario: scenario.name, media: media)
