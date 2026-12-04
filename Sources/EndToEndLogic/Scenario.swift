@@ -100,12 +100,12 @@ public struct Scenario: Sendable {
         public static let cleanRunNumber = 0
 
         /// Whether an extra calibration run is made before the recording: its last run's microphone was skipped for a
-        /// reason `RigSkip.isWorthAnExtraRun` says, nothing has failed, and fewer than `EndToEndValues.extraCalibrationRuns`
+        /// reason (`RigSkip`; a tap that heard nothing or a relay that copied no sound is a failure, not one), nothing has failed, and fewer than `EndToEndValues.extraCalibrationRuns`
         /// were made. Each is judged like any run; if the last is still skipped, the recording's checks stay unjudged
         /// and fail as too few judged.
         public func wantsAnExtraRun(lastMicrophoneSkip: RigSkip?, extraRuns: Int, failed: Bool) -> Bool {
-            guard case .thenRecords = self, !failed, let lastMicrophoneSkip else { return false }
-            return lastMicrophoneSkip.isWorthAnExtraRun && extraRuns < EndToEndValues.extraCalibrationRuns
+            guard case .thenRecords = self, !failed, lastMicrophoneSkip != nil else { return false }
+            return extraRuns < EndToEndValues.extraCalibrationRuns
         }
 
         /// Whether a refused value fails the run: always when the recording needs it, in the fuzz only on its clean run.
@@ -339,15 +339,4 @@ public enum RigSkip: Sendable, Equatable {
     case audioShifted
     /// The relay's delay varied between the sounds it copied.
     case relayDelayVaried
-    /// The tap did not hear its marks alike.
-    case tapNotHeard
-
-    /// Whether an extra run may come out judged: the VM's audio moved or varied in that run; a tap that heard nothing
-    /// is a fault an extra run must not hide (a relay that copied no sound is a failure, not a skip).
-    public var isWorthAnExtraRun: Bool {
-        switch self {
-        case .relaySlipped, .audioShifted, .relayDelayVaried: true
-        case .tapNotHeard: false
-        }
-    }
 }

@@ -33,9 +33,12 @@ final class TestCameraFeed: @unchecked Sendable {
     private var pools: [String: CVPixelBufferPool] = [:]
     private var running = true
     private(set) var feedFrames = 0
+    /// How many feed frame numbers the feed has been through: the frames it sent or tried to send and those it skipped
+    /// when it fell behind (`feedFrames` counts only the first).
+    private(set) var feedFrameNumbers = 0
     private(set) var sent = 0
     /// The feed frames the feed did not send, though no trouble asked it to: it fell behind, or its frame could not be made
-    /// or queued (`FrameCounter.failures` names a gap at them the rig's).
+    /// or queued (`FrameCounter.check` makes a repeat or gap at them a detail line, not a failure, and bounds how many).
     private var unsentFeedFrames: Set<Int> = []
     var unsent: Set<Int> { lock.withLock { unsentFeedFrames } }
     /// How many screen frames the feed captured.
@@ -137,10 +140,12 @@ final class TestCameraFeed: @unchecked Sendable {
             Self.wait(until: t + 0.001)
             send(at: t, index: index)
             index += 1
+            lock.withLock { feedFrameNumbers = index }
             let behind = Int(((Self.now() - startedAt) / Self.frameInterval).rounded(.down))
             if behind > index + 2 {
                 lock.withLock { unsentFeedFrames.formUnion(index..<behind) }
                 index = behind
+                lock.withLock { feedFrameNumbers = index }
             }
         }
     }

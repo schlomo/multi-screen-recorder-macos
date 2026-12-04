@@ -102,9 +102,10 @@ public enum EndToEndValues {
     /// The widest spacing of those screenshots lip sync judges with: measured 68 to 78 ms (2026-12-04); a wider one is
     /// not judged, as its window would hide a fault.
     public static let lipSyncSpacingLimit = 0.1
-    /// The most feed frames the test camera's feed may leave unsent, as a share of those it had to send, for a camera
-    /// scenario's frame counter to be judged: the unsent ones are the rig's, so more would leave a thin record (the run
-    /// of 2026-12-04 sent 375 of 377, 0.5 %; 2 % of a 40 s scenario's 1200 feed frames is 24).
+    /// The most feed frame numbers the test camera's feed may leave unsent (not sent, or skipped when it fell behind), as
+    /// a share of those it went through, for a camera scenario's frame counter to be judged: the unsent ones excuse repeats
+    /// and gaps as the rig's, so more would leave a thin record. The `camera` scenario's 12 s are about 377 feed frames:
+    /// 7 may be unsent; the run of 2026-12-04 left 2 (0.5 %).
     public static let maxUnsentFeedFrameShare = 0.02
     /// How many extra calibration runs `calibration` makes before its recording, only while nothing has failed and its
     /// last run's microphone is skipped for the slip rule, `rigMoved` or a varied relay delay (`RigSkip`) (`Scenario.Calibrates.wantsAnExtraRun`).

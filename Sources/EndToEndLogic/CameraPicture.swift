@@ -133,16 +133,22 @@ public enum FrameCounter {
         let modulus = 1 << bits
         let unsent = Set(unsent.map { $0 % modulus })
         var failures: [String] = [], rig: [String] = []
+        var repeats = 0
         for index in values.indices.dropFirst() {
             guard let value = values[index], let previous = values[index - 1] else {
                 failures.append("\(file): frame \(index) has no readable counter")
+                repeats = 0
                 continue
             }
             let step = (value - previous + modulus) % modulus
+            repeats = step == 0 ? repeats + 1 : 0
             guard step != 1 else { continue }
             let line = "\(file): frame \(index) shows feed frame \(value) after \(previous), \(step == 0 ? "a repeat" : "a gap of \(step - 1)")"
-            let missing = (1...max(step - 1, 1)).map { (previous + $0) % modulus }
-            if missing.allSatisfy(unsent.contains) {
+            // The nth consecutive repeat waits for n feed frames, a gap for the ones it skips.
+            let missing = (1...max(step == 0 ? repeats : step - 1, 1)).map { (previous + $0) % modulus }
+            let next = index + 1 < values.count ? values[index + 1] : nil
+            let contradicted = step == 0 && next == (previous + 1) % modulus && unsent.contains((previous + 1) % modulus)
+            if missing.allSatisfy(unsent.contains) && !contradicted {
                 rig.append(line + ": the rig's: the feed did not send feed frame" + (missing.count == 1 ? " " : "s ") + missing.map(String.init).joined(separator: ", "))
             } else {
                 failures.append(line)
@@ -155,11 +161,13 @@ public enum FrameCounter {
         check(values, file: file, unsent: unsent).failures
     }
 
-    /// The failure when the feed sent too few of its frames (more than `EndToEndValues.maxUnsentFeedFrameShare` unsent,
-    /// or none to send), so its record is too thin to judge the counter on; nil when enough.
-    public static func sentEnough(sent: Int, of total: Int) -> String? {
-        guard total > 0, Double(total - sent) <= Double(total) * EndToEndValues.maxUnsentFeedFrameShare else {
-            return "too few frames sent: \(sent) of \(total) feed frames, more than \(String(format: "%g", EndToEndValues.maxUnsentFeedFrameShare * 100)) % unsent"
+    /// The failure when the feed left too many of the feed frame numbers it spanned (`total`: those it sent, left unsent
+    /// and skipped when it fell behind) unsent, more than `EndToEndValues.maxUnsentFeedFrameShare` of them, or spanned
+    /// none: its record is too thin to judge the counter on; nil when enough. `unsent` is the set that excuses a repeat
+    /// or gap, so it is the set bounded.
+    public static func tooFewSent(unsent: Int, of total: Int) -> String? {
+        guard total > 0, Double(unsent) <= Double(total) * EndToEndValues.maxUnsentFeedFrameShare else {
+            return "too few frames sent: \(unsent) of \(total) feed frames unsent, more than \(String(format: "%g", EndToEndValues.maxUnsentFeedFrameShare * 100)) %"
         }
         return nil
     }

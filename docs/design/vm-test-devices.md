@@ -202,10 +202,12 @@ nothing has failed, up to 2 extra runs are made before the recording
 (`EndToEndValues.extraCalibrationRuns`,
 `Scenario.Calibrates.wantsAnExtraRun`), each judged like any run (a wrong
 value fails) and logged `extra run N of 2 is made before the recording`.
-No extra run when the tap heard nothing or the relay copied no sound: each
-appends a failure (the copied-no-sound one says `msr calibrate` may have
-played no calibration tone), so the scenario is red as before and nothing
-failed is hidden; nor when something already failed. If the last run is
+No extra run when the tap heard nothing, which appends a failure; nor
+when the relay copied no sound: that is the rig's (a skip, still no extra
+run) only where the run's system audio file shows the calibration tones
+(`AudioShift.tonesShown`: `msr calibrate` played them and the VM's tap
+missed them), else a failure (`msr calibrate` may have played none, or
+there is no such file); nor when something already failed. If the last run is
 still skipped, the recording's click line-up and lip sync stay unjudged
 and the scenario fails as too few judged. No check is dropped and every
 extra run is judged, but a scenario red only for a rig-skipped last
@@ -320,8 +322,11 @@ than the recorder; its messages call that "the rig's":
   More than 2 % of the feed frames unsent
   (`EndToEndValues.maxUnsentFeedFrameShare`; the run above was 0.5 %)
   fails the scenario as `too few frames sent: N of M feed frames`: the
-  rig's record is then too thin to judge on. Both apply to every
-  scenario that checks the frame counter.
+  rig's record is then too thin to judge on; the count includes the feed
+  frames it skipped when it fell behind. The nth repeat in a row is the
+  rig's only if n unsent feed frames follow the repeated one, and a repeat
+  followed by the very frame the feed claims unsent is a failure. Both
+  apply to the scenario that checks the frame counter, `camera`.
 - **The bound failures:** `the camera file's flashes lie … from where
   the feed stamped them`, `the screen file's flashes lie … from the
   feed's screenshots` and `the rig's truth … and the camera file's own

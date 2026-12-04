@@ -156,11 +156,16 @@ extension Driver {
                 }
             } else if tapOffset == nil {
                 outcome.failures.append("calibration \(label): the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
-                skipReason = .tapNotHeard
                 microphoneRuns.skip("\(label): the relay's tap did not hear its marks alike")
             } else if relaySounds.copies.isEmpty {
-                // With the tap offset measured before the run, this can be `msr calibrate` playing no tone: a failure, not a skip.
-                outcome.failures.append("calibration \(label): the audio relay copied no sound, so no microphone is judged; `msr calibrate` may have played no calibration tone")
+                // The rig's only where the run's system audio file shows the tones: `msr calibrate` played them and the tap
+                // missed them. Else `msr calibrate` may have played none, and it is a failure.
+                let tones = try systemAudioTones(logs.appending(path: "calibration-\(number)"), err: logs.appending(path: "calibration-\(number).err"))
+                if AudioShift.tonesShown(aimed: tones?.aimed ?? [], onsets: tones?.onsets, tapOffset: tapOffset ?? 0, from: tones?.from ?? 0) {
+                    outcome.details.append("calibration \(label): the rig's: the relay copied no sound though the system audio file shows the calibration tones, so the audio input delay (\(Self.measured(microphone.measured))) is not judged")
+                } else {
+                    outcome.failures.append("calibration \(label): the audio relay copied no sound and the system audio file shows no calibration tones, so no microphone is judged; `msr calibrate` may have played no calibration tone")
+                }
                 microphoneRuns.skip("\(label): the relay copied no sound")
             } else {
                 let why = String(format: "the relay's delay varied %.1f ms between its %d sounds", relayMeasured.spread * 1000, relaySounds.copies.count)
@@ -335,9 +340,9 @@ extension Driver {
         return TapOffset.measure(played: marks.output().split(separator: "\n").compactMap { Double($0) }, heard: relay.onsets)
     }
 
-    /// The largest shift beyond half a frame of a calibration tone in the run's system audio file against its aimed
-    /// time (from `msr --debug`'s detail lines) plus the tap offset (`AudioShift`); nil when none moved.
-    private func audioShift(_ kept: URL, err: URL, tapOffset: Double) throws -> Double? {
+    /// The calibration tones the run's recorder aimed (from `msr --debug`'s detail lines), the onsets in the run's system
+    /// audio file and where its first sample lies; nil without such a file or sound in the kept folder.
+    private func systemAudioTones(_ kept: URL, err: URL) throws -> (aimed: [Double], onsets: [Double], from: Double)? {
         guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first,
               let files = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))["files"]?.array,
               let entry = files.first(where: { $0["audioSource"]?.string == "System audio" }),
@@ -349,9 +354,15 @@ extension Driver {
         let url = folder.appending(path: name)
         guard let stream = try media.probe(url).audio.first else { return nil }
         let rate = stream.sampleRate ?? 48_000
-        let onsets = AudioShift.onsets(samples: try media.samples(url, stream: stream.index, sampleRate: rate), sampleRate: Double(rate),
-                                       startsAt: stream.firstSampleTime(fileStartsAt: start))
-        return AudioShift.shifted(AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: stream.firstSampleTime(fileStartsAt: start)))
+        let from = stream.firstSampleTime(fileStartsAt: start)
+        return (aimed, AudioShift.onsets(samples: try media.samples(url, stream: stream.index, sampleRate: rate), sampleRate: Double(rate), startsAt: from), from)
+    }
+
+    /// The largest shift beyond half a frame of a calibration tone in the run's system audio file against its aimed
+    /// time plus the tap offset (`AudioShift`); nil when none moved.
+    private func audioShift(_ kept: URL, err: URL, tapOffset: Double) throws -> Double? {
+        guard let tones = try systemAudioTones(kept, err: err) else { return nil }
+        return AudioShift.shifted(AudioShift.shifts(aimed: tones.aimed, onsets: tones.onsets, tapOffset: tapOffset, from: tones.from))
     }
 
     /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one

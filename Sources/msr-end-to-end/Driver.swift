@@ -331,7 +331,7 @@ final class Driver {
         if let fed = feed {
             fed.stop()
             unsent = fed.unsent
-            details.append(String(format: "test camera: feed delay %.3f s (seed %llu), %d of %d feed frames sent", fed.feedDelay, seed, fed.sent, fed.feedFrames))
+            details.append(String(format: "test camera: feed delay %.3f s (seed %llu), %d of %d feed frames sent", fed.feedDelay, seed, fed.sent, fed.feedFrameNumbers))
             feed = nil
         }
         tone?.stop()
@@ -546,7 +546,7 @@ final class Driver {
                 failures += found.failures
                 details += found.rig
             }
-            if let feed, let tooFew = FrameCounter.sentEnough(sent: feed.sent, of: feed.feedFrames) { failures.append(tooFew) }
+            if let feed, let tooFew = FrameCounter.tooFewSent(unsent: feed.unsent.count, of: feed.feedFrameNumbers) { failures.append(tooFew) }
         }
         if scenario.playsTone {
             failures += try toneFailures(check.files, probed: probed, folder: folder)

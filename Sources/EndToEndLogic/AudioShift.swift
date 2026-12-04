@@ -30,6 +30,14 @@ public enum AudioShift {
         after.map { abs($0 - before) > limit } ?? true
     }
 
+    /// Whether the system audio file shows the calibration tones: more than half of the `aimed` ones have their onset
+    /// within reach of their place (`matches`); false without tones to look for or without such a file (`onsets` nil).
+    /// A relay that copied no sound is then the rig's, `msr calibrate` having played them and the tap missed them.
+    public static func tonesShown(aimed: [Double], onsets: [Double]?, tapOffset: Double, from start: Double) -> Bool {
+        guard let onsets, !aimed.isEmpty else { return false }
+        return matches(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: start).count * 2 > aimed.count
+    }
+
     /// Where each sound starts, in seconds from `startsAt`: a sample at `threshold` or above after `quiet` below it.
     public static func onsets(samples: [Float], sampleRate: Double, startsAt: Double) -> [Double] {
         var found: [Double] = [], last = -Double.infinity
