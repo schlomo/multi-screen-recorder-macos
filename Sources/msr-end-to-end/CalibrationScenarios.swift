@@ -143,7 +143,8 @@ extension Driver {
             } else {
                 let why = relaySounds.copies.isEmpty ? "the relay copied no sound"
                     : String(format: "the relay's delay varied %.1f ms between its %d sounds", relayMeasured.spread * 1000, relaySounds.copies.count)
-                outcome.details.append("calibration \(label): the rig's: \(why), so the audio input delay (\(Self.measured(microphone.measured))) is not judged")
+                let each = zip(relaySounds.copies, relaySounds.onsets).map { String(format: "%.3f %.4f", $1, $0 - $1) }
+                outcome.details.append("calibration \(label): the rig's: \(why), so the audio input delay (\(Self.measured(microphone.measured))) is not judged; each sound's onset (host seconds) and delay: \(each.joined(separator: ", "))")
                 microphoneRuns.skip("\(label): \(why)")
             }
             if calibrates == .thenRecords {
@@ -187,6 +188,12 @@ extension Driver {
         guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first else {
             return (nil, nil, nil, nil, "no recording kept in \(kept.path)")
         }
+        return try pictureDelays(in: folder, flashFeedFrames: flashFeedFrames, stamps: stamps, seen: seen)
+    }
+
+    /// `pictureDelays` of the recording in `folder`.
+    private func pictureDelays(in folder: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
+        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, why: String?) {
         let recording = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))
         guard let files = recording["files"]?.array, let started = recording["started"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else {
             return (nil, nil, nil, nil, "no files or no start in \(folder.path)/recording.json")
@@ -308,7 +315,7 @@ extension Driver {
     /// the physical offset, the flash helper's flashes as macOS presented them against its clicks as played (the
     /// loopback device's calibrated value takes the tap offset out); not judged without those or when the system
     /// audio's clicks moved against the clicks played plus the tap offset (`AudioShift`).
-    func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated) throws -> [String] {
+    func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated, feed: TestCameraFeed?) throws -> [String] {
         var failures: [String] = []
         func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }
         func flashes(_ file: ListedFile, frameSize: [Int]) throws -> [Double] {
@@ -343,6 +350,23 @@ extension Driver {
             cameraFlashes = try flashes(camera, frameSize: cameraSize)
             lineUp("the flashes of \(camera.name) against \(screen.name)", screenFlashes, cameraFlashes,
                    within: EndToEndValues.cameraCalibrationTolerance)
+            // The calibration runs' bounds no recorder code shares, the camera file moved by its picture delay: its
+            // flashes where the feed stamped them less that delay, the screen file near the feed's own screenshots.
+            if let feed {
+                let pictures = try pictureDelays(in: folder, flashFeedFrames: feed.flashFeedFrames, stamps: feed.flashFeedFrameStamps,
+                                                 seen: feed.flashesSeen)
+                details.append(String(format: "the recording's camera against its screen: picture against picture %@, the feed frames' stamps less the picture delay %@, the screen file's lag behind the feed's screenshots %@%@",
+                                      Self.seconds(pictures.truth), Self.seconds(pictures.stamped.map { $0 - calibrated.pictureDelay }),
+                                      Self.seconds(pictures.lag), pictures.why.map { " (\($0))" } ?? ""))
+                if let truth = pictures.truth, let stamped = pictures.stamped,
+                   abs(truth - (stamped - calibrated.pictureDelay)) > EndToEndValues.cameraCalibrationTolerance {
+                    failures.append(String(format: "%@: its flashes lie %+.1f ms from where the feed stamped them less the picture delay",
+                                           camera.name, (truth - stamped + calibrated.pictureDelay) * 1000))
+                }
+                if let lag = pictures.lag, abs(lag) > EndToEndValues.screenFileLagLimit {
+                    failures.append(String(format: "%@: its flashes lie %+.1f ms from the feed's screenshots", screen.name, lag * 1000))
+                }
+            }
         } else {
             failures.append("the recording has no screen file or no file of \(TestCameraProtocol.camera.name) to line up")
         }

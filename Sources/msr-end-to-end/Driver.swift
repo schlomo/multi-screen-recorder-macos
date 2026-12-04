@@ -300,7 +300,7 @@ final class Driver {
 
         var failures = try assertions(scenario, recorder: recorder, output: output, logs: logs, ownScreenCount: ownScreenCount,
                                       happened: happened, cameraActions: cameraActions, stoppedAt: stoppedAt, calibrated: calibrated,
-                                      unsent: unsent)
+                                      unsent: unsent, feed: feed)
         if let recording = lastRecording {
             do {
                 try Review(scratch: scratch, scenario: scenario.name, media: media)
@@ -385,7 +385,7 @@ final class Driver {
         _ scenario: Scenario, recorder: ChildProcess, output: URL, logs: URL, ownScreenCount: Int,
         happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)],
         cameraActions: [(asked: Date, done: Date, action: CameraAction)], stoppedAt: Date, calibrated: Calibrated?,
-        unsent: Set<Int>
+        unsent: Set<Int>, feed: TestCameraFeed?
     ) throws -> [String] {
         var failures: [String] = []
         let expectedExit: ChildProcess.ExitStatus = scenario.stop == .kill ? .signalled(SIGKILL) : .exited(0)
@@ -507,7 +507,7 @@ final class Driver {
             failures += try toneFailures(check.files, probed: probed, folder: folder)
         }
         if let calibrated {
-            failures += try lineUpFailures(check.files, folder: folder, logs: logs, calibrated: calibrated)
+            failures += try lineUpFailures(check.files, folder: folder, logs: logs, calibrated: calibrated, feed: feed)
         }
         return failures
     }
