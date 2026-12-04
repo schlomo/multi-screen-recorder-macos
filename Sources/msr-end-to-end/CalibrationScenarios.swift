@@ -346,7 +346,7 @@ extension Driver {
                                  systemClicks: [Double]) -> [String] {
         let what = "lip sync of \(TestCameraProtocol.camera.name) and \(Machine.loopbackName)"
         guard let toneStart = helper.toneStart, !helper.flashes.isEmpty else {
-            return ["\(what): the flash helper told no tone start or no presented flash (flash.out)"]
+            return ["\(what): the flash helper told no tone start or no flash's time (flash.out)"]
         }
         guard let tapOffset = calibratedTapOffset else { return ["\(what): the audio relay's tap did not hear its marks alike (marks-recording.out)"] }
         // Host time to time of day, as the recording's timecodes count.
@@ -356,8 +356,8 @@ extension Driver {
         let clicksPlayed = (0..<Int((helper.flashes.max()! - toneStart).rounded(.up))).map { timeOfDay(toneStart + Double($0)) }
         let presented = helper.flashes.map(timeOfDay)
         let againstScreen = SignalAnalysis.clickOffsets(presented, screenFlashes).sorted()
-        details.append("lip sync: the screen file's flashes less macOS's presented times: "
-                       + againstScreen.map { String(format: "%+.1f", $0 * 1000) }.joined(separator: ", ") + " ms")
+        details.append("lip sync: each flash's time from " + helper.sources.joined(separator: ", ")
+                       + "; the screen file's flashes less those: " + againstScreen.map { String(format: "%+.1f", $0 * 1000) }.joined(separator: ", ") + " ms")
         if let shift = AudioShift.shifted(AudioShift.shifts(aimed: clicksPlayed, onsets: systemClicks, tapOffset: tapOffset)) {
             details.append(String(format: "%@: the rig's: the VM's audio shifted mid-run (a click by %+.1f ms), not judged", what, shift * 1000))
             return []

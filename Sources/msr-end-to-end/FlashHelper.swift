@@ -32,15 +32,18 @@ struct FlashHelper: ParsableCommand {
     }
 }
 
-/// The flash window, drawn through a Metal layer so macOS tells when each flash's first frame went out
-/// (`MTLDrawable.presentedTime`); each is printed as `flash <seconds>`, the tone's start as `tone <seconds>`, both host
-/// time (`FlashHelperOutput`).
+/// The flash window, drawn on the screen's display link through a Metal layer, so macOS tells when each flash's first
+/// frame went out: its presented time (`MTLDrawable.presentedTime`), or where that is 0 (the VM, 2026-12-04) the
+/// display link's target time for the frame, which is when macOS means it to go out, not a record that it did. Each
+/// is printed as `flash <seconds> presented|display-link`, the tone's start as `tone <seconds>`, both host time
+/// (`FlashHelperOutput`).
 @MainActor
-private final class Flashes {
+private final class Flashes: NSObject {
     private let window: NSWindow
     private let layer = CAMetalLayer()
     private let queue: MTLCommandQueue
-    private var timer: Timer?
+    private let firstSample: FirstSample
+    private var link: CADisplayLink?
     private var white: Bool?
     private var toneTold = false
 
@@ -49,6 +52,7 @@ private final class Flashes {
             throw DriverError("no Metal device for the flash window")
         }
         self.queue = queue
+        self.firstSample = firstSample
         NSApplication.shared.setActivationPolicy(.accessory)
         let frame = NSScreen.screens.first?.frame ?? .zero
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -64,27 +68,29 @@ private final class Flashes {
         view.layer = layer
         layer.drawableSize = CGSize(width: frame.width * window.backingScaleFactor, height: frame.height * window.backingScaleFactor)
         window.contentView = view
+        super.init()
         window.setFrame(frame, display: true)
         window.orderFrontRegardless()
-        draw(white: false)
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick(firstSample.hostTime) }
-        }
+        draw(white: false, target: 0)
+        let link = view.displayLink(target: self, selector: #selector(step))
+        link.add(to: .main, forMode: .common)
+        self.link = link
     }
 
-    private func tick(_ toneStart: Double?) {
-        guard let toneStart else { return }
+    /// Each frame of the screen: white when the time it is meant to go out falls in a flash, which starts at a click.
+    @objc private func step(_ link: CADisplayLink) {
+        guard let toneStart = firstSample.hostTime else { return }
         if !toneTold {
             toneTold = true
             Self.tell("tone \(toneStart)")
         }
-        let now = Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9
-        let phase = (now - toneStart).truncatingRemainder(dividingBy: EndToEndValues.flashPeriod)
+        // targetTimestamp is host time in seconds (mach_absolute_time), as the tone's time stamps are.
+        let phase = (link.targetTimestamp - toneStart).truncatingRemainder(dividingBy: EndToEndValues.flashPeriod)
         let white = phase >= 0 && phase < EndToEndValues.flashLength
-        if white != self.white { draw(white: white) }
+        if white != self.white { draw(white: white, target: link.targetTimestamp) }
     }
 
-    private func draw(white: Bool) {
+    private func draw(white: Bool, target: Double) {
         self.white = white
         guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
@@ -94,7 +100,9 @@ private final class Flashes {
         pass.colorAttachments[0].clearColor = white ? MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1) : MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
         // presentedTime is 0 when the frame never went out.
-        if white { drawable.addPresentedHandler { Self.tell($0.presentedTime > 0 ? "flash \($0.presentedTime)" : "flash-not-presented") } }
+        if white {
+            drawable.addPresentedHandler { Self.tell($0.presentedTime > 0 ? "flash \($0.presentedTime) presented" : "flash \(target) display-link") }
+        }
         buffer.present(drawable)
         buffer.commit()
     }

@@ -206,11 +206,13 @@ import Testing
         #expect(AudioShift.shifted([0.001, -0.002]) == nil, "within half a frame")
     }
 
-    /// The helper's output: when its tone's first sample played and when each flash's first frame was presented.
-    @Test func theFlashHelpersLinesGiveItsToneStartAndItsFlashesPresentedTimes() {
-        let helper = FlashHelperOutput(text: "flashing\ntone 100.5\nflash 101.53\nflash 103.54\nother\n")
+    /// The helper's output: when its tone's first sample played, and for each flash when its first frame went out and
+    /// by which source: macOS's presented time, or where that is 0 the display link's target time.
+    @Test func theFlashHelpersLinesGiveItsToneStartAndItsFlashesTimesWithTheirSource() {
+        let helper = FlashHelperOutput(text: "flashing\ntone 100.5\nflash 101.53 presented\nflash 103.54 display-link\nother\n")
         #expect(helper.toneStart == 100.5)
         #expect(helper.flashes == [101.53, 103.54])
+        #expect(helper.sources == ["presented", "display-link"])
     }
 
     /// The physical offset: each flash's presented time less the click it was flashed at, the latest at or before it,

@@ -510,11 +510,14 @@ one a second, and a borderless window over the main screen, black,
 white for 0.3 s from every other click on, timed by the tone's own
 render time stamps, so a flash and its click start together; another
 process than the driver's, as the relay leaves the driver's own sound
-out. It draws through a Metal layer and prints, in host time, when its
-tone's first sample played (`tone <seconds>`) and when macOS presented
-each flash's first frame (`flash <seconds>`, `MTLDrawable.presentedTime`;
-`flash-not-presented` when macOS reports none), so no recorder file
-times the light. The recording that follows checks lip sync
+out. It draws on the screen's display link through a Metal layer and
+prints, in host time, when its tone's first sample played (`tone
+<seconds>`) and when each flash's first frame went out (`flash <seconds>
+<source>`): `presented`, macOS's record (`MTLDrawable.presentedTime`),
+or where that is 0, `display-link`, the display link's target time for
+the frame. That one is when macOS means the frame to go out, not a
+record that it did: a frame shown late is not seen. No recorder file
+times the light; the run log names each flash's source. The recording that follows checks lip sync
 (`LipSync`): the test camera's flashes less the loopback device's
 clicks (median) within one frame of the physical offset, the presented
 times less the clicks played (the microphone's calibrated value takes
@@ -523,9 +526,9 @@ time); not judged when the system audio's clicks moved against the
 clicks played plus the recording's own tap offset (`marks-recording`,
 `AudioShift`); the run log gives the screen file's flashes less the
 presented times. [KNOWN: seed 11, 2026-12-04 about 07:58
-Europe/Berlin] in the VM macOS presented no flash: every one
-`flash-not-presented`, though the screen file and the camera's showed
-them, so lip sync fails there for want of the light's time. Before,
+Europe/Berlin] in the VM macOS reported no presented time: every
+flash's was 0, though the screen file and the camera's showed them,
+hence the display link there. Before,
 flashing a window's background at its click times, every flash came
 95.6 ms after its click in the loopback device's file: the screen's
 flashes 43.2 ms after the system audio's clicks, and the loopback

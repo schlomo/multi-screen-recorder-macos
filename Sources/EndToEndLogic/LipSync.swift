@@ -1,16 +1,20 @@
 /// The flash helper's standard output (`msr-end-to-end flash`): a line `tone <seconds>`, the host time its tone's
-/// first sample played, and a line `flash <seconds>` for each flash, the host time macOS presented its first frame.
+/// first sample played, and a line `flash <seconds> <source>` for each flash, the host time its first frame went out:
+/// `presented`, macOS's record of it, or `display-link`, the frame's target time where macOS reported none.
 public struct FlashHelperOutput: Sendable, Equatable {
     public var toneStart: Double?
     public var flashes: [Double] = []
+    public var sources: [String] = []
 
     public init(text: String) {
         for line in text.split(whereSeparator: \.isNewline) {
             let fields = line.split(separator: " ")
-            guard fields.count == 2, let value = Double(fields[1]) else { continue }
+            guard fields.count >= 2, let value = Double(fields[1]) else { continue }
             switch fields[0] {
             case "tone": toneStart = value
-            case "flash": flashes.append(value)
+            case "flash" where fields.count == 3:
+                flashes.append(value)
+                sources.append(String(fields[2]))
             default: break
             }
         }
