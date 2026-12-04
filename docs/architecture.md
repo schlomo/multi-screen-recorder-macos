@@ -50,7 +50,8 @@ pipeline), and so is recording the screens (PR #11), the audio
 [design/recorder.md](design/recorder.md) and
 [design/delivery.md](design/delivery.md); how the recorder is tested
 end to end on a Mac: [design/end-to-end-tests.md](design/end-to-end-tests.md)
-(D35, D37).
+(D35, D37). How a calibration run measures the
+delays: [design/calibration.md](design/calibration.md) (D94).
 
 - **Recorder core:** one capture stream and one file writer per
   screen and per camera, sharing one video file path, plus the audio
