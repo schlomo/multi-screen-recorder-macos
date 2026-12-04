@@ -168,6 +168,7 @@ final class Driver {
         var takeover: CameraTakeover?
         var relay: AudioRelay?
         var soundsBeforeRecording = (heard: 0, copied: 0)
+        var marksAfterFailure: String?
         var flashes: ChildProcess?
         defer {
             flashes.map { $0.signal(SIGTERM); _ = $0.wait(seconds: 5); try? restorer.ended($0) }
@@ -307,20 +308,20 @@ final class Driver {
             // Only the recording's own slips, read before the marks that follow it play.
             let slips = relay.slips
             var tapOffsetAfter: Double?
-            var marksFailure: String?
             do {
                 tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-recording-after")
-            } catch let error as DriverError {
-                // No rig evidence, and the run goes on to its assertions: the tap offset counts as unmoved.
-                marksFailure = "\(error)"
+            } catch {
+                try interruption.check()
+                // No rig evidence, but a failure told, and the run goes on to its assertions: the tap offset counts as unmoved.
                 tapOffsetAfter = calibratedTapOffset
+                marksAfterFailure = "the rig's: the marks after the recording failed: \(error)"
             }
             recordingRelay = (slips.largest, tapOffsetAfter)
             let sounds = relay.onsets.dropFirst(soundsBeforeRecording.heard)
             let measured = RelayDelay.measure(onsets: Array(sounds), copies: Array(relay.copies.dropFirst(soundsBeforeRecording.heard).prefix(sounds.count)))
             details.append(String(format: "the audio relay's time stamps slipped %d times during the recording, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
                                   slips.count, slips.largest * 1000, measured.spread * 1000,
-                                  marksFailure.map { "unmeasured (the marks failed: \($0)), counted as no evidence" }
+                                  marksAfterFailure.map { _ in "unmeasured (the marks failed), counted as no evidence" }
                                       ?? tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"))
         }
         relay?.stop()
@@ -341,6 +342,7 @@ final class Driver {
         var failures = try assertions(scenario, recorder: recorder, output: output, logs: logs, ownScreenCount: ownScreenCount,
                                       happened: happened, cameraActions: cameraActions, stoppedAt: stoppedAt, calibrated: calibrated,
                                       unsent: unsent, feed: stoppedFeed)
+        if let marksAfterFailure { failures.append(marksAfterFailure) }
         if let recording = lastRecording {
             do {
                 try Review(scratch: scratch, scenario: scenario.name, media: media)

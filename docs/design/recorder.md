@@ -2311,7 +2311,7 @@ no audio of the camera's own.
   sources join when the lid opens as a plugged-in device would, after the settle
   time, and leave when it closes. In a recording each change is an informational
   event, `lid closed` or `lid opened`, in `recording.json` and the recording log,
-  neither a problem nor a failure. Where it cannot be watched the recorder says
+  neither a problem nor a failure. Where it cannot be followed the recorder says
   so in the unified log only.
 - **Format.** A camera's box is the recording resolution's box limited
   to 1920×1080 (*data*, `RecorderValues.cameraLargestSize`) while the

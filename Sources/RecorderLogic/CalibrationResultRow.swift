@@ -11,7 +11,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case inSyncWithTheScreens
         /// No flash seen, or no calibration tone heard.
         case noSignal
-        /// Fewer than `CalibrationAnalysis.signalsNeeded` agree.
+        /// Fewer than `CalibrationAnalysis.signalsNeeded` agree, or two largest groups of a camera's flashes lie at
+        /// different delays (`CalibrationAnalysis.Agreement.ambiguous`), whatever their size.
         case disagree
         /// A camera's picture follows the flashes at two delays: a reaction (a blink, a move) or a second, lagging screen.
         case flashesAtTwoDelays

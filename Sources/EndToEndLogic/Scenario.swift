@@ -91,7 +91,7 @@ public struct Scenario: Sendable {
     public var calibrates: Calibrates?
 
     public enum Calibrates: Sendable, Equatable {
-        /// Two runs, clean, then the recording on full calibration, a flash and a click lined up.
+        /// Two runs, clean (two to four with the extra runs of `wantsAnotherRun`), then the recording on full calibration, a flash and a click lined up.
         case thenRecords
         /// A clean run and this many more, each with a scene effect and a microphone effect; no recording.
         case fuzz(runs: Int)
@@ -99,13 +99,13 @@ public struct Scenario: Sendable {
         /// The number of the run every scenario starts with, the clean one (`Driver.calibrationRuns` builds it first).
         public static let cleanRunNumber = 0
 
-        /// Whether another calibration run is made before the recording: its last run's microphone was skipped on the
-        /// rig's evidence, so the recording would have none judged, and fewer than `EndToEndValues.extraCalibrationRuns`
+        /// Whether another calibration run is made before the recording: its last run's microphone was skipped for a
+        /// reason `RigSkip.isWorthARetry` says, nothing has failed, and fewer than `EndToEndValues.extraCalibrationRuns`
         /// were made. Each is judged like any run; if the last is still skipped, the recording's checks stay unjudged
         /// and fail as too few judged.
-        public func wantsAnotherRun(lastMicrophoneSkipped: Bool, extraRuns: Int) -> Bool {
-            guard case .thenRecords = self else { return false }
-            return lastMicrophoneSkipped && extraRuns < EndToEndValues.extraCalibrationRuns
+        public func wantsAnotherRun(lastMicrophoneSkip: RigSkip?, extraRuns: Int, failed: Bool) -> Bool {
+            guard case .thenRecords = self, !failed, let lastMicrophoneSkip else { return false }
+            return lastMicrophoneSkip.isWorthARetry && extraRuns < EndToEndValues.extraCalibrationRuns
         }
 
         /// Whether a refused value fails the run: always when the recording needs it, in the fuzz only on its clean run.
@@ -328,5 +328,28 @@ extension Scenario {
             }
         }
         return (files, events)
+    }
+}
+
+/// Why a calibration run's microphone was not judged on the rig's evidence.
+public enum RigSkip: Sendable, Equatable {
+    /// The relay's time stamps slipped beyond `AudioShift.limit`.
+    case relaySlipped
+    /// A tone of the system audio file shifted and the relay's stamps or the tap offset moved too (`AudioShift.rigMoved`).
+    case audioShifted
+    /// The relay's delay varied between the sounds it copied.
+    case relayDelayVaried
+    /// The relay copied no sound.
+    case relayCopiedNothing
+    /// The tap did not hear its marks alike.
+    case tapNotHeard
+
+    /// Whether another run may come out judged: the VM's audio moved or varied in that run; a relay that copied nothing
+    /// or a tap that heard nothing is a fault another run must not hide.
+    public var isWorthARetry: Bool {
+        switch self {
+        case .relaySlipped, .audioShifted, .relayDelayVaried: true
+        case .relayCopiedNothing, .tapNotHeard: false
+        }
     }
 }

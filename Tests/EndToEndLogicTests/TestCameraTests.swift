@@ -202,7 +202,8 @@ import Testing
         // The tap offset moving by up to half a frame (1/60 s) is no evidence; clearly beyond it is.
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + 0.002))
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 - AudioShift.limit / 2))
-        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit * 1.5))
+        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit + 0.001))
+        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 - AudioShift.limit - 0.001))
         #expect(AudioShift.tapOffsetMoved(0.0212, after: nil))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: nil))
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0213))

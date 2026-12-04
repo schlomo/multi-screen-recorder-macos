@@ -38,12 +38,17 @@ published=()
 driver_arguments=()
 while (( $# )); do
     case $1 in
-        --scratch-folder) scratch=${2:?"$me: --scratch-folder needs a folder"}; shift 2 ;;
+        --scratch-folder)
+            (( $# >= 2 )) || { echo "$me: --scratch-folder needs a folder" >&2; exit 64; }
+            scratch=$2; shift 2 ;;
         --scratch-folder=*) scratch=${1#--scratch-folder=}; shift ;;
         --release|--snapshot)
             (( ${#published[@]} == 0 )) || { echo "$me: give one of --release and --snapshot <n>" >&2; exit 64; }
             if [[ $1 == --release ]]; then published=(--release); shift
-            else published=(--snapshot "${2:?"$me: --snapshot needs a PR number"}"); shift 2; fi ;;
+            else
+                (( $# >= 2 )) || { echo "$me: --snapshot needs a PR number" >&2; exit 64; }
+                published=(--snapshot "$2"); shift 2
+            fi ;;
         *) driver_arguments+=("$1"); shift ;;
     esac
 done

@@ -191,7 +191,7 @@ heard. The Result texts, from `CalibrationResultRow.swift`:
 | `calibrated` | all | kept and saved |
 | `in sync with the screens` | system audio | kept, within one frame of the screens |
 | `saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it` | camera | no part of its picture follows the flashes |
-| `saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again` | camera | fewer than 6 agree |
+| `saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again` | camera | fewer than 6 agree, or two largest groups lie at different delays (also at 6 of 10) |
 | `saw the flashes at two delays: keep still, keep a second screen out of view and calibrate again` | camera | a reaction, a blink or a lagging screen may be what it saw |
 | `saw the flashes unevenly: keep still and calibrate again` | camera | the regions seeing the flashes first do not follow them together |
 | `the screen files show too few flashes: calibrate again` | camera, system audio | fewer than 6 flashes in the screen files |

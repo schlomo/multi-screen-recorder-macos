@@ -631,6 +631,23 @@ import Testing
         }
     }
 
+    /// Equal groups whose medians lie at the same frame are no tie, whatever float rounding says at the file's start
+    /// (the Osmo's 5, 6, 5, 5, 5, 4, 5, 5, 5, 5 is 9 at 5 frames): they agree at that frame.
+    @Test func equalGroupsAtTheSameFrameAreNeverAmbiguous() throws {
+        let frame = CalibrationAnalysis.frameDuration
+        for start in Self.starts {
+            for (late, agreeing, at) in [
+                ([2, 3, 3, 3, 3, 3, 3, 3, 3, 4], 9, 3), ([5, 6, 5, 5, 5, 4, 5, 5, 5, 5], 9, 5),
+                ([2, 2, 3, 3, 3, 3, 3, 3, 4, 4], 8, 3), ([2, 2, 2, 3, 3, 3, 3, 4, 4, 4], 7, 3),
+            ] {
+                let found = try #require(agreement(start: start, late: late))
+                #expect(found.agreeing == agreeing && abs(found.delay - Double(at) * frame) < 1e-9 && !found.ambiguous,
+                        "start \(start), \(late): \(found)")
+                #expect(CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "start \(start), \(late): \(found)")
+            }
+        }
+    }
+
     /// 2, 2, 2, 3, 3, 4, 4, 4 of 8 flashes found: the largest groups have 5, at 2 and at 4 frames: not 6 agreeing, refused.
     @Test func eightFlashesFoundInAChainAreRefused() throws {
         for start in Self.starts {

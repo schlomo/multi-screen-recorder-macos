@@ -170,8 +170,8 @@ start, so a handful of seeds covers every kind:
 
 Every random draw comes from the seed (`SeededDraws`). Each scenario
 draws from its own stream, so `--seed <n>` replays a run exactly, alone
-or in the full suite. `calibration` is stricter: two clean runs, a
-refusal fails too, and then a recording on the last run's values. That
+or in the full suite. `calibration` is stricter: two clean runs (up to two more, see
+"Rig-skipped microphone, more runs"), a refusal fails too, and then a recording on the last run's values. That
 run draws delays of at least 3 frames (100 ms), so a delay the
 recording fails to apply moves its flashes or clicks visibly; its relay
 delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
@@ -190,21 +190,26 @@ log says so. The run log also has the recording relay's slips, its
 sounds' delay spread and its tap offset after the recording.
 
 **Rig-skipped microphone, more runs.** In `calibration`, when the last
-calibration run's microphone is skipped on the rig's evidence (the slip
-rule, `rigMoved`, the relay copied no sound), up to 2 more runs are made
-before the recording (`EndToEndValues.extraCalibrationRuns`,
+calibration run's microphone is skipped for the slip rule, `rigMoved` or
+a relay delay that varied between sounds it copied (`RigSkip`), and
+nothing has failed, up to 2 more runs are made before the recording
+(`EndToEndValues.extraCalibrationRuns`,
 `Scenario.Calibrates.wantsAnotherRun`), each judged like any run (a wrong
 value fails) and logged `extra run N of 2 is made before the recording`.
-If the last run is still skipped, the recording's click line-up and lip
-sync stay unjudged and the scenario fails as too few judged. Not a
-loosening: no check is dropped. The fuzz makes no extra runs.
+No retry when the relay copied no sound or the tap heard nothing (no
+audio input delay saved: red as before), or when something already
+failed. If the last run is still skipped, the recording's click line-up
+and lip sync stay unjudged and the scenario fails as too few judged. No
+check is dropped and every extra run is judged, but a scenario red only
+for a rig-skipped last microphone can now go green on an extra run. The
+fuzz makes no extra runs.
 
 **A skip never passes.** A check the VM test devices could not judge
 (the VM's audio shifted with the rig's own evidence, the relay heard
 nothing) is skipped, and too
 few judged fails the scenario: `too few judged: N of M, at least L, the
 rig's: …` (`JudgedCount`, `EndToEndValues.leastJudged`). At least:
-every camera run; 4 of 6 test-microphone runs in the fuzz, 1 of 2 in
+every camera run; 4 of 6 test-microphone runs in the fuzz, 1 of its 2 to 4 in
 `calibration`; the recording's click line-up and lip sync once each.
 
 ## The proof: faults that must turn the tests red

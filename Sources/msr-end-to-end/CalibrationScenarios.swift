@@ -71,6 +71,7 @@ extension Driver {
             let label = "run \(number)"
             var seen: [Double] = [], captures = 0, flashFeedFrames: [Int] = [], stamps: [Double] = [], relaySlips = (count: 0, largest: 0.0)
             let skipsBefore = microphoneRuns.skips.count
+            var skipReason: RigSkip?
             var tapOffset: Double?, tapOffsetAfter: Double?, relaySounds: (onsets: [Double], copies: [Double]) = ([], [])
             let calibration = try calibrateOnce(run, number: number, scenario: scenario, home: home, logs: logs, seen: &seen,
                                                 captures: &captures, flashFeedFrames: &flashFeedFrames, stamps: &stamps, relaySlips: &relaySlips,
@@ -128,10 +129,12 @@ extension Driver {
                 if let shift, rigMoved {
                     outcome.details.append(String(format: "calibration %@: the rig's: the VM's audio shifted mid-run (a tone by %+.1f ms, the relay's stamps or the tap offset moved too), so the audio input delay (%@) is not judged",
                                                   label, shift * 1000, Self.measured(microphone.measured)))
+                    skipReason = .audioShifted
                     microphoneRuns.skip(String(format: "%@: the VM's audio shifted (a tone by %+.1f ms)", label, shift * 1000))
                 } else if AudioShift.slipTooLarge(relaySlips.largest) {
                     outcome.details.append(String(format: "calibration %@: the rig's: the relay's time stamps slipped up to %.1f ms, so the audio input delay (%@, truth by the stamps %.4f s) is not judged",
                                                   label, relaySlips.largest * 1000, Self.measured(microphone.measured), truth))
+                    skipReason = .relaySlipped
                     microphoneRuns.skip(String(format: "%@: the relay's time stamps slipped up to %.1f ms", label, relaySlips.largest * 1000))
                 } else {
                     microphoneRuns.judge()
@@ -153,12 +156,14 @@ extension Driver {
                 }
             } else if tapOffset == nil {
                 outcome.failures.append("calibration \(label): the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
+                skipReason = .tapNotHeard
                 microphoneRuns.skip("\(label): the relay's tap did not hear its marks alike")
             } else {
                 let why = relaySounds.copies.isEmpty ? "the relay copied no sound"
                     : String(format: "the relay's delay varied %.1f ms between its %d sounds", relayMeasured.spread * 1000, relaySounds.copies.count)
                 let each = zip(relaySounds.copies, relaySounds.onsets).map { String(format: "%.3f %.4f", $1, $0 - $1) }
                 outcome.details.append("calibration \(label): the rig's: \(why), so the audio input delay (\(Self.measured(microphone.measured))) is not judged; each sound's onset (host seconds) and delay: \(each.joined(separator: ", "))")
+                skipReason = relaySounds.copies.isEmpty ? .relayCopiedNothing : .relayDelayVaried
                 microphoneRuns.skip("\(label): \(why)")
             }
             if calibrates == .thenRecords {
@@ -167,7 +172,7 @@ extension Driver {
                 outcome.calibrated = recorded.last.map {
                     Calibrated(run: run, pictureDelay: $0.pictureDelay, audioInputDelay: $0.audioInputDelay, microphoneSkipped: skipped)
                 }
-                if number == runs.count - 1, calibrates.wantsAnotherRun(lastMicrophoneSkipped: skipped != nil, extraRuns: extraRuns) {
+                if number == runs.count - 1, calibrates.wantsAnotherRun(lastMicrophoneSkip: skipReason, extraRuns: extraRuns, failed: !outcome.failures.isEmpty) {
                     extraRuns += 1
                     runs.append(drawnRun(scene: nil, microphone: .clean, recorded: true))
                     outcome.details.append("calibration \(label): the microphone was not judged on the rig's evidence (\(skipped!)), so extra run \(extraRuns) of \(EndToEndValues.extraCalibrationRuns) is made before the recording")
