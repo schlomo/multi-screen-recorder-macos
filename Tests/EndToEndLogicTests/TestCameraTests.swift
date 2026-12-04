@@ -304,6 +304,31 @@ import Testing
         #expect(tally.lines == ["audio input noise: 0 right, 0 refused, 1 wrong", "camera dark: 1 right, 1 refused, 0 wrong"])
     }
 
+    /// A check the rig skipped is no pass: below the least judged, the scenario fails and names the skips.
+    @Test func tooFewJudgedFailsNamingTheSkips() {
+        var count = JudgedCount(.microphoneRuns)
+        count.judge()
+        count.skip("run 2: the VM's audio shifted")
+        count.skip("run 4: the relay's tap went unheard")
+        #expect(count.line == "microphone runs: 1 judged, 2 skipped (run 2: the VM's audio shifted; run 4: the relay's tap went unheard)")
+        #expect(count.failure(least: 1) == nil)
+        #expect(count.failure(least: 2) == "microphone runs: too few judged: 1 of 3, at least 2, the rig's: run 2: the VM's audio shifted; run 4: the relay's tap went unheard")
+        #expect(JudgedCount(.lipSync).failure(least: 1) == "lip sync: too few judged: 0 of 0, at least 1, the rig's: none skipped")
+    }
+
+    /// Every kind has its least for each calibration scenario, never above the checks it makes.
+    @Test func eachScenarioNeedsSomeOfEachKindJudged() {
+        for kind in JudgedCount.Kind.allCases {
+            let recorded = EndToEndValues.leastJudged(kind, runs: 2, records: true)
+            #expect(recorded >= 1)
+            let fuzz = EndToEndValues.leastJudged(kind, runs: 6, records: false)
+            #expect(fuzz <= 6)
+        }
+        #expect(EndToEndValues.leastJudged(.lipSync, runs: 6, records: false) == 0)
+        #expect(EndToEndValues.leastJudged(.microphoneRuns, runs: 6, records: false) >= 3)
+        #expect(EndToEndValues.leastJudged(.cameraRuns, runs: 6, records: false) >= 5)
+    }
+
     @Test func aFlashStartsWhereTheBrightnessRisesThroughTheMiddle() {
         let times = (0..<8).map { Double($0) / 30 }
         #expect(FlashOnsets.onsets(brightness: [0.1, 0.1, 0.9, 0.9, 0.1, 0.5, 0.9, 0.1], times: times) == [times[2], times[5]])

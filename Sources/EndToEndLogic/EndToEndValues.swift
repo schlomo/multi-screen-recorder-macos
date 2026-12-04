@@ -66,6 +66,17 @@ public enum EndToEndValues {
     /// the line-up's tolerance.
     public static let recordedFeedDelays = 0.100...0.300
     public static let recordedRelayDelays = 0.100...0.600
+    /// The least of a calibration scenario's checks of `kind` that must be judged, of `runs` runs, so a scenario the
+    /// rig skipped proves nothing and fails: every camera run (one without a truth fails on its own); the microphone
+    /// runs less 2, as the VM's audio shifted in 1 run of 6 under load (seeds 11, 12 and 20261204, 2026-12-04), and
+    /// 1 of a scenario that records, which has 2; the recording's click line-up and lip sync, one each, where it records.
+    public static func leastJudged(_ kind: JudgedCount.Kind, runs: Int, records: Bool) -> Int {
+        switch kind {
+        case .cameraRuns: runs
+        case .microphoneRuns: records ? 1 : runs - 2
+        case .clickLineUp, .lipSync: records ? 1 : 0
+        }
+    }
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5
     /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.
