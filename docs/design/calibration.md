@@ -28,7 +28,7 @@ not line up with the screen files.
 
 Every recording already has basic sync: every file starts at the common
 start and ends at the stop moment, and the audio inputs are lined up
-with each other while recording. Full calibration adds measured delays:
+with each other in the guide track while recording. Full calibration adds measured delays:
 a camera's frames are stamped earlier by its picture delay, a
 microphone's sound is placed earlier by its audio input delay, and the
 system audio by the system audio delay. Then cameras, microphones,
@@ -50,8 +50,9 @@ sweep from 600 to 2400 Hz.
 
 Then the recording stops and the run reads its own files:
 
-- the **screen files** show when each flash really reached the
-  screens, on the host clock;
+- the **screen files** show when each flash was shown, as the recorder
+  captured the screens on the host clock (taken as the light's time; a
+  monitor adds its own lag, which no file shows);
 - each **camera file** shows when that camera's picture shows the
   flash;
 - each **audio file** shows when that microphone, or the system audio,
@@ -66,7 +67,7 @@ has.
 Why random spacing: a regular flash train would let anything periodic
 (a flickering lamp, a person's rhythmic movement) line up with it.
 Why 10 flashes: about one a second, never more than 3 a second
-(photosensitivity), and enough that a majority (6) cannot happen by
+(photosensitivity), and enough that a majority (6) is unlikely by
 chance.
 
 ## How each source is measured
@@ -93,7 +94,8 @@ the camera file less the time the earliest screen file shows the same
 flash. Measuring against the screen files, not against the moment the
 program aimed the flash, matters: the screens show a flash 16 to 65 ms
 after it was aimed, unevenly from flash to flash, and the camera sees
-what the screens show.
+what the screens show. On the owner's two screens, in two runs, a
+flash's lag ranged from 16 to 65 ms (in the end-to-end VM, 27 to 60).
 
 ### A microphone
 
@@ -114,6 +116,28 @@ is measured like a camera's, against the screen files' flashes: it says
 how much later the system audio's sound is than the screens' pictures of
 the same moment. Within one frame it is "in sync with the screens"; the
 owner's Mac measured -30 ms, 10 of 10 (D94).
+
+### Two references, and what is verified
+
+A camera and the system audio are measured against the screen files'
+flashes; a microphone against the tones' aimed times. So lip sync
+between a camera and a microphone rests on both references being close
+to the physical light and sound: the screen files to the light, and
+macOS's reported output latency to the sound. The clap test checks this
+directly: does the frame where the hands meet line up with the clap?
+
+- **Verified:** the owner's two kept runs (2026-12-03 20:54 and 21:25)
+  give the same values against the screen files, the BRIO 66.7 ms and
+  the Osmo 166.7 ms. A third run (21:14) may read 133.3 ms against its
+  screen files; that is being checked. In the end-to-end VM, the test
+  camera's saved values lie within a frame of its true delay, picture
+  against picture, and the delayed test microphone's within 1.0 ms of
+  its truth where judged ([vm-test-devices.md](vm-test-devices.md)).
+- **Not verified:** the only clap test (2026-12-02: the Osmo at 208 ms,
+  the BRIO at 81 ms) predates the screen-file reference. No live run on
+  the owner's Mac has been made since that change (590e83d). Lip sync
+  in the end-to-end VM has never passed. The VM cannot test the system
+  audio's delay, nor screens that flash apart.
 
 ## Why it refuses rather than guesses
 
@@ -136,9 +160,10 @@ light?", and a doubt is a refusal:
   even when 10 of 10 agree.
 
 Every rule was tested against real recordings from the owner's Mac,
-against simulated scenarios in labs of hundreds of runs each, against a
-virtual camera and microphone with known delays in the test VM, and
-against mutation testing; the appendix tells the evidence.
+against simulated scenarios in labs of hundreds of runs each, against
+the VM test devices (a test camera and a test microphone with known
+delays) in the end-to-end VM, and by mutation testing; the appendix
+tells the evidence.
 
 ## The results a person sees
 
@@ -168,11 +193,13 @@ heard. The Result texts, from `CalibrationResultRow.swift`:
 | `no sound came: is it on?` | microphone | (system audio: `no sound came: calibrate again`) |
 
 A camera slower than 30 frames per second adds "; at 15 frames per
-second it may not calibrate" to a refusal. The owner signed off the
+second it may not calibrate" to four results: saw no flash, too few
+flashes at one delay, two delays, and unevenly. The owner signed off the
 wizard's and countdown's instructions and "saw no flash" on 2026-12-03,
 and the six newer texts (too few flashes at one delay, two delays,
 unevenly, the slow-camera addition, the screens too far apart, too few
-screen flashes) on 2026-12-04: "the texts are OK".
+screen flashes) on 2026-12-04: "the texts are OK". "No screen recorded
+to compare with" for a camera has no sign-off yet.
 
 The wizard says: "Point the cameras at you or at a screen, as you would
 for a recording. The screens will flash white about ten times over 20
@@ -200,10 +227,12 @@ never stop a person", D95).
   exactly like a flash** (rising and falling back within about 0.13 s
   at a fixed delay after each flash) can be saved with the reaction's
   delay. This was nearly all the remaining wrong rows in the reviewers'
-  simulations, and one wrong value in the VM's fuzz runs.
-- **A camera that sees only a display lagging its screen file** (a TV
-  not in game mode, mirroring the Mac) gets that display's lag added to
-  its picture delay: the run cannot see the lag.
+  simulations. One wrong value in the VM's fuzz runs looked like it, but
+  came from a starved test camera feed and an older truth: weak
+  evidence.
+- **A camera that sees only a monitor lagging its screen file** (a TV
+  not in game mode, mirroring the Mac) gets that monitor's own lag added
+  to its picture delay: the run cannot see the lag.
 - **A screen file late by less than about 0.1 s** (a starved capture
   stream) still counts, and shifts a camera's delay by its lateness.
   Later than 0.1 s it is ignored.
@@ -217,9 +246,28 @@ never stop a person", D95).
   flashes; the paper sheet is the remedy.
 - **More than one screen far apart in time** (more than 1.25 frames):
   no camera is calibrated, as which screen it sees is not known.
-- Only the owner's BRIO and Osmo, the owner's two screens and the VM's
+- Only the owner's BRIO and Osmo, the owner's two screens and the VM
   test devices have been measured; any other camera is untested
   territory.
+
+## What not to break
+
+- **The fail-closed `Refusal`.** A refused camera's row is built from
+  the refusal alone and can never keep a delay. Once, one untested line
+  was all that stood between a refusal and a saved value.
+- **No limit at exactly a whole frame.** Float rounding decides such a
+  comparison by the file's start; limits sit between frames (1.25,
+  0.75), tested at several file starts and aimed times off the ticks.
+- **The flashes stay as they are** (the owner's ruling, 2026-12-03):
+  10 white flashes at random gaps. Improve the analysis, not the
+  signal.
+- **The reference per source:** cameras and the system audio against
+  the screen files' flashes, microphones against the tones' aimed
+  times.
+- **Same seeds, same results.** A change that only simplifies must give
+  equal results on the labs' and the end-to-end VM's seeds before and
+  after.
+- **A surviving mutant is a missing test**, never dead code to delete.
 
 ---
 
@@ -232,9 +280,11 @@ the hypotheses tested, the approaches ruled out, and the evidence. All
 times are Europe/Berlin. "Lab" means a reviewer's or builder's
 simulation of camera brightness series (scenarios of hundreds of seeded
 runs each); "fixture" means a real recording from the owner's Mac kept
-as a test; "the VM" means the end-to-end test VM with its test camera
-and delayed test microphone of known delay
-([end-to-end-tests.md](end-to-end-tests.md)).
+as a test; "the VM" means the end-to-end VM with its test camera
+and test microphone of known delay, the VM test devices
+([vm-test-devices.md](vm-test-devices.md),
+[end-to-end-tests.md](end-to-end-tests.md)). Commit hashes are PR #37's
+(`refs/pull/37/head`): squash merges make them unreachable from `main`.
 
 ### A. Every rule, its value and its reason
 
@@ -248,7 +298,7 @@ is 1/30 s.
 |---|---|---|
 | `flashCount` | 10 | about one a second, never more than 3 a second (photosensitivity); enough for a 6-vote majority |
 | `spacing` | 1.2 to 1.6 s, random | longer than the search window (0.8 s); irregular, so movement, flicker or another screen cannot follow the train at one delay |
-| `flashLength` | 0.1 s (3 frames) | white long enough for 30 fps cameras to see it fully |
+| `CalibrationAnalysis.flashLength` | 0.1 s (3 frames) | white long enough for 30 fps cameras to see it fully |
 | `lead` | 2 s after the screens go black | the cameras' exposure settles on the black screens first |
 | signals start | once the common start has passed | a slow camera's late start loses no flash (a review fix; it was a fixed 4 s) |
 | `afterTheLastFlash` | 1 s | the last frames and tones reach the files |
@@ -257,7 +307,7 @@ is 1/30 s.
 | tones only on a wired output | built in, USB, FireWire, PCI, Thunderbolt, HDMI, DisplayPort | only there is the output's latency known; Bluetooth, AirPlay, virtual and aggregate outputs are not |
 | locked screen | refused, exit 1 | no window shows over the lock screen, so no camera would see a flash |
 | files read from | the countdown's start | the wait before (prompt, preview), however long, costs no time; tested to find the same as the whole file |
-| `calibrationWaitLimit` | 10 minutes | the throwaway recording costs about 6 GB an hour on the boot volume |
+| `RecorderValues.calibrationWaitLimit` | 10 minutes | the throwaway recording costs about 6 GB an hour on the boot volume |
 
 **The calibration tone**
 
@@ -280,9 +330,9 @@ is 1/30 s.
 | `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals: a camera's flashes, and the system audio measured against the screen files. Frames sit on 1/30 s ticks and the flashes do not, so one delay is found up to a frame early or late |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
-| `pictureDelays` | 0 to 400 ms | a camera's frames wait at most this long for their tick |
-| `audioInputDelays` | -20 to 800 ms | a little below 0 is the speaker's reported latency being off; more means the reference is wrong |
-| `systemAudioDelays` | -100 to 200 ms | the system audio hears the tone digitally, close to the flash; -100 ms is where the search starts |
+| `Calibration.pictureDelays` | 0 to 400 ms | a camera's frames wait at most this long for their tick |
+| `Calibration.audioInputDelays` | -20 to 800 ms | a little below 0 is the speaker's reported latency being off; more means the reference is wrong |
+| `Calibration.systemAudioDelays` | -100 to 200 ms | the system audio hears the tone digitally, close to the flash; -100 ms is where the search starts |
 | in sync with the screens | system audio within 1 frame | told apart from a real shift |
 
 **A flash in a camera's brightness**
@@ -339,9 +389,9 @@ unreadable").
 ### B. History, round by round
 
 Two numberings meet here. The steps on 2026-12-02 and 2026-12-03 are
-named by their run times. From 22:14 on 2026-12-03 the camera rule went
-through seven builder rounds; the decisions log and this appendix call
-them rounds 1 to 7 of the camera rule. The session's earlier "review
+named by their run times. From 22:10 on 2026-12-03 the camera flash rule
+went through seven builder rounds; this appendix calls them rounds 1 to
+7 of the camera flash rule. The session's earlier "review
 rounds 5 to 10" (`brief-r5.md` to `brief-r10.md`) were reviews of the
 whole pull request, not these.
 
@@ -372,9 +422,9 @@ of 80 and 120 ms and chose 120 ms. Three changes followed:
 - 6 of 10 signals agreeing, not 3;
 - the ranges kept.
 
-The microphones' window went from 5 ms to 1/30 s, because the Osmo's
-microphone drifted from 567 to 609 ms within one run. It later went to
-1/60 s (round 2 below).
+For a while the microphones agreed within 1/30 s, as the Osmo's
+microphone drifted from 567 to 609 ms within one run; review round 10
+narrowed them to 1/60 s (below).
 
 **A flash over several frames (2026-12-03, 14:39 to 14:52).** In
 daylight, without paper, the BRIO had seen no flash at all.
@@ -389,8 +439,9 @@ opens only a frame before the aimed time. Fixture `BrioFlashSeries`:
 
 **The agreement window (19:09).** Half a frame split the BRIO
 5 to 5 between neighbouring frames (+0, +33, +67 ms). Frame-timed
-signals now agree within a frame either way. A review then kept
-microphones, which are timed to the sample, at half a frame. A
+signals now agree within a frame either way. Review round 10 (b5ade26,
+20:13) set microphones, which are timed to the sample, to half a frame,
+1/60 s. A
 mutation swapping the two windows had passed all 1,649 tests, so two
 tests now pin which window each source uses.
 
@@ -419,7 +470,7 @@ the Osmo was 10 of 10 in two of three (186, 196 ms). The third Osmo run
 (21:25) was refused, and that was then recorded as intended. The owner
 signed off the texts.
 
-**Round 1, regions must follow the flashes (817c6f3, 22:12).** A review found
+**Round 1, regions must follow the flashes (817c6f3 at 22:10, live at 22:12).** A review found
 that choosing regions by their rise near each flash measured how
 restless a region is. With continuous movement and no flash at all,
 about 1 run in 7 was saved at about 17 ms. A region now counts only when
@@ -436,13 +487,13 @@ while keeping every fixture's value. The whole-picture rule gave 7 wrong
 in 500. Live: the BRIO at 66 to 75 ms in 3 of 3 runs, the Osmo at 183
 and 186 ms, refused once (1 of 10).
 
-**Rounds 2 to 4 (47b8fca, aa1eaac, 08b6dea; the night to
-2026-12-04).** The review of round 1 found three things:
+**Rounds 2 to 4 (47b8fca at 23:30, aa1eaac at 00:56, 08b6dea at 02:33;
+the night to 2026-12-04).** The review of round 1 found three things:
 
 - the quiet rise included the screens' return from black after the last
   flash, which alone set the threshold (see C1);
 - regions were chosen by clarity regardless of their delay, so a later
-  follower (a reaction, a lagging display) could win over the fainter
+  follower (a reaction, a lagging screen) could win over the fainter
   true light;
 - the timing could pick a noise rise in a region that also saw the
   flash.
@@ -468,7 +519,7 @@ Wrong rows in the reviewers' labs fell from 2,633 (round 1) to 877
 (round 3). Nearly all that remained was a reaction shaped exactly like a
 flash, in a camera that sees no screen light.
 
-Round 4 (08b6dea, 02:39) brought two more changes:
+Round 4 (08b6dea) brought two more changes:
 
 - the fail-closed `Refusal`, after a reviewer found that one untested
   line was all that kept a refused camera's value from being saved;
@@ -478,33 +529,32 @@ Round 4 (08b6dea, 02:39) brought two more changes:
   68 ms wrong in 199 of 200 runs. At 1 frame, blinks 50 or 70 ms after a
   flash went from 297, 40 and 32 wrong runs to 0.
 
-**Round 5 (412aa86, 04:32).** The review of round 4 found two problems:
+**Round 5 (412aa86, 04:27).** The review of round 4 found two problems:
 
 - float rounding at exactly one frame (C6);
 - the lost timing check, with a case that saved 100 ms while the regions
   followed at 233 ms.
 
-Round 5 restored the check as `agreesNear`, moved every frame-count
-limit between whole frames, and set the lead limit to 0.75 frames.
+Round 5 restored the check as `agreesNear` and moved every frame-count
+limit between whole frames: 1.25 frames for the first followers and for
+`agreesNear`, and for the fainter follower's lead too, at first.
 
-**Rounds 6 and 7, against the screen files (590e83d at 05:57, 61c5f18
-at 08:41).** The
+**Rounds 6 and 7, against the screen files (d640073 at 05:51, its
+decisions entry 590e83d at 05:56; 61c5f18 at 07:03, 92739e7 at
+08:45).** The
 VM showed that cameras were measured against the wrong reference (see
 C5). The picture delay is now measured against the earliest screen
 file's flash. With that came three checks: the screen flash window, too
-few screen flashes, and screens too far apart. Two limits changed:
+few screen flashes, and screens too far apart (round 7). Round 6 also
+set the fainter follower's lead limit to 0.75 frames: with limits
+between frames, a lead of 1.25 let blinks through, saved wrong 40 of 300
+times in the blink lab; after the change, 0.
 
-- the first followers are those within 1.25 frames of the earliest;
-- the fainter follower's lead limit went from 1 frame to 0.75.
+Round 7 (61c5f18) set the screen flash window to 0.15 s and added the
+refusals for screens too far apart and for too few screen flashes;
+92739e7 narrowed the window to 0.1 s (C7). The ready check gained "Screen unlocked" in round 5.
 
-In the blink lab, blinks leading by exactly a frame had been saved
-wrong 40 of 300 times; after the change, 0.
-
-Round 7 set the screen flash window, first 0.15 s, then 0.1 s (C7). It
-also added the refusals for screens too far apart and for too few
-screen flashes. The ready check gained "Screen unlocked" in round 5.
-
-Calibrations saved before round 6 are about 20 to 30 ms too long and
+Calibrations saved before round 6 are about 20 to 31 ms too long and
 should be measured again. No live run on the owner's Mac was found after
 590e83d, so the live spread on the current rule is not yet measured.
 
@@ -514,8 +564,10 @@ should be measured again. No live run on the owner's Mac was found after
    needed must be capped at 0.04."** Disproved. The evidence was the
    99th percentile of the rises outside the search windows, which
    included the screens going black at the start and coming back at the
-   run's end. Between the flashes the BRIO is still: a quiet rise of
-   0.003 to 0.009, not 0.05 to 0.07. Without the cap, the faint Osmo
+   run's end. Between the flashes the BRIO is far quieter: 0.003 to
+   0.009, not 0.05 to 0.07. It is still restless (a quiet rise of 0.0055
+   and 0.0082 at the 95th percentile), which is why the rise needed
+   follows each camera's quiet rise. Without the cap, the faint Osmo
    run of 21:25 calibrates at 198 ms, 10 of 10 (against the aimed times;
    166.7 ms against the screen files). Its refusal "as intended" was
    wrong.
@@ -525,7 +577,7 @@ should be measured again. No live run on the owner's Mac was found after
    most flashes, steep, from a still level, falling back, earliest, and
    not repeated at other delays.
 3. **"The clearest regions are the screen's light."** Disproved: a
-   reaction or a lagging display can be clearer. The earliest are.
+   reaction or a lagging screen can be clearer. The earliest are.
 4. **"Two following delays differ only by whole or half frames, so a
    limit between them is safe."** Disproved (review of 590e83d). That
    holds only when the aimed times lie on the ticks. Real aimed times
@@ -537,17 +589,20 @@ should be measured again. No live run on the owner's Mac was found after
    largest finding. In the VM (seed 7, about 02:20), the test camera's
    true delay, picture against picture, was 166.7 ms and 233.3 ms; the
    recorder saved 210.1 ms and 293.3 ms. The screen files there showed
-   the flashes 27 to 60 ms after their aimed times. The owner's kept
-   runs show the same lag:
+   the flashes 27 to 60 ms after their aimed times. The owner's kept runs show the same kind of lag, per flash:
    - at 20:54, 17 to 53 ms;
    - at 21:25, 16 to 49 ms on the DELL and 25 to 65 ms on the Wacom.
 
-   Measured against the screen files, the owner's two runs agree
-   exactly: the BRIO at 66.7 ms (2 frames) and the Osmo at 166.7 ms
-   (5 frames), in both. Against the aimed times they gave 86/92.3 ms and
-   186/198 ms. VM fuzz before the fix: of 18 camera runs, 5 right,
-   1 refused and 12 wrong (42 to 66 ms too long). After it: of 34,
-   28 right, 4 refused and none wrong (23 exact, 5 a frame off).
+   The saved values were longer by the median of that lag, about 20 to
+   31 ms: the BRIO 86 and 92.3 ms against the aimed times, 66.7 ms
+   against the screen files; the Osmo 186 and 198 ms, then 166.7 ms. The
+   two runs now agree. A third run (`QuietRoomOsmoSeries`, 21:14) may
+   read 133.3 ms against its screen files; that is being checked. In the
+   VM the excess was larger: 43 and 60 ms in the two runs above, 42 to
+   66 ms in the fuzz. VM fuzz before the fix: of 18 camera runs, 5
+   right, 1 refused and 12 wrong. After it: of 34, 28 right, 4 refused
+   and none wrong (23 exact, 5 a frame off); the source does not account
+   for the other 2.
 6. **"A whole-frame comparison is exact."** Disproved. A fainter follower
    one frame earlier was calibrated in 277 runs and refused in 123 of
    400, depending only on the file's start, through float rounding.
@@ -565,9 +620,9 @@ should be measured again. No live run on the owner's Mac was found after
     screens."** Disproved by measuring -20 to -43 ms live. It is now
     shifted (the owner: an unshifted system audio "doesn't make sense").
 11. **"A screen's own lag spoils a camera's value."** Disproved at a
-    frame's resolution by the clap test (2026-12-02). The screen files'
-    lag in C5 is a different thing: when each flash is shown, not how
-    long a panel takes to light.
+    frame's resolution by the clap test (2026-12-02), on the reference of
+    that time. The screen files' lag in C5 is a different thing: when
+    each flash is shown, not how long a panel takes to light.
 12. **"3 of 10 agreeing is enough."** Disproved by reasoning from two
     open-source sync tools: chance pairings reach 3. Now 6 of 10.
 13. **"A laptop's own camera calibrates by its screen's reflection."**
@@ -600,8 +655,16 @@ should be measured again. No live run on the owner's Mac was found after
   nothing else follows at one delay. The answer then: "the flashes stay
   exactly as they are. Only the analysis of them may change." Each
   later failure was in the analysis, not the signal.
-- **Noise clicks and a 1 kHz tone.** The click sounded broken, and a
-  plain tone is matched by too much else; the sweep's shape is not.
+- **Noise clicks, a 1 kHz tone and stepped tones.** The click sounded
+  broken, a plain tone is matched by too much else, and each step of a
+  stepped tone clicks; the sweep's shape is none of these.
+- **A plain match of each region with the flash train**, as the
+  calibration tones are found: it lost to the following rule in the
+  round-1 lab, which alone saved no wrong delay in any scenario.
+- **Untried, no evidence either way:** interpolating a flash's time
+  between frames; a fixed offset (a constant screen lag) as the
+  reference; one shared reference for every source. Rules kept out by
+  design, not by a test.
 
 ### E. The real fixtures
 
@@ -610,10 +673,10 @@ All recorded on the owner's Mac on 2026-12-03, kept in
 
 | Fixture | Run | What it proves |
 |---|---|---|
-| `BrioFlashSeries` | 14:39, BRIO behind paper, whole picture | a rise spread over 2 to 3 frames is a flash: 7 agree at 70 ms (against the aimed times) |
-| `BrioReboundSeries` | 19:41, BRIO facing the room | the first rise, not the rebound: 9 of 10 at 73 ms; with each flash 30% weaker the rebound is still no flash |
+| `BrioFlashSeries` | 14:39, BRIO behind paper, whole picture | a rise spread over 2 to 3 frames is a flash: 7 agree at 70 ms at a screen's rise needed; 9 at 70.3 ms under the current camera flash rule (against the aimed times) |
+| `BrioReboundSeries` | 19:41, BRIO facing the room | the first rise, not the rebound: 9 of 10 at 73 ms at a screen's rise needed, 10 at 74.3 ms under the current camera flash rule; with each flash 30% weaker the rebound is still no flash |
 | `RoomFlashSeries` | 20:54, BRIO and Osmo facing a lit room, regions and both screen files | regions find what the whole picture misses: BRIO 66.67 ms ("2 of 20 regions"), Osmo 166.67 ms, 10 of 10, against the screen files |
-| `QuietRoomOsmoSeries` | 21:14, Osmo in a lamp-lit room | a small clean step of 0.02 is found in a still picture: 176 ms against the aimed times (no screen files kept) |
+| `QuietRoomOsmoSeries` | 21:14, Osmo in a lamp-lit room | a small clean step of 0.02 is found in a still picture: 176 ms against the aimed times. Its comment lists the screen files' frames, not as data; against them it may read 133.3 ms, being checked |
 | `FaintRoomSeries` | 21:25, BRIO and Osmo, both screen files | the faint Osmo (0.012 to 0.018 rise) calibrates once the quiet rise is taken between the flashes: 166.67 ms; the BRIO 66.67 ms; the screens half a frame apart, below the limit |
 
 `FlashSignalTests` adds synthetic cases at four file starts for each
@@ -626,7 +689,7 @@ screen files.
 - **Labs.** Builders and reviewers generated camera brightness series
   from seeded scenarios: noise, restless and drifting regions, flicker,
   another screen, exposure overshoot and undershoot, a person stepping,
-  reacting or blinking, a lagging second display, a rolling shutter,
+  reacting or blinking, a lagging second screen, a rolling shutter,
   slow cameras (7.5 to 25 fps) and late screen files. They ran 60 to
   3,600 runs each, and counted right, refused and wrong. The pass mark
   for every round: no wrong delay in any scenario, every fixture's value
@@ -653,13 +716,18 @@ screen files.
     flash window's mutants (0.06, 0.15, 0.25 and 0.8 s, and opening
     0.5 s early) and the limit mutants (1.45 frames, a 0.95 lead) are
     all caught.
-- **The VM** gives ground truth: a test camera fed the VM's screen at a
-  random known delay, and a microphone relayed at a known delay. Every
+- **The VM test devices** give ground truth: the test camera, fed the
+  VM's screen at a random known delay, and the test microphone, relayed
+  at a known delay. Every
   saved value must be within a frame (camera) or half a frame
   (microphone) of the truth, or refused; a wrong value fails. Its
-  microphones came within 0.1 ms of the truth in every judged run. Its
-  fuzz runs found the aimed-time error (C5), one reaction saved wrong
-  (0.026 s saved, 0.169 s true) and recorder bugs at a camera file's
+  microphone's right values lay within 1.0 ms of the truth where judged.
+  One was wrong at 8d2cccf (seed 12: 0.2655 s against 0.3316 s), as the
+  relay's own delay stepped under load; a per-tone relay truth is being
+  built to close it. Its fuzz runs found the aimed-time error (C5), one
+  reaction saved wrong (0.026 s saved, 0.169 s true; weak evidence, from
+  a starved test camera feed and an older truth) and recorder bugs at a
+  camera file's
   start. It is the first quality gate for any later simplification: the
   same seeds must give equal results before and after.
 - **Fixtures hold numbers only.** They hold the 16 by 9 brightness
@@ -668,7 +736,7 @@ screen files.
 
 ### G. Open questions and deferred ideas
 
-- **The result texts are settled.** The owner approved the six newer
+- **Result texts: one unsigned.** The owner approved the six newer
   texts on 2026-12-04 ("the texts are OK"). "No screen recorded to
   compare with" was not part of that sign-off, and no ruling on it was
   found.
