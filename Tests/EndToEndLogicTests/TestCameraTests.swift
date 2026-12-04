@@ -173,6 +173,37 @@ import Testing
         #expect(abs(line.largestSlip - 0.023) < 1e-9)
     }
 
+    /// Each loud sound's copy: when the relay wrote it into the loopback device, by that device's time stamps, so its
+    /// delay per sound is that less its onset; a tap block re-timed after it moves the copy, not the onset (seed 12,
+    /// 2026-12-04: a run's tones relayed 66 ms early from the third on).
+    @Test func theAudioRelayLineKeepsWhenItWroteEachLoudSoundsCopy() {
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 1, noise: 0, seed: 1, longestBlock: 4)
+        var output = [Float](repeating: 0, count: 4)
+        line.write([0, 0, 0.9, 0], frames: 4, at: 1.0)
+        line.read(&output, frames: 4, at: 1.3)
+        #expect(line.onsets == [1.2])
+        #expect(line.copies == [1.5])
+        line.write([0, 0, 0, 0], frames: 4, at: 1.4)
+        line.write([0, 0, 0, 0.9], frames: 4, at: 1.8)
+        line.write([0, 0, 0, 0], frames: 4, at: 2.2 + 0.2)
+        line.read(&output, frames: 4, at: 2.1)
+        line.read(&output, frames: 4, at: 2.5)
+        #expect(line.onsets == [1.2, 2.1])
+        #expect(line.copies.count == 2 && abs(line.copies[1] - 2.6) < 1e-9, "the later block's time stamp, 0.2 s late, moved it 0.2 s later")
+    }
+
+    /// The relay's delay over a run's tones is the median of each copy less its onset; a run whose tones the relay
+    /// delayed apart by more than half a frame has none (seed 12, 2026-12-04: saved 0.2655 s against 0.3316 s).
+    @Test func theRelaysDelayOverARunIsJudgedOnlyWhenItsTonesAgree() {
+        let even = RelayDelay.measure(onsets: [1, 2, 3], copies: [1.3, 2.3001, 3.2999])
+        #expect(even.delay.map { abs($0 - 0.3) < 1e-9 } == true)
+        let apart = RelayDelay.measure(onsets: [1, 2, 3], copies: [1.3, 2.3, 3.234])
+        #expect(apart.delay == nil)
+        #expect(abs(apart.spread - 0.066) < 1e-9)
+        #expect(RelayDelay.measure(onsets: [1, 2], copies: [1.3]).delay.map { abs($0 - 0.3) < 1e-9 } == true, "a copy not yet written")
+        #expect(RelayDelay.measure(onsets: [], copies: []).delay == nil)
+    }
+
     /// The tap stamps what it hears about 21 ms later than the output plays it (once 11 ms earlier, measured
     /// 2026-12-04): the line keeps when each loud sound starts by the tap's time stamps, to measure that per start.
     @Test func theAudioRelayLineKeepsWhenEachLoudSoundStarts() {
