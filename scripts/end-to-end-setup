@@ -5,9 +5,9 @@
 # into TCC.db as actions/runner-images does for GitHub's runners, Python 3.15,
 # ffmpeg, ffprobe and BlackHole 2ch from scripts/install-end-to-end-tools, and
 # the test camera from scripts/build-test-camera, approved. Re-running replaces
-# the VM. Needs tart and packer on the PATH, installs neither, and takes about
-# 6 minutes with the base image cached (its first download is 28 GB) and 30 GB
-# of disk.
+# the VM. Needs tart and packer on the PATH, installs neither, and takes a few
+# minutes with the base image cached (22 minutes with its download of 24 GB) and
+# 30 GB of disk.
 set -euo pipefail
 
 me="scripts/end-to-end-setup"

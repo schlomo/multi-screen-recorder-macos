@@ -126,7 +126,9 @@ runners (`scripts/end-to-end-vm/guest-configure-tcc`), installs Python
 (`scripts/install-end-to-end-tools`), and installs and approves the
 test camera that `scripts/build-test-camera` builds here ("The test
 camera"). Re-running rebuilds it; it took
-SETUP_MINUTES minutes with the base image cached. It needs `tart` and `packer` on
+3.5 minutes with the base image cached before the test camera, and 22
+minutes on 2026-12-04 with the base image downloaded (24 GB compressed,
+28 GB on disk) on a busy Mac. It needs `tart` and `packer` on
 the `PATH` and installs neither. Every SSH login to the VM, the setup's
 and each run's, uses the image's published default login, `admin` with
 the password `admin`, no secret (`scripts/end-to-end-vm/askpass`, D67).
