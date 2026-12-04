@@ -248,11 +248,18 @@ import Testing
         #expect(CalibrationAnalysis.screenFlashes([], aimed: [2.0]).isEmpty)
     }
 
-    /// A screen file's flash counts up to `screenFlashLatest`, 0.15 s, after its aimed time: the owner's screens showed
+    /// A screen file's flash counts up to `screenFlashLatest`, 0.1 s, after its aimed time: the owner's screens showed
     /// them at most 65 ms late; a screen file showing them later (a starved stream) is not the light the camera saw.
-    @Test func aScreenFilesFlashCountsUpTo015SecondsAfterItsAimedTime() {
-        #expect(CalibrationAnalysis.screenFlashLatest == 0.15)
-        #expect(CalibrationAnalysis.screenFlashes([[1.9667, 3.5333, 5.1]], aimed: [2.0, 3.4, 4.9]) == [1.9667, 3.5333])
+    @Test func aScreenFilesFlashCountsUpTo01SecondsAfterItsAimedTime() {
+        #expect(CalibrationAnalysis.screenFlashLatest == 0.1)
+        #expect(CalibrationAnalysis.screenFlashes([[1.9667, 3.4667, 5.0333]], aimed: [2.0, 3.4, 4.9]) == [1.9667, 3.4667])
+    }
+
+    /// Both of the owner's kept runs: every screen file shows all 10 flashes within the window.
+    @Test func theOwnersScreensShowEveryFlashWithinTheWindow() {
+        for (screens, aimed) in [(RoomFlashSeries.screens, RoomFlashSeries.aimed), (FaintRoomSeries.screens, FaintRoomSeries.aimed)] {
+            for screen in screens { #expect(CalibrationAnalysis.screenFlashes([screen], aimed: aimed).count == 10) }
+        }
     }
 
     /// How far apart the screen files show the flashes: the median over the flashes of the latest less the earliest

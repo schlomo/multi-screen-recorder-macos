@@ -30,8 +30,10 @@ public enum CalibrationAnalysis {
     public static let flashEarliest = frameDuration
     /// How far after its aimed time a screen file's flash counts, in seconds: the owner's screens showed the flashes 16
     /// to 65 ms after their aimed times; a screen file showing them later (a starved stream) does not show when the
-    /// light came, which a camera's or the system audio's delay is measured against.
-    public static let screenFlashLatest = 0.15
+    /// light came, which a camera's or the system audio's delay is measured against. Known limit: a screen file late by
+    /// less than about this less its real lag still counts, and gives a wrong delay (in the review's lab, a window of
+    /// 0.15 s let a file 0.1 s late count 8 of 10, and a camera of 350 ms agreed on 267 ms).
+    public static let screenFlashLatest = 0.1
     /// How closely a stretch of sound must match the calibration tone's shape, 0 to 1, to be one: a microphone
     /// hearing it matches about 0.5 to 0.7, one hearing none below 0.1.
     public static let toneMatchNeeded: Float = 0.3

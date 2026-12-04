@@ -504,9 +504,10 @@ import Testing
 
     /// The review's lab: the screens light 0.02 s after each aimed time, off the ticks, the camera seeing it 0.35 s
     /// later, and the screen file showing each flash `late` s after it (a starved stream). Such a screen file shows no
-    /// flash within `screenFlashLatest`, so nothing is measured against it, never a wrong delay. (Late by 0.1 s it shows
-    /// 8 of them within it, 121 to 147 ms after their aimed times, and the camera agrees on 267 ms, not 350.)
-    @Test(arguments: [0.2, 0.3])
+    /// flash within `screenFlashLatest`, so nothing is measured against it, never a wrong delay (late by 0.1 s it shows
+    /// them 121 to 153 ms after their aimed times; with a window of 0.15 s 8 counted, and the camera agreed on 267 ms,
+    /// not 350).
+    @Test(arguments: [0.1, 0.2, 0.3])
     func aScreenFileShowingTheFlashesLateCalibratesNoCamera(late: Double) throws {
         var random = SeededRandom(seed: 9)
         let aimed = Self.aimed.map { $0 + Double.random(in: 0..<CalibrationAnalysis.frameDuration, using: &random) }

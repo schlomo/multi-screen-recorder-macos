@@ -614,7 +614,7 @@ was captured, in seconds, measured by a calibration run for a camera in
 the format it is recorded in, against the screen files' flashes: the
 screens, whose frames the host clock stamps, show a flash a frame or two
 after its aimed time, unevenly, and the camera sees what they show. A
-screen file's flash counts only up to 0.15 s after its aimed time; with
+screen file's flash counts only up to 0.1 s after its aimed time; with
 fewer than 6 flashes in the screen files, or the earliest and the latest
 screen file showing them more than 1.25 frames apart (the median over
 the flashes), no camera is calibrated. A
@@ -637,7 +637,7 @@ How much later the system audio's sound arrives than the screens'
 pictures of the same moment, in seconds, negative when earlier:
 measured by a calibration run as the median of each calibration tone's
 time in the system audio file less the time its flash appears in the
-screen files (the earliest showing it, up to 0.15 s after its aimed
+screen files (the earliest showing it, up to 0.1 s after its aimed
 time; with fewer than 6 flashes there, none is kept), kept at -100 to
 200 ms. A calibrated system audio is
 placed earlier by it as an audio input is by its audio input delay; the
