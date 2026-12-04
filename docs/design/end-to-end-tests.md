@@ -17,6 +17,8 @@ inputs appearing and vanishing, broken settings files, a full disk,
 an unwritable folder, the clock scenario set, BetterDisplay and real
 hardware.
 
+The test devices (the test camera, the audio relay, their truths and how they were made to work in the VM) have their own focused account: [vm-test-devices.md](vm-test-devices.md).
+
 Every statement about what a tool or macOS does comes from web
 research of 2026-11-13 (sources at the end) and is UNVERIFIED on this
 project's Mac, except what "Unknowns" marks as tried.

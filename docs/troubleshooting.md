@@ -41,6 +41,8 @@ One row per entry, the error text exactly as in the entry.
 | `Audio 0 - System: clock drift -1000.0 ppm, corrected +12.00 ms so far, 8.17 ms off`, then a lasting correction of about +20 ms at about 0 ppm | [The system audio is corrected by about 20 ms for good](#the-system-audio-is-corrected-by-about-20-ms-for-good) |
 | `Expectation failed: (end → 0.1) <= (asked + 1.0 / 30 → 0.09997991733333333)`, later `Expectation failed: (end → 0.16666666666666666) <= (stopped - 1 → 0.15834970800000003)` | [A camera file's end is checked against a clock reading taken before Stop](#a-camera-files-end-is-checked-against-a-clock-reading-taken-before-stop) |
 | `camera stalled: FaceTime HD Camera (the camera delivered no frame for 2 s` | [A camera stalls while another camera starts](#a-camera-stalls-while-another-camera-starts) |
+| `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
+| `503 frames decoded, 494 timed` (after a file's name; the numbers differ) | [ffprobe's key frame lines drop frames from the timing](#ffprobes-key-frame-lines-drop-frames-from-the-timing) |
 
 ## Format
 
@@ -613,3 +615,48 @@ One row per entry, the error text exactly as in the entry.
   under 1 ms (-0.49 ms at +92.8 s, 0 ms after its restart at +106.3 s);
   its three system audio files' `clockDriftCorrection` are 0, -0.0007
   and 0.0002, where recordings before had about 0.02.
+
+## The calibration scenarios fail on the VM's audio under host load
+
+- **Error:** `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`;
+  also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`,
+  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged`, and detail
+  lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms), so the audio input delay (…) is not judged`.
+- **Symptom:** `scripts/end-to-end-test --scenario calibration-fuzz` or
+  `--scenario calibration` fails or judges no microphone; the
+  calibration tones go unheard, or a microphone value is off by 20 to
+  70 ms; the scenario's `logs/system.log` shows dozens of `Audio IO
+  Overload`.
+- **Why:** [KNOWN: the runs of 2026-12-04, Europe/Berlin, host load 4 to
+  95 on 12 cores] the VM's audio stalls when the Mac is busy: 30 to 245
+  overloads in the runs that lost their tones against 0 to 19 in those
+  that heard them; the audio relay's delay steps after one (its time
+  stamps slip), or the VM's whole audio shifts mid-run, and the
+  microphone's truth moves with it. [ASSUMED: a real-time thread up to
+  1.8 s late means the host did not run the VM] the host's load. The
+  recorder scheduled every tone on time (a trace).
+  ([design/vm-test-devices.md](design/vm-test-devices.md), "Known limits".)
+- **Fix:** rerun the same seed (`--seed <n>`, from `run.log`) on an idle
+  Mac: no build, test lab, virus scan or other VM running, other
+  agents' work included.
+- **Verify:** `uptime` well below the number of cores before and after;
+  the seed's run shows no `maybe the rig's` and no shift.
+- **Observed:** 2026-12-04, 8d2cccf (`calibration-fuzz` seed 12 failed
+  as above; seeds 20261204 and 11 passed), tart with `--no-audio`; open
+  (no idle host was available to verify).
+
+## ffprobe's key frame lines drop frames from the timing
+
+- **Error:** `503 frames decoded, 494 timed`, after the file's name (the
+  numbers differ)
+- **Symptom:** the end-to-end driver's calibration checks stop on a
+  camera or screen file whose decoded frames and timed frames differ by
+  about one in 60.
+- **Why:** [KNOWN: 2026-12-04] `ffprobe -show_entries frame=pts_time -of
+  csv=p=0` ends a key frame's line with a comma, and the parser dropped
+  lines that were not a bare number.
+- **Fix:** `FfprobeFrames.times` takes each line's first field
+  (c4dd518).
+- **Verify:** `swift test --filter everyFrameOfFfprobesListHasItsTime`.
+- **Observed:** 2026-12-04, ffprobe as `scripts/install-end-to-end-tools`
+  installs it; resolved in c4dd518.
