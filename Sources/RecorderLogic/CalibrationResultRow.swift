@@ -13,9 +13,10 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case noSignal
         /// Fewer than `CalibrationAnalysis.signalsNeeded` agree.
         case disagree
-        /// A camera's picture follows the flashes at two delays (see `CalibrationAnalysis.flashSignal`).
+        /// A camera's picture follows the flashes at two delays: a reaction (a blink, a move) or a second, lagging screen.
         case flashesAtTwoDelays
-        /// The regions of a camera's picture following the flashes first do not follow them together.
+        /// The regions of a camera's picture following the flashes first do not follow them together: someone moving at
+        /// some flashes, or a camera at 10 to 15 frames per second or smoothing its frames.
         case flashesUneven
         /// The signals agree on this delay, outside what a calibration run keeps.
         case notPlausible(Double)
@@ -54,6 +55,19 @@ public struct CalibrationResultRow: Equatable, Sendable {
         }
     }
 
+    /// A camera refused before its flashes' agreement is judged (see `CalibrationAnalysis.flashSignal`): its result is
+    /// the refusal's, whatever its chosen brightness's `agreement`, which is only shown; its delay is never kept.
+    public init(source: SourceCell, refusal: CalibrationAnalysis.Refusal.Kind, agreement: CalibrationAnalysis.Agreement?, signals: Int) {
+        self.source = source
+        self.agreement = agreement
+        self.signals = signals
+        result = switch refusal {
+        case .sawNoFlash: .noSignal
+        case .atTwoDelays: .flashesAtTwoDelays
+        case .uneven: .flashesUneven
+        }
+    }
+
     /// A source none of whose signals could be looked for.
     public init(source: SourceCell, result: Result) {
         self.source = source
@@ -84,8 +98,8 @@ public struct CalibrationResultRow: Equatable, Sendable {
         case .noSignal where source.kind == .systemAudio: "heard no calibration tone"
         case .noSignal: "heard no calibration tone: is it on and can it hear the speaker?"
         case .disagree: isCamera ? "saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again" : "the calibration tones disagree: calibrate again"
-        case .flashesAtTwoDelays: "saw the flashes at two delays (a second screen or a reflection?): point it at one screen and calibrate again"
-        case .flashesUneven: "saw the flashes unevenly: keep still and calibrate again"
+        case .flashesAtTwoDelays: "saw the flashes at two delays: keep still, keep a second screen out of view and calibrate again"
+        case .flashesUneven: "saw the flashes unevenly: keep still and calibrate again; a camera at less than 30 frames per second may not calibrate"
         case .notPlausible(let delay): "not plausible (\(Self.ms(delay)) ms): calibrate again"
         case .noTonePlayed: "no calibration tone played: the sound output is not built in or wired"
         case .noPictureRecorded: "no picture recorded: calibrate again"

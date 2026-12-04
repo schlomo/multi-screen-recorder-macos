@@ -706,8 +706,11 @@ at which at least 6 of the 10 rise at least the rise needed (see flash)
 within 3 frames, halfway up within 2, to a top as far above the
 brightness just before the search window, with no frame between more
 than a quarter of the rise needed below it, and fall at least halfway
-back within 4 frames, as a flash of 0.1 s does, while at no delay more
-than 3 frames away any rises a quarter as far: where someone moves or a
+back after their top within 4 frames of the halfway frame, as a flash of
+0.1 s does (the owner's Osmo is at that limit: 23 of 790 of its single
+regions' flashes took 5 to 7 frames, and a camera falling back later
+sees no flash), while at no delay more than 3 frames away a rise passing
+these same rules reaches a quarter of their median rise: where someone moves or a
 lamp flickers, the brightness rises at other delays too, an auto-
 exposure's rebound climbs out of a dip, and a person reacting stays
 brighter longer. The delay kept, the picture delay, is the one the
@@ -727,10 +730,13 @@ needed, is at least half the strongest one's, or in the whole picture
 when it follows them as early and shows them at least as strongly. The
 camera is refused when no part of the picture follows the flashes (it
 saw no flash), when the mean of the regions kept does not follow them
-(it saw them unevenly), or when a part follows them more than 2 frames
-earlier with half its rise needed, or regions following later show them
-more strongly (it saw them at two delays): a reaction or a rebound may
-be what follows first (D94).
+(it saw them unevenly; the brightness chosen is then the strongest of
+those regions), or when a fainter follower, a part following them with
+half its rise needed, follows them more than a frame earlier, or regions
+following later show them more strongly (it saw them at two delays): a
+reaction, a blink or a rebound may be what follows first. A camera
+refused is never calibrated; its row shows how many flashes of the
+brightness chosen agree (D94).
 
 ## Calibration tone
 

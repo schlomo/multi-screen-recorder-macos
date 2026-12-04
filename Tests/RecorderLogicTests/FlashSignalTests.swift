@@ -138,7 +138,7 @@ import Testing
     @Test func noiseWithoutAFlashGivesNone() {
         let (signal, refusal, _) = CalibrationAnalysis.flashSignal(times: Self.times, regions: regions(noise: 0.02), aimed: Self.aimed)
         #expect(signal == nil)
-        #expect(refusal == CalibrationAnalysis.Refusal(result: .noSignal, seen: nil))
+        #expect(refusal == CalibrationAnalysis.Refusal(kind: .sawNoFlash, chosen: nil))
     }
 
     /// A flash keeps the screens white for `flashLength`, 3 frames: a brightening after each flash lasting 5 frames or
@@ -149,7 +149,7 @@ import Testing
         for (frame, time) in Self.times.enumerated() where Self.aimed.contains(where: { time >= $0 + 0.24 && time < $0 + 0.24 + length }) {
             for region in [20, 21, 36, 37] { frames[frame][region] += 0.05 }
         }
-        #expect(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed).refusal?.result == .noSignal)
+        #expect(CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed).refusal?.kind == .sawNoFlash)
     }
 
     /// A sheet of paper held up: every region shows a flash, and the picture brightens once in one search window, as
@@ -167,18 +167,21 @@ import Testing
 
     /// Two regions see each flash at one delay, but at 4 flashes one stays lit past it (someone leaning into the
     /// light), each at other flashes: each follows the flashes, their mean only at the 2 flashes where neither stays.
+    /// The refusal keeps the stronger region's brightness, 51's, for the row's count.
     @Test func regionsSeeingTheFlashesUnevenlyAreRefused() throws {
         var frames = regions(noise: 0.0005)
         for (index, aimed) in Self.aimed.enumerated() {
-            for (region, stays) in [(50, 6..<10), (51, 0..<4)] {
-                let (rise, length) = stays.contains(index) ? (0.12, 0.5) : (0.1, 0.1)
+            for (region, stays, rise) in [(50, 6..<10, 0.1), (51, 0..<4, 0.11)] {
+                let (rise, length) = stays.contains(index) ? (rise + 0.02, 0.5) : (rise, 0.1)
                 for (frame, time) in Self.times.enumerated() where time >= aimed + 0.1 && time < aimed + 0.1 + length { frames[frame][region] += rise }
             }
         }
         let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
         #expect(signal == nil)
-        #expect(refusal?.result == .flashesUneven, "\(why)")
-        #expect(refusal?.seen?.agreement(times: Self.times, aimed: Self.aimed)?.agreeing == 10)
+        #expect(refusal?.kind == .uneven, "\(why)")
+        let chosen = try #require(refusal?.chosen)
+        #expect(chosen.lumas == frames.map { $0[51] })
+        #expect(chosen.agreement(times: Self.times, aimed: Self.aimed)?.agreeing == 10)
     }
 
     /// Regions that keep moving rise somewhere in most search windows, but not at one delay after most flashes: a
@@ -331,7 +334,7 @@ import Testing
 
     /// A flash in 6 regions and, 0.1 or 0.15 s after it, a reaction to it in 4 others (someone moving): with a flash
     /// of 0.02 the reaction follows later and more strongly, so the flash's regions are doubtful; with one of 0.007,
-    /// below any region's rise needed, the flash follows more than `fainterFollowerLead` frames earlier and more faintly
+    /// below any region's rise needed, the flash follows more than `fainterFollowerLeadFrames` frames earlier and more faintly
     /// than the reaction. The camera saw the flashes at two delays: refused, its row showing how many of the
     /// brightness chosen agree.
     @Test(arguments: [(0.02, 0.24), (0.007, 0.24), (0.007, 0.19)])
@@ -341,8 +344,8 @@ import Testing
         lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: reaction)
         let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
         #expect(signal == nil)
-        #expect(refusal?.result == .flashesAtTwoDelays, "\(why)")
-        #expect(refusal?.seen?.agreement(times: Self.times, aimed: Self.aimed)?.agreeing == 10, "\(why)")
+        #expect(refusal?.kind == .atTwoDelays, "\(why)")
+        #expect(refusal?.chosen?.agreement(times: Self.times, aimed: Self.aimed)?.agreeing == 10, "\(why)")
     }
 
     /// A faint flash in 6 regions and, 0.12 to 0.18 s later, a stronger reaction to it in 4 others (someone
@@ -374,5 +377,35 @@ import Testing
             return frames
         }
         #expect(seeds.isEmpty, "seeds \(seeds)")
+    }
+
+    /// A flash of 0.007 in 6 regions, below any region's rise needed, and a brightening of 0.05 in 4 others after it,
+    /// at 5 flashes a frame later than at the other 5: leading it by half a frame (the frames of a screen's light
+    /// falling apart) the fainter follower is no second delay; by a frame and a half (a blink at its earliest) it is.
+    @Test(arguments: [(0.085, 0.115, false), (0.115, 0.15, true)])
+    func aFainterFollowerMoreThanAFrameEarlierIsRefused(early: Double, late: Double, refused: Bool) {
+        var frames = regions(noise: 0.0005)
+        lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: 0.007, after: 0.085)
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: early, flashes: Array(Self.aimed[..<5]))
+        lighting(&frames, regions: [20, 21, 36, 37], by: 0.05, after: late, flashes: Array(Self.aimed[5...]))
+        let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
+        #expect(refusal?.kind == (refused ? .atTwoDelays : nil), "\(why)")
+        #expect((signal == nil) == refused, "\(why)")
+    }
+
+    /// A brightening in 4 regions after each flash that rises by less than the rise needed (0.01), drops back, then
+    /// climbs to 0.014 and stays (a person moving into the light): halfway up at its first frame, it falls back only
+    /// before its top, never after it, so it follows no flash.
+    @Test func aRiseThatDipsAndStaysUpIsNoFlash() {
+        var frames = regions(noise: 0.0005)
+        for aimed in Self.aimed {
+            let start = Self.times.firstIndex { $0 >= aimed + 0.15 }!
+            for (step, rise) in [0.008, 0.0, 0.014].enumerated() { for region in [20, 21, 36, 37] { frames[start + step][region] += rise } }
+            for (frame, time) in Self.times.enumerated() where frame >= start + 3 && time < aimed + 0.65 {
+                for region in [20, 21, 36, 37] { frames[frame][region] += 0.014 }
+            }
+        }
+        let (_, refusal, why) = CalibrationAnalysis.flashSignal(times: Self.times, regions: frames, aimed: Self.aimed)
+        #expect(refusal?.kind == .sawNoFlash, "\(why)")
     }
 }
