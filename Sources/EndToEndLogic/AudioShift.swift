@@ -13,6 +13,9 @@ public enum AudioShift {
     /// The most a tone may move: half a frame, as the audio input delay's tolerance.
     public static let limit = 1.0 / 60
 
+    /// Whether the relay's largest slip (`AudioRelayLine.largestSlip`) may have moved its copies beyond `limit`.
+    public static func slipTooLarge(_ largest: Double) -> Bool { largest > limit }
+
     /// Where each sound starts, in seconds from `startsAt`: a sample at `threshold` or above after `quiet` below it.
     public static func onsets(samples: [Float], sampleRate: Double, startsAt: Double) -> [Double] {
         var found: [Double] = [], last = -Double.infinity

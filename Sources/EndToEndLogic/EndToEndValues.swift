@@ -65,7 +65,9 @@ public enum EndToEndValues {
     /// 3 frames, so a delay the recording does not apply, or applies twice, moves its flashes or clicks by more than
     /// the line-up's tolerance.
     public static let recordedFeedDelays = 0.100...0.300
-    public static let recordedRelayDelays = 0.100...0.600
+    /// The relay's from 0.25 s: the system audio carries the relay's copy of each tone too, and a copy within the
+    /// system audio delay's reach (up to 0.2 s) was saved as that delay (0.172 s for a relay of 0.171 s, seed 11).
+    public static let recordedRelayDelays = 0.250...0.600
     /// The least of a calibration scenario's checks of `kind` that must be judged, of `runs` runs, so a scenario the
     /// rig skipped proves nothing and fails: every camera run (one without a truth fails on its own); the microphone
     /// runs less 2, as the VM's audio shifted in 1 run of 6 under load (seeds 11, 12 and 20261204, 2026-12-04), and
@@ -92,6 +94,11 @@ public enum EndToEndValues {
     /// How often the probe is tried, `probeRetryWait` apart, before the scenario is not run.
     public static let probeTries = 3
     public static let probeRetryWait = 20.0
+    /// Around each of the flash helper's flashing clicks, from this much before to this much after, the test camera's feed takes
+    /// its screenshots back to back: a flash comes 0 to 60 ms after its click in the VM (2026-12-04), so its first
+    /// screenshot falls inside, and lip sync's tolerance is one frame and the largest gap reached there.
+    public static let lipSyncDenseBefore = 0.05
+    public static let lipSyncDenseAfter = 0.15
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5
     /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.
