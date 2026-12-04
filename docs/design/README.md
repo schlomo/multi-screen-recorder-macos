@@ -30,3 +30,5 @@ Suggested shape for a new design doc:
    rejected option is exactly what the next person is likely to
    propose again; naming it here saves that round-trip.
 5. **Open questions**, if any — or a pointer to where they're tracked.
+
+The end-to-end VM's test devices (test camera, audio relay, their truths): [vm-test-devices.md](vm-test-devices.md).
