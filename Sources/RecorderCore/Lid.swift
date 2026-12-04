@@ -42,7 +42,7 @@ public final class LidWatch {
         self.changed = changed
         wasClosed = lid.isClosed
         let rootDomain = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
-        guard rootDomain != 0 else { throw DeviceReadError("the power management root domain cannot be found, so the lid cannot be watched") }
+        guard rootDomain != 0 else { throw DeviceReadError("the power management root domain cannot be found, so the lid cannot be followed") }
         defer { IOObjectRelease(rootDomain) }
         let port = IONotificationPortCreate(kIOMainPortDefault)
         IONotificationPortSetDispatchQueue(port, .main)
@@ -56,7 +56,7 @@ public final class LidWatch {
             Unmanaged.passUnretained(self).toOpaque(), &notification)
         guard status == KERN_SUCCESS else {
             IONotificationPortDestroy(port)
-            throw DeviceReadError("the lid cannot be watched (IOKit error \(ErrorDetail.codeText(Int(status))))")
+            throw DeviceReadError("the lid cannot be followed (IOKit error \(ErrorDetail.codeText(Int(status))))")
         }
         self.port = port
     }

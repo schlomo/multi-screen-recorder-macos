@@ -615,16 +615,41 @@ import Testing
         }
     }
 
-    /// A chain of delays one frame apart is no agreement: 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10
-    /// and saved 4, but 2 and 4 are two frames apart; the largest group spans at most two adjacent frames.
-    @Test func aChainOfDelaysOneFrameApartDoesNotAgree() throws {
+    /// The largest group spans at most two adjacent frames, so a chain of delays one frame apart is not one agreement
+    /// (2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4): the group of 6 at 3 and 4 saves 4
+    /// frames; where the group at the lower frames is larger, it saves those.
+    @Test func theLargestGroupSpansAtMostTwoAdjacentFrames() throws {
+        let frame = CalibrationAnalysis.frameDuration
         for start in Self.starts {
-            let found = try #require(agreement(start: start, late: [2, 2, 2, 2, 3, 4, 4, 4, 4, 4]))
-            #expect(found.agreeing == 6, "start \(start): \(found)")
-            let fewer = try #require(agreement(start: start, late: [2, 2, 2, 2, 2, 3, 4, 4, 4, 4]))
-            #expect(fewer.agreeing == 6, "start \(start): \(fewer)")
-            let even = try #require(agreement(start: start, late: [2, 2, 2, 3, 3, 3, 4, 4, 4, 4]))
-            #expect(even.agreeing == 7, "start \(start): \(even)")
+            for (late, agreeing, saved) in [
+                ([2, 2, 2, 2, 3, 4, 4, 4, 4, 4], 6, 4), ([2, 2, 2, 2, 2, 3, 4, 4, 4, 4], 6, 2), ([2, 2, 2, 3, 3, 3, 4, 4, 4, 4], 7, 4),
+            ] {
+                let found = try #require(agreement(start: start, late: late))
+                #expect(found.agreeing == agreeing && abs(found.delay - Double(saved) * frame) < 1e-9 && !found.ambiguous,
+                        "start \(start), \(late): \(found)")
+            }
+        }
+    }
+
+    /// 2, 2, 2, 3, 3, 4, 4, 4 of 8 flashes found: the largest groups have 5, at 2 and at 4 frames: not 6 agreeing, refused.
+    @Test func eightFlashesFoundInAChainAreRefused() throws {
+        for start in Self.starts {
+            let found = try #require(agreement(start: start, late: [2, 2, 2, 3, 3, 4, 4, 4]))
+            #expect(found.agreeing == 5 && !CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "start \(start): \(found)")
+        }
+    }
+
+    /// Two equally large groups at different delays (2, 2, 2, 2, 3, 3 and 3, 3, 4, 4, 4, 4 frames) are no agreement, even
+    /// with 6 in each: not a value, the row says the flashes disagree, whatever the sort order.
+    @Test func twoEquallyLargeGroupsAtDifferentDelaysAreNoAgreement() throws {
+        for start in Self.starts {
+            for late in [[2, 2, 2, 2, 3, 3, 4, 4, 4, 4], [4, 4, 4, 4, 3, 3, 2, 2, 2, 2]] {
+                let found = try #require(agreement(start: start, late: late))
+                #expect(found.agreeing == 6 && found.ambiguous && !CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays),
+                        "start \(start), \(late): \(found)")
+                let row = CalibrationResultRow(source: .camera(1, name: "Camera"), agreement: found, signals: 10, range: Calibration.pictureDelays)
+                #expect(row.result == .disagree && row.keptDelay == nil)
+            }
         }
     }
 }

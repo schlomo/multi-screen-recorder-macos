@@ -624,8 +624,11 @@ One row per entry, the error text exactly as in the entry.
   lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms, the relay's stamps or the tap offset moved too), so the audio input delay (…) is not judged`.
   From e590c1c the same load shows as `microphone runs: too few judged: 0 of 2, at least 1, the rig's: run 0: …`
   and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
-  In the recording's click line-up: `the clicks of BlackHole 2ch against System audio: the rig's: the VM's audio shifted during the recording (a click of … moved by … ms from the others; the relay's stamps or the tap offset moved too), not judged`
-  with the rig's evidence, and `a click of … moved by … ms from the others, but neither the relay's stamps nor the tap offset moved: the recorder's, so judged` without it.
+  In the recording's click line-up (`<file>` is the system audio file's name, as in `recording.json`):
+  `the clicks of BlackHole 2ch against <file>: the rig's: the VM's audio shifted during the recording (a click of <file> moved by +32.2 ms from the others; the relay's stamps or the tap offset moved too), not judged`
+  or `…: the rig's: the relay's time stamps slipped up to 32.0 ms during the recording, not judged` with the rig's evidence, and
+  `the clicks of BlackHole 2ch: a click of <file> moved by +32.2 ms from the others, but neither the relay's stamps nor the tap offset moved: it may be the recorder's, so judged` without it
+  (`marks-recording.out` and `marks-recording-after.out` are the tap offset's marks before and after the recording).
 - **Symptom:** `scripts/end-to-end-test --scenario calibration-fuzz` or
   `--scenario calibration` fails or judges no test microphone; the
   calibration tones go unheard, or a test-microphone value is off by 20 to

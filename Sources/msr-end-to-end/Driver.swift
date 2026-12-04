@@ -185,6 +185,7 @@ final class Driver {
             recordingRelay = nil
             self.calibratedTapOffset = try relay.flatMap { try relayTapOffset($0, logs: logs, name: "marks-recording") }
             soundsBeforeRecording = (relay?.onsets.count ?? 0, relay?.copies.count ?? 0)
+            relay?.resetSlips()
             let helper = try ChildProcess(executable: ownExecutable, arguments: ["flash"], environment: ProcessInfo.processInfo.environment,
                                           standardOutput: logs.appending(path: "flash.out"), standardError: logs.appending(path: "flash.err"))
             try restorer.started(helper, stopSignal: SIGTERM)
@@ -303,13 +304,24 @@ final class Driver {
         if let relay {
             // Tells a VM that played nothing apart from a recording that lost what was played.
             details.append("the audio relay heard \(relay.onsets.count - soundsBeforeRecording.heard) sounds and copied \(relay.copies.count - soundsBeforeRecording.copied) during the recording")
-            let tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-recording-after")
-            recordingRelay = (relay.slips.largest, tapOffsetAfter)
-            let measured = RelayDelay.measure(onsets: Array(relay.onsets.dropFirst(soundsBeforeRecording.heard)),
-                                              copies: Array(relay.copies.dropFirst(soundsBeforeRecording.copied)))
-            details.append(String(format: "the audio relay's time stamps slipped %d times, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
-                                  relay.slips.count, relay.slips.largest * 1000, measured.spread * 1000,
-                                  tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"))
+            // Only the recording's own slips, read before the marks that follow it play.
+            let slips = relay.slips
+            var tapOffsetAfter: Double?
+            var marksFailure: String?
+            do {
+                tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-recording-after")
+            } catch let error as DriverError {
+                // No rig evidence, and the run goes on to its assertions: the tap offset counts as unmoved.
+                marksFailure = "\(error)"
+                tapOffsetAfter = calibratedTapOffset
+            }
+            recordingRelay = (slips.largest, tapOffsetAfter)
+            let sounds = relay.onsets.dropFirst(soundsBeforeRecording.heard)
+            let measured = RelayDelay.measure(onsets: Array(sounds), copies: Array(relay.copies.dropFirst(soundsBeforeRecording.heard).prefix(sounds.count)))
+            details.append(String(format: "the audio relay's time stamps slipped %d times during the recording, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
+                                  slips.count, slips.largest * 1000, measured.spread * 1000,
+                                  marksFailure.map { "unmeasured (the marks failed: \($0)), counted as no evidence" }
+                                      ?? tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"))
         }
         relay?.stop()
         relay = nil

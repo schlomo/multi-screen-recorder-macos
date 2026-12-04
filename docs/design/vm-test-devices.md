@@ -117,7 +117,7 @@ the devices' own time stamps; the relay's delay is the median of the
 differences (`RelayDelay`). The tap offset is how much later the tap
 stamps a sound than the output played it: about +21 ms, changing with
 each start of the devices, so the marks measure it before and after
-every `msr calibrate`. Neither shares anything with the recorder. A run
+every `msr calibrate` and around the recording after `calibration`. Neither shares anything with the recorder. A run
 is not judged when the relay delayed its sounds more than half a frame
 apart, or when the relay's time stamps slipped more than half a frame:
 every wrong microphone value outside the faults came with such a slip
@@ -177,16 +177,27 @@ recording fails to apply moves its flashes or clicks visibly; its relay
 delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
 
 **A shifted click in the recording is skipped only with the rig's evidence.**
-The relay runs during the recording too. A click of the system audio file
-that moved apart from the others (`movedApart`) is the rig's only when
-the relay shows it as in a calibration run (`AudioShift.rigMoved`): its
-stamps slipped beyond half a frame, or the tap offset the marks measured
-after the recording differs from the one before by more than half a
-frame (or went unheard). Then the click line-up and lip sync are not
-judged. Without that evidence the shift may be the recorder's: the click
-line-up is judged, a wrong one fails, and the run log says so. The run
-log also has the recording relay's slips, its sounds' delay spread and its
-tap offset after the recording.
+The relay runs during the recording too. Its stamps slipping beyond half
+a frame during the recording (counted from its start, not the marks
+before it) skips the click line-up and lip sync as the rig's, as in a
+calibration run. A click of the system audio file that moved apart from
+the others (`movedApart`) is the rig's too when the tap offset the marks
+measured after the recording differs from the one before by more than
+half a frame (or went unheard; a failing marks helper counts as no
+evidence): `AudioShift.rigMoved`. Without evidence the shift may be the
+recorder's: the click line-up is judged, a wrong one fails, and the run
+log says so. The run log also has the recording relay's slips, its
+sounds' delay spread and its tap offset after the recording.
+
+**Rig-skipped microphone, more runs.** In `calibration`, when the last
+calibration run's microphone is skipped on the rig's evidence (the slip
+rule, `rigMoved`, the relay copied no sound), up to 2 more runs are made
+before the recording (`EndToEndValues.extraCalibrationRuns`,
+`Scenario.Calibrates.wantsAnotherRun`), each judged like any run (a wrong
+value fails) and logged `extra run N of 2 is made before the recording`.
+If the last run is still skipped, the recording's click line-up and lip
+sync stay unjudged and the scenario fails as too few judged. Not a
+loosening: no check is dropped. The fuzz makes no extra runs.
 
 **A skip never passes.** A check the VM test devices could not judge
 (the VM's audio shifted with the rig's own evidence, the relay heard
@@ -261,8 +272,8 @@ The driver says when a problem lies with the VM test devices rather
 than the recorder; its messages call that "the rig's":
 
 - **`calibration run 0: the rig's: the VM's audio shifted mid-run (a
-  tone by -32.2 ms), so the audio input delay (saved 0.3652 s) is not
-  judged`.** A calibration tone in the recorder's own system audio file
+  tone by -32.2 ms, the relay's stamps or the tap offset moved too), so
+  the audio input delay (saved 0.3652 s) is not judged`.** A calibration tone in the recorder's own system audio file
   moved more than half a frame from its aimed time plus the tap offset,
   and the rig shows it too: the relay's stamps slipped beyond half a
   frame, or the tap offset the marks measured after the run differs from
@@ -297,8 +308,8 @@ than the recorder; its messages call that "the rig's":
   test devices if their own numbers are odd: look at the recording.
 
 Kept per run: `calibration-<n>/` (the recording), `calibration-<n>.err`,
-`marks-<n>.out`; after `calibration` also `flash.out` and
-`marks-recording.out`. A failed scenario keeps `logs/system.log`: dozens
+`marks-<n>.out`, `marks-<n>-after.out`; after `calibration` also
+`flash.out`, `marks-recording.out` and `marks-recording-after.out`. A failed scenario keeps `logs/system.log`: dozens
 of `Audio IO Overload` in a run's 25 s mean a loaded host.
 
 ## Known limits
@@ -495,9 +506,12 @@ the protocol number.
   (`systemOriginals`), the click line-up less the tap offset and the
   saved system audio delay, lip sync, and their judged counts.
 - `Driver.swift`: runs the relay through the recording after
-  `calibration`, measures `marks-recording`, logs `the audio relay
-  heard N sounds and copied M during the recording`, and gives the
-  feed the flashing clicks.
+  `calibration`, measures `marks-recording` before and
+  `marks-recording-after` after it (a failing helper there is logged and
+  counts as no rig evidence), logs `the audio relay heard N sounds and
+  copied M during the recording`, the relay's slips during the recording
+  only (`resetSlips` at its start), its sounds' delay spread and the tap
+  offset after, and gives the feed the flashing clicks.
 - `CalibrationScenarios.swift` also: `lineUpFailures` checks the
   recording's camera file by `placement` (−1 ms to
   `cameraCalibrationTolerance` after the picture delay) and its screen

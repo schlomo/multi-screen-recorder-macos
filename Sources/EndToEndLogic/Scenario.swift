@@ -99,6 +99,15 @@ public struct Scenario: Sendable {
         /// The number of the run every scenario starts with, the clean one (`Driver.calibrationRuns` builds it first).
         public static let cleanRunNumber = 0
 
+        /// Whether another calibration run is made before the recording: its last run's microphone was skipped on the
+        /// rig's evidence, so the recording would have none judged, and fewer than `EndToEndValues.extraCalibrationRuns`
+        /// were made. Each is judged like any run; if the last is still skipped, the recording's checks stay unjudged
+        /// and fail as too few judged.
+        public func wantsAnotherRun(lastMicrophoneSkipped: Bool, extraRuns: Int) -> Bool {
+            guard case .thenRecords = self else { return false }
+            return lastMicrophoneSkipped && extraRuns < EndToEndValues.extraCalibrationRuns
+        }
+
         /// Whether a refused value fails the run: always when the recording needs it, in the fuzz only on its clean run.
         public func failsOnRefusal(runNumber: Int) -> Bool {
             switch self {

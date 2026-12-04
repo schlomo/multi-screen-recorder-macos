@@ -17,6 +17,15 @@ import Testing
                           remove: { _, info in calls.removed.append(info) })
     }
 
+    @Test func aFailedRegistrationIsAnErrorTheCallerSees() {
+        let calls = Registrations()
+        let error = #expect(throws: DeviceReadError.self) {
+            _ = try ScreenChangeWatch(changed: {}, register: { _, _ in .failure }, remove: { _, info in calls.removed.append(info) })
+        }
+        #expect(error?.description.hasPrefix("the screen changes cannot be followed") == true, "\(String(describing: error))")
+        #expect(calls.removed.isEmpty)
+    }
+
     @Test func aWatchLetGoWithoutCancelTakesItsCallbackBack() throws {
         let calls = Registrations()
         var watch: ScreenChangeWatch? = try watch(calls)

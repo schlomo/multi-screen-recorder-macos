@@ -502,10 +502,13 @@ public enum CalibrationAnalysis {
     public struct Agreement: Equatable, Sendable {
         public var delay: Double
         public var agreeing: Int
+        /// Another group as large agrees on a different delay: no delay is one the signals agree on (`accepts` says no).
+        public var ambiguous: Bool
 
-        public init(delay: Double, agreeing: Int) {
+        public init(delay: Double, agreeing: Int, ambiguous: Bool = false) {
             self.delay = delay
             self.agreeing = agreeing
+            self.ambiguous = ambiguous
         }
     }
 
@@ -519,10 +522,15 @@ public enum CalibrationAnalysis {
     }
 
     /// As `delay(of:aimed:within:)`, but a group's members all lie within `span` of each other, from its lowest to its
-    /// highest: a chain of delays each within the window of the next is no agreement.
+    /// highest: a chain of delays each within the window of the next is no agreement, and two largest groups at
+    /// different delays are `ambiguous`.
     public static func delay(of signals: [Double], aimed: [Double], spanningAtMost span: Double) -> Agreement? {
         let delays = aimed.compactMap { delay(of: signals, after: $0) }.sorted()
-        return largest(of: delays.map { lowest in delays.filter { $0 >= lowest && $0 - lowest <= span } })
+        let groups = delays.map { lowest in delays.filter { $0 >= lowest && $0 - lowest <= span } }
+        guard var agreement = largest(of: groups) else { return nil }
+        let largestGroups = groups.filter { $0.count == agreement.agreeing }
+        agreement.ambiguous = largestGroups.contains { $0[$0.count / 2] != agreement.delay }
+        return agreement
     }
 
     private static func largest(of groups: [[Double]]) -> Agreement? {
@@ -538,6 +546,6 @@ public enum CalibrationAnalysis {
 
     /// Whether a value is kept: `signalsNeeded` agreeing, its delay within `range`.
     public static func accepts(_ agreed: Agreement, within range: ClosedRange<Double>) -> Bool {
-        agreed.agreeing >= signalsNeeded && range.contains(agreed.delay)
+        agreed.agreeing >= signalsNeeded && !agreed.ambiguous && range.contains(agreed.delay)
     }
 }

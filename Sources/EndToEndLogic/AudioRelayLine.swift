@@ -100,6 +100,12 @@ public struct AudioRelayLine: Sendable {
         noiseState = state
     }
 
+    /// Starts the count of slips and the largest step again.
+    public mutating func resetSlips() {
+        slips = 0
+        largestSlip = 0
+    }
+
     /// Counts a slip when the block does not start at `next`; where the following block should start.
     private mutating func check(_ time: Double, against next: Double?, frames: Int) -> Double {
         if let next, abs(time - next) > Self.slipTolerance {

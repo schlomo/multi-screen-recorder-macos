@@ -192,4 +192,15 @@ import Testing
         #expect(Scenario.Calibrates.thenRecords.failsOnRefusal(runNumber: 0))
         #expect(Scenario.Calibrates.thenRecords.failsOnRefusal(runNumber: 1))
     }
+
+    /// The `calibration` scenario makes up to 2 more runs while its last run's microphone was skipped on the rig's
+    /// evidence, so the recording has a judged one; the fuzz never does.
+    @Test func aRecordingScenarioRepeatsARunWhoseMicrophoneTheRigSkippedUpToTwice() {
+        let records = Scenario.Calibrates.thenRecords
+        #expect(!records.wantsAnotherRun(lastMicrophoneSkipped: false, extraRuns: 0))
+        #expect(records.wantsAnotherRun(lastMicrophoneSkipped: true, extraRuns: 0))
+        #expect(records.wantsAnotherRun(lastMicrophoneSkipped: true, extraRuns: 1))
+        #expect(!records.wantsAnotherRun(lastMicrophoneSkipped: true, extraRuns: 2))
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnotherRun(lastMicrophoneSkipped: true, extraRuns: 0))
+    }
 }

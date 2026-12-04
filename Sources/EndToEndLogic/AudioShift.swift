@@ -1,7 +1,8 @@
-/// Whether the VM's audio shifted during a calibration run: each calibration tone the system audio carries should
+/// Whether the VM's audio shifted during a calibration run or a recording: each calibration tone or click the system audio carries should
 /// start at its aimed time plus the tap offset, as the tap and the system audio stamp alike (+21.1 to +21.4 ms
 /// against +21.2 to +21.5 ms, 2026-12-04); under load both moved by 32 and 61 ms mid-run, and the audio input
-/// delay's truth with them.
+/// delay's truth with them. `rigMoved` says whether the rig's own evidence (the relay's stamps, the tap offset after)
+/// shows it too, which is when a shifted tone or click is the rig's and not the recorder's.
 public enum AudioShift {
     /// The loudness a tone's start reaches, and how long before it the system audio stays below it.
     static let threshold: Float = 0.05

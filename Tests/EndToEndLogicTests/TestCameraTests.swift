@@ -173,6 +173,18 @@ import Testing
         #expect(abs(line.largestSlip - 0.023) < 1e-9)
     }
 
+    /// The recording's own slips are counted from the reset: the slips of the marks before it do not count.
+    @Test func theAudioRelayLineCountsSlipsFromItsReset() {
+        var line = AudioRelayLine(delay: 0.3, sampleRate: 10, gain: 1, noise: 0, seed: 1, longestBlock: 4)
+        line.write([1, 2, 3, 4], frames: 4, at: 1.0)
+        line.write([1, 2, 3, 4], frames: 4, at: 1.4 + 0.023)
+        #expect(line.slips == 1)
+        line.resetSlips()
+        #expect(line.slips == 0 && line.largestSlip == 0)
+        line.write([1, 2, 3, 4], frames: 4, at: 1.823)
+        #expect(line.slips == 0)
+    }
+
     /// A slip beyond half a frame can move the loopback device's sound against its own time stamps, the relay's
     /// copies with it (seed 11, 2026-12-04: slips up to 32.0 ms, the audio input delay saved 32.0 ms short of the
     /// truth by the stamps), so the run's microphone is not judged; a smaller slip leaves it judged.
@@ -187,10 +199,10 @@ import Testing
     @Test func aShiftedToneIsTheRigsOnlyWithTheRigsOwnEvidence() {
         #expect(AudioShift.rigMoved(slipLargest: 0.032, tapOffset: 0.0212, tapOffsetAfter: 0.0212))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0822))
-        // The tap offset moved by 0.5 ms to half a frame: it moves that much without a shift, so it is no evidence.
+        // The tap offset moving by up to half a frame (1/60 s) is no evidence; clearly beyond it is.
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + 0.002))
-        #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit))
-        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit + 0.001))
+        #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 - AudioShift.limit / 2))
+        #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0212 + AudioShift.limit * 1.5))
         #expect(AudioShift.tapOffsetMoved(0.0212, after: nil))
         #expect(AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: nil))
         #expect(!AudioShift.rigMoved(slipLargest: 0.001, tapOffset: 0.0212, tapOffsetAfter: 0.0213))

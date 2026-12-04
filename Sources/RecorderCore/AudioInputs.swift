@@ -111,7 +111,7 @@ public final class AudioInputWatch {
             let status = AudioObjectAddPropertyListenerBlock(systemObject, &address, .main, block)
             guard status == noErr else {
                 cancel()
-                throw DeviceReadError("changes of the audio devices cannot be watched (Core Audio error \(ErrorDetail.codeText(Int(status))))")
+                throw DeviceReadError("changes of the audio devices cannot be followed (Core Audio error \(ErrorDetail.codeText(Int(status))))")
             }
             listeners.append((address, block))
         }

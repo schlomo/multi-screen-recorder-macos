@@ -102,6 +102,9 @@ public enum EndToEndValues {
     /// The widest spacing of those screenshots lip sync judges with: measured 68 to 78 ms (2026-12-04); a wider one is
     /// not judged, as its window would hide a fault.
     public static let lipSyncSpacingLimit = 0.1
+    /// How many more calibration runs `calibration` makes before its recording while its last run's microphone is skipped
+    /// on the rig's evidence (`Scenario.Calibrates.wantsAnotherRun`).
+    public static let extraCalibrationRuns = 2
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5
     /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.

@@ -345,7 +345,7 @@ is 1/30 s.
 | `flashEarliest` | 1 frame before (flashes) | no camera sees a flash before a screen shows it; a page moving just before a flash once outbid it |
 | `signalsNeeded` | 6 of 10 | a majority a chance group cannot reach; the Osmo's microphone wanders by tens of ms within a run |
 | `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals against times off the ticks: a camera's flashes against the aimed times (its following delay), and the system audio measured against the screen files. Frames sit on 1/30 s ticks and the flashes do not, so one delay is found up to a frame early or late |
-| `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on ticks: two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start; a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now 6 agree) |
+| `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on ticks: two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start; a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now the largest group, 3 and 4, has 6 and still saves 4 frames: it is calibrated, as the largest group is the delay; the lower group of 5 does not win). Two largest groups of equal size at different delays (2, 2, 2, 2, 3, 3, 4, 4, 4, 4 frames: 6 at 2 and 3, 6 at 3 and 4) are no agreement, `Agreement.ambiguous`: the row shows the flashes disagree (`saw too few flashes at one delay`) and nothing is saved, whatever the sort order. Only a camera's agreement has this rule; the system audio and the microphones keep the lowest of equal groups |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
 | `Calibration.pictureDelays` | 0 to 400 ms | a camera's frames wait at most this long for their tick |
@@ -581,7 +581,8 @@ Calibrations saved before round 6 are about 20 to 31 ms too long and
 should be measured again. A live calibration on the owner's Mac at 15:13
 on 2026-12-04 (BRIO 33 ms, Osmo 167 ms, system audio -33 ms, three
 microphones; the clap test of 4 claps, above) measured on the screen-file
-reference.
+reference; it predates the 1.25-frame window and the span rule, so the
+live agree counts on the current rule are not measured.
 
 ### C. Hypotheses, proved and disproved
 
