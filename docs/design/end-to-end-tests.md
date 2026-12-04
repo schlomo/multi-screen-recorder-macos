@@ -147,7 +147,12 @@ the release before it and a local build alike; with those stopped the
 release passed 3 runs of 3 (`docs/troubleshooting.md`, "The end-to-end
 tests fail at a mode switch on a busy Mac"). This qualifies "Why the
 VM" below: the VM avoids the hosted runner's contention only while the
-Mac itself is idle.
+Mac itself is idle. `scripts/end-to-end-test` therefore runs
+`msr-end-to-end wait-for-quiet-host` before `tart clone`: it waits up to
+600 s for a 1-minute load of at most 6, else says `not run: host busy`
+and exits 3, neither a pass nor a fail; the calibration scenarios also
+probe the VM's audio first ([vm-test-devices.md](vm-test-devices.md),
+"How to run it").
 
 Per run, `scripts/end-to-end-test --scratch-folder <folder>`: builds the
 app and the driver on the Mac, clones a throwaway VM from
@@ -388,9 +393,10 @@ the history of how they were found. The recording that follows
 `calibration` checks the line-up in its files too: the test camera's
 flashes against the screen file's within a frame, the test microphone's
 clicks against the system audio's less the tap offset and the saved
-system audio delay within a frame, each file carrying the value the
-last run saved, and lip sync; its last run draws delays of at least 3
-frames, so a delay not applied shows. A check the test devices could
+system audio delay within half a frame, each file carrying the value the
+last run saved, the camera file against the feed's stamps, and lip sync
+by the feed's first sight of each flash; its last run draws delays of
+at least 3 frames, so a delay not applied shows. A check the test devices could
 not judge is skipped, and too few judged fails the scenario (`too few
 judged: …`, `EndToEndValues.leastJudged`). Each run deletes
 the calibration file first, runs `msr --debug calibrate --unattended`
