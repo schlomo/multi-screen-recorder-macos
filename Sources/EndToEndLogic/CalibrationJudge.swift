@@ -95,13 +95,29 @@ public enum PictureDelayTruth {
         feedFrames.compactMap { number in counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] } }
     }
 
-    /// The median over the feed frames of where the camera file first shows each (`frameTimes`) less its stamp
-    /// (`stamps`, alike in order, on the same clock); nil when the file shows none.
-    public static func placement(ofFeedFrames feedFrames: [Int], stamps: [Double], counters: [Int?], times: [Double]) -> Double? {
-        let offsets = zip(feedFrames, stamps).compactMap { number, stamp in
+    /// For each feed frame, where the camera file first shows it (`frameTimes`) less its stamp (`stamps`, alike in
+    /// order, on the same clock); nil for one the file never reaches.
+    public static func placements(ofFeedFrames feedFrames: [Int], stamps: [Double], counters: [Int?], times: [Double]) -> [Double?] {
+        zip(feedFrames, stamps).map { number, stamp in
             counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] - stamp }
-        }.sorted()
-        return offsets.isEmpty ? nil : offsets[offsets.count / 2]
+        }
+    }
+
+    /// The first flash whose feed frame (`placements`) does not lie from its stamp less the picture delay to one frame
+    /// later, as a frame waits for the next tick of the recording, and a millisecond earlier for rounding; nil when
+    /// every one does. Each flash is judged against its own stamp, no other file's.
+    public static func placementFailure(_ placements: [Double?], pictureDelay: Double) -> String? {
+        guard !placements.isEmpty else { return "no flash's feed frame to place" }
+        for (index, placement) in placements.enumerated() {
+            let which = "flash \(index + 1) of \(placements.count)"
+            guard let placement else { return "\(which): its feed frame not found by its frame counter" }
+            let placed = placement + pictureDelay
+            if placed < -0.001 || placed > EndToEndValues.cameraCalibrationTolerance {
+                return String(format: "%@: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 0 to one frame",
+                              which, placed * 1000)
+            }
+        }
+        return nil
     }
 }
 

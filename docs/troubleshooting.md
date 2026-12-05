@@ -755,3 +755,8 @@ One row per entry, the error text exactly as in the entry.
   47455961578 on 3aace02).
 - **Observed:** 2026-12-04, Xcode 26.6 on the hosted macos-26 runner;
   resolved by the fix.
+- **Next time:** CI runs the tests through `scripts/test-with-snapshots`,
+  which keeps memory and process snapshots and, from 9 minutes on, stack
+  samples of the test processes in the `unit-tests-junit` artifact's
+  `snapshots/` folder, uploaded after a timeout too: read the samples
+  first.

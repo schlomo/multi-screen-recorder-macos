@@ -58,6 +58,11 @@ a real-time wait miss their bounds. Code that blocks a pool thread on
 work that itself needs a pool thread (an `AVAssetReader` read) runs on
 a dispatch thread, or the run can hang
 ([troubleshooting.md](troubleshooting.md)).
+CI runs them through `scripts/test-with-snapshots <folder>
+<scripts/test arguments>`, which writes memory and process snapshots
+every 20 seconds and, from 9 minutes on, stack samples of the test
+processes into the `unit-tests-junit` artifact (`snapshots/`), kept
+after a timeout too: a hang names its own cause.
 
 The end-to-end tests are a manual step, not in the pipeline
 (D67): `scripts/end-to-end-setup` builds a tart VM once (needs `tart`

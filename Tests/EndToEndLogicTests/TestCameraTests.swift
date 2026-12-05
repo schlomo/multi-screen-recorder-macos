@@ -449,15 +449,27 @@ import Testing
         #expect(tally.lines == ["audio input noise: 0 right, 0 refused, 1 wrong", "camera dark: 1 right, 1 refused, 0 wrong"])
     }
 
-    /// Where the camera file shows each flash's feed frame against where the feed stamped it: the median of the
-    /// differences, each frame paired by its number, so a frame the counter never shows drops out and moves no other.
+    /// Where the camera file shows each flash's feed frame against where the feed stamped it, each frame paired by its
+    /// number: a frame the counter never shows is placed at the first later one, a frame the file never reaches at nil.
     @Test func eachFeedFrameIsPlacedAgainstItsOwnStamp() {
         let counters: [Int?] = [10, 11, nil, 13, 14, 15]
         let times = [1.0, 1.0333, 1.0667, 1.1, 1.1333, 1.1667]
-        let placed = PictureDelayTruth.placement(ofFeedFrames: [11, 12, 15], stamps: [0.9333, 0.9667, 1.0667],
-                                                 counters: counters, times: times)
-        #expect(placed.map { abs($0 - 0.1) < 1e-9 } == true, "frame 12 shown first as 13: 1.1 less 0.9667, the median of 0.1, 0.1333, 0.1")
-        #expect(PictureDelayTruth.placement(ofFeedFrames: [99], stamps: [5], counters: counters, times: times) == nil)
+        let placed = PictureDelayTruth.placements(ofFeedFrames: [11, 12, 15, 99], stamps: [0.9333, 0.9667, 1.0667, 5],
+                                                  counters: counters, times: times)
+        #expect(placed.map { $0.map { Int(($0 * 10_000).rounded()) } } == [1000, 1333, 1000, nil], "frame 12 shown first as 13: 1.1 less 0.9667")
+    }
+
+    /// Every flash's feed frame must lie from its stamp less the picture delay to one frame later: one outside, or one
+    /// the file never shows, fails the recording and is named.
+    @Test func everyFlashIsJudgedAgainstItsStamp() {
+        let frame = EndToEndValues.cameraCalibrationTolerance
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.12, 0.1333], pictureDelay: -0.1) == nil)
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1 + frame + 0.01, 0.1], pictureDelay: -0.1)
+            == String(format: "flash 2 of 3: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 0 to one frame", (frame + 0.01) * 1000))
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.09], pictureDelay: -0.1)
+            == "flash 2 of 2: its feed frame lies -10.0 ms from where the feed stamped it less the picture delay, outside 0 to one frame")
+        #expect(PictureDelayTruth.placementFailure([0.1, nil], pictureDelay: -0.1) == "flash 2 of 2: its feed frame not found by its frame counter")
+        #expect(PictureDelayTruth.placementFailure([], pictureDelay: 0) == "no flash's feed frame to place")
     }
 
     /// A check the rig skipped is no pass: below the least judged, the scenario fails and names the skips.

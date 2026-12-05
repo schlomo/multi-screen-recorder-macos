@@ -124,14 +124,18 @@ every wrong microphone value outside the faults came with such a slip
 (appendix C, 22).
 
 **The recording after `calibration`** lines up its files by the saved
-values: the test camera's flashes against the screen file's within a
-frame, the test microphone's clicks against the system audio's, less
+values: the test microphone's clicks against the system audio's, less
 the tap offset and the saved system audio delay, within half a frame.
 That proves each delay is applied as saved, not that the saved system
 audio delay is true: nothing in the VM can judge that. The camera file
-is also placed by the feed's stamps: each flash's feed frame, less its
-stamp and the picture delay, must lie from 1 ms early to one frame late
-(a frame shows from the first tick at or after it). **Lip sync**: the
+is judged by the feed's stamps, every flash on its own: each flash's
+feed frame, less its stamp and the picture delay, must lie from 1 ms
+early to one frame late (a frame shows from the first tick at or after
+it), and a flash whose feed frame the file never shows fails. The
+screen file is judged by bound 2. The test camera's flashes against
+the screen file's are only reported: the screen file's lag moves by up
+to a frame from flash to flash, on the owner's Mac as in the VM
+(appendix C, 25), so neither file is judged against the other. **Lip sync**: the
 test camera's flashes less the test microphone's clicks must lie within
 a frame above and a frame plus the screenshots' spacing below the
 physical offset (the feed's first sight of a flash can only be late):
@@ -345,8 +349,6 @@ of `Audio IO Overload` in a run's 25 s mean a loaded host.
 - **Some fault-free runs stay red** (fail closed, not `not run`;
   open): the VM's audio shifted mid-run at a load the gates passed, or
   a recording's audio came out silent, the recorder not ruled out.
-- **The camera against the screen fails sometimes fault-free**, about
-  100 ms off: open, not loosened (appendix C, 25).
 - **The tap offset is known only for the Apple Virtual Sound Device.**
 - **The recorder's system audio delay is not judged in the VM**, only
   applied as saved. The system audio carries every click twice, the
@@ -541,9 +543,10 @@ the protocol number.
   only (`resetSlips` at its start), its sounds' delay spread and the tap
   offset after, and gives the feed the flashing clicks.
 - `CalibrationScenarios.swift` also: `lineUpFailures` checks the
-  recording's camera file by `placement` (−1 ms to
+  recording's camera file by `placementFailure`, every flash (−1 ms to
   `cameraCalibrationTolerance` after the picture delay) and its screen
-  file by bound 2; `audioBusy(before:)` is the VM audio probe, a clean
+  file by bound 2, and reports the camera against the screen;
+  `audioBusy(before:)` is the VM audio probe, a clean
   relay for `probeSeconds` (3 s), up to `probeTries` (3) times
   `probeRetryWait` (20 s) apart.
 - `QuietHost.swift`: `msr-end-to-end wait-for-quiet-host`, run by
@@ -588,9 +591,9 @@ the protocol number.
   than `probeSlipLimit`, 1, slips); `RunTally.notRun` and its verdict
   `N of M scenarios not run: host busy` (exit 3 only when nothing
   failed).
-- `CalibrationJudge.swift`'s `PictureDelayTruth.placement`: the median
-  of the camera file's frame time of each flash's feed frame less its
-  stamp.
+- `CalibrationJudge.swift`'s `PictureDelayTruth.placements`: the camera
+  file's frame time of each flash's feed frame less its stamp;
+  `placementFailure` names the first flash outside the bound.
 - `RecordedCalibration.swift`: the values the recording after
   `calibration` is checked with, the last run's own pair only.
 - `SceneEffect.swift`, `CameraPicture.swift` (where a held picture
@@ -641,7 +644,7 @@ entitlements.
 | 22 | A relay slip over half a frame means the test microphone's truth is off | **supported; ruled in (bdde731)** | All 6 wrong values outside faults came with slips of 24.6–104.6 ms; the fault e fuzz run slipped 32.0 ms and saved 32.0 ms short; fault c's wrong values (slips 0–12.3 ms) were still caught. 28 right values would have been skipped; too few judged guards coverage. The architect accepted it: the evidence is the relay's own stamps. |
 | 23 | Back-to-back screenshots around every click disturb the VM's audio | **supported** | They moved the system audio's clicks by +119 and +173 ms in 2 of 3 runs; since 482fb03 only around the flashing clicks. |
 | 24 | The recorded run's relay copy can pass as the system audio delay | **proved** | At a relay delay of 0.171 s the copy was saved as the system audio delay (0.172 s, seed 11); its window reaches up to 0.2 s. Since 9f1ee02 the recorded run's relay is 0.25–0.6 s. |
-| 25 | The camera against the screen in the recording fails fault-free by chance | **open** | About −100 ms (seed 11, fault f seed 12), placement 0. Causes: the frame tick placement (0–1 frame), the screen file's lag moving −16 to +34 ms between calibration and recording, the saved delay rounded to frames. Proposed, not adopted (it loosens a check, the owner's call): correct by the lag change and allow 2 frames. |
+| 25 | The camera against the screen in the recording fails fault-free by chance | **settled 2026-12-05: judged against the truth instead** | About −100 ms (seed 11, fault f seed 12), placement 0. Causes: the frame tick placement (0–1 frame), the screen file's lag moving −16 to +34 ms between calibration and recording, the saved delay rounded to frames. On the owner's Mac (2026-12-05, two live runs) the screen files lag the aimed flashes by +17 to +57 ms, changing per flash, and the BRIO against the screen files reads 33 or 67 ms by flash: one frame of noise is screen capture's, not the VM's. The owner's ruling: each file is judged against the truth (every flash's feed frame against its stamp, the screen file by bound 2), the camera against the screen only reported (decisions.md, "Each file against the truth"). |
 | 26 | Silent recordings (−91 dB peak) are the VM's load | **open** | 3 of about 30 recordings; the VM's log "HALC_ProxyIOContext::IOWorkLoop: skipping cycle due to overload". The recorder is not ruled out; the relay counter (fc022c1) will tell. Such runs stay red (the architect's ruling). |
 
 ## D. Ruled out: do not try these again

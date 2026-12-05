@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Runs scripts/test and writes snapshots of what the machine is doing, so a run
+# that hangs or is cut off by a time limit names its own cause.
+set -euo pipefail
+
+me="scripts/test-with-snapshots"
+usage="Runs scripts/test with the arguments after the folder and writes into
+the folder: snapshots.txt, memory and the busiest processes every 20 seconds,
+and from 9 minutes on (longer than a whole test run on CI) a stack sample of
+each test process every 2 minutes, sample-<seconds>-<pid>.txt. Exits as
+scripts/test does.
+  $me <folder> [scripts/test arguments]
+  $me --help     prints this, also -h"
+if [[ ${1-} == -h || ${1-} == --help ]]; then
+    echo "$usage"
+    exit 0
+fi
+folder=${1:?"$me: needs a folder, see $me --help"}
+shift
+for tool in sample vm_stat top pgrep; do
+    command -v "$tool" >/dev/null || { echo "$me: $tool is not on the PATH" >&2; exit 1; }
+done
+mkdir -p "$folder"
+
+snapshot_every=20
+samples_from=540
+sample_every=120
+
+(
+    trap 'kill $! 2>/dev/null; exit 0' TERM
+    elapsed=0
+    while true; do
+        {
+            echo "=== $(date -u +%T) UTC, ${elapsed} s"
+            vm_stat
+            top -l 1 -o cpu -n 10 -stats pid,command,cpu,mem,threads,state
+        } >> "$folder/snapshots.txt" 2>&1
+        if (( elapsed >= samples_from && (elapsed - samples_from) % sample_every == 0 )); then
+            for pid in $(pgrep -f swiftpm-testing-helper || true); do
+                sample "$pid" 3 -mayDie -file "$folder/sample-$elapsed-$pid.txt" >/dev/null 2>&1 \
+                    || echo "sample of $pid failed (it may have ended)" >> "$folder/snapshots.txt"
+            done
+        fi
+        sleep "$snapshot_every" &
+        wait $!
+        elapsed=$((elapsed + snapshot_every))
+    done
+) &
+watcher=$!
+trap 'kill "$watcher" 2>/dev/null; true' EXIT
+
+"$(dirname "$0")/test" "$@"

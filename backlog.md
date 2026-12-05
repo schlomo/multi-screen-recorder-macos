@@ -20,16 +20,25 @@ end-to-end suite 15 of 15 on 2e765b4. At f735932 it was 14 of 15,
 audio file shows all 10 tones where aimed, but the VM's BlackHole ran
 neither way: the relay copied nothing into it and the recorder's
 BlackHole input delivered no buffer, "no audio started"; fail closed
-by ruling). Open for the owner: camera against screen in the
-recording fails some fault-free VM runs at one flash (-66.7 ms twice,
-the camera's placement right at every flash), because it judges the
-worst flash against the screen file's uneven lag; options: judge the
-median within one frame (the architect's recommendation), allow 2
-frames, or keep it. Also open: a live "Full calibration…" on the
-owner's Mac on the 1.25-frame span and tie rules (agree counts not yet
-measured live); why the VM's BlackHole sometimes stalls both ways
-(rig, not recorder: a VM audio engine issue to chase with the relay's
-heard and copied counts).
+by ruling). On 2026-12-05 the owner ruled "each file against the
+truth" (decisions log): the recording's camera file judged by every
+flash's feed frame against its stamp, the camera against the screen
+only reported; with it `scripts/test-with-snapshots` keeps CI's hang
+diagnostic for good. Two live `msr --debug calibrate --unattended`
+runs on the owner's Mac (17:19 and 17:21 Europe/Berlin, build
+8c63e33): Osmo camera 167 ms both, BRIO camera 67 then 33 ms (its
+delay near half a frame between the two), Razer 19 ms, BRIO mic
+33 ms, system audio −32/−34 ms; the Osmo mic 579 ms, then refused: its
+tones slid 659 → 576 ms over 12 s (the recorder's drift correction
+−0.5 ms, so the device's own settling [CONJECTURE]). Next: three more
+live runs a few minutes apart to see whether such settling repeats,
+then a design for the owner (no device-specific code, the owner: "the
+app should be flexible for this kind of problems"): a source whose
+tones slide steadily gets more flashes and tones, up to a limit, and
+only its settled last ten are judged; and whether recordings need the
+same. Then the end-to-end suite on the new head. Also open: why the
+VM's BlackHole sometimes stalls both ways (rig, not recorder: a VM
+audio engine issue to chase with the relay's heard and copied counts).
 
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are
