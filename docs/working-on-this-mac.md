@@ -48,13 +48,19 @@ Testing, `swift test`), including those that run `msr settings`,
 hoc), `scripts/smoke-test` runs the bundled `msr` safely, and
 `scripts/sign-app` re-signs and zips it (`SIGNING_IDENTITY=-` signs ad
 hoc, for a local check only), and `scripts/install-app` installs it (see
-below). On CI's 3-core runner the tests share 3 threads of Swift's
-cooperative pool: a test that computes for seconds without suspending
-goes into the serialized suite `Simulations` (in `RecorderLogicTests`),
-and no test or code blocks a pool thread on another thread's progress
-(an `AVAssetReader` read runs on a dispatch thread), or the
-real-time-bounded tests miss their bounds and the run can hang
-([troubleshooting.md](troubleshooting.md)). The end-to-end tests are a manual step, not in the pipeline
+below).
+
+On CI's 3-core runner the tests share 3 threads of Swift's cooperative
+pool. A test that computes for seconds without suspending goes into
+the serialized suite `Simulations` in `RecorderLogicTests` (`extension
+Simulations { @Suite struct …Tests { … } }`), or the tests bounded by
+a real-time wait miss their bounds. Code that blocks a pool thread on
+another thread's progress (an `AVAssetReader` read) runs on a dispatch
+thread; test helpers may block only where fewer run at once than the
+pool has threads (serialized suites), or the run can hang
+([troubleshooting.md](troubleshooting.md)).
+
+The end-to-end tests are a manual step, not in the pipeline
 (D67): `scripts/end-to-end-setup` builds a tart VM once (needs `tart`
 and `packer` on the `PATH`), and `scripts/end-to-end-test
 --scratch-folder <folder>` builds the app and the driver, runs the

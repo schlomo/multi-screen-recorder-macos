@@ -707,10 +707,11 @@ Still open from D34: what AGC does and whether it is on in auto mode;
   156.6 s and 104.5 s), each time while simulation suites held the
   cooperative pool. Re-deferred on 2026-12-05 (the architect's): with
   the simulation suites serialized in `Simulations` it passed after
-  38.1 s, of which about 28 s is the start every test pays (run
+  38.1 s, most of it a start of about 28 s that tests outside the
+  serialized suites took in that run (run
   47460931065). New trigger: revisit when it fails on CI while
-  `Simulations` holds one thread at most, or with any change to the
-  guide track feed.
+  `Simulations` holds one thread at most (as on every run since
+  577afd5), or with any change to the guide track feed.
 
 - **A new app name.** With audio only (queued item 1a) "Multi Screen
   Recorder" can be a misnomer; the owner accepts that (2026-11-16):
@@ -983,11 +984,6 @@ Still open from D34: what AGC does and whether it is on in auto mode;
   the problem report form, the contributor clause. Reviews: one top
   tier, three delta rounds. Leftovers, kept here until they land:
   - `Recorder.stopping` is never emptied (harmless; item 4).
-  - Test harness: on GitHub's runner a 150 ms delayed task ran 13 s
-    late, likely `Process.waitUntilExit()` in `CommandTests` holding
-    the cooperative pool [CONJECTURE]; move those waits off the pool
-    (item 4). Landed in PR #14 (`Tests/CommandTests/Support.swift`
-    waits through a termination handler).
   - The live telling of display and audio failures in `Recorder` has
     no unit test (`Recorder` is not built in any test); verified only
     live (item 4's `DisplayCapture` stand-in).

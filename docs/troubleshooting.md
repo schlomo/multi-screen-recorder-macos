@@ -191,7 +191,8 @@ One row per entry, the error text exactly as in the entry.
   simulations hold it past 30 s; the three tests were not made to fail
   locally, whose pool has 12 threads.
 - **Fix:** the two simulation suites run serialized
-  (`@Suite(.serialized)`), so they hold at most two pool threads; the
+  (`@Suite(.serialized)`; since PR #37 inside the serialized suite
+  `Simulations`, see below), so they hold at most two pool threads; the
   three ticker tests' stand-in writer becomes ready on an event (after
   refusing four times, each test asserting all four refusals, of which
   at most one comes before its drain), so none depends on a task being scheduled
@@ -294,8 +295,8 @@ One row per entry, the error text exactly as in the entry.
   `AudioDelayInvariantTests` 55 s, `ClockDriftTrackerTests` 14 s,
   `ClockDriftCorrectionTests` 10 s and `AudioSyncCaseTests` 6 s.
   [KNOWN: run 47458521231 on 7586fb7] yielding after each of its seeds,
-  the invariant harness's remedy, was not enough: ticker tests that do
-  nothing took 91 s, `GuideTrackFeedTests.theLastMixWaitsForSamplesThatComeLate`
+  the invariant harness's remedy, was not enough: ticker tests that wait
+  for nothing took 91 s, `GuideTrackFeedTests.theLastMixWaitsForSamplesThatComeLate`
   failed after 104.5 s, and `restlessRegionsGiveNoDelay` failed with
   `Time limit was exceeded: 180.000 seconds`. [ASSUMED: from those
   times] with the five suites' 442 cases queued, a yield hands the
@@ -303,10 +304,11 @@ One row per entry, the error text exactly as in the entry.
   nested in one serialized suite, `Simulations`, so together they hold
   one pool thread and the real-time-bounded tests keep the other two;
   every test, seed and bound kept. The two clock drift suites' own
-  `.serialized`, the fix of the PR #19 entry above, is folded into it. This revises the ruling above against serializing the
-  invariants (then 294.6 s on CI in parallel): [KNOWN: run 47460931065
-  on 577afd5, green] `theReferenceRulesHold` takes 139.9 s there
-  serialized, and the serialized chain (368.6 s for the five suites)
+  `.serialized`, the fix of the PR #19 entry above, is folded into it.
+  This revises the ruling above against serializing the invariants
+  (then 294.6 s on CI in parallel, 82.0 s after PR #35's FFT fix):
+  [KNOWN: run 47460931065 on 577afd5, green] `theReferenceRulesHold`
+  takes 139.9 s there serialized, and the serialized chain (368.6 s for the five suites)
   sets the test run's length, 389.7 s (295.9 s on 2e765b4, run
   47464109483) against 420.9 s and 445.9 s for the same tests
   unserialized (both failing) and 172.0 s after PR #35 for 1399 tests;
@@ -315,12 +317,13 @@ One row per entry, the error text exactly as in the entry.
   locally is about 1.7 to 2.2 there). The real-time-bounded tests passed
   with the PR #35 margin, not more: `theLastMixWaitsForSamplesThatComeLate`
   38.1 s of 60 s, the three ticker tests 38.4 to 38.9 s of 120 s,
-  ticker tests that do nothing about 28 s. [KNOWN: CI's JUnit, runs
-  45802785455, 47460931065 and 47464109483] every test pays a start of
-  about 28 s, in every target and under any load since PR #19, so the
-  bounded waits themselves used at most about 10 s; its cause is not
-  known (not `CommandTests`, whose waits are off the pool since PR
-  #14). The two clock drift suites' yielding, left to the owner above,
+  ticker tests that wait for nothing about 28 s. [KNOWN: CI's JUnit,
+  runs 45802785455, 47460931065 and 47464109483] outside the serialized
+  suites, tests take at least about 28 s in these green runs (medians
+  91.7 s and 147.2 s in the two unserialized failing runs); its cause
+  is not known (not `CommandTests`, whose waits are off the pool since
+  PR #14). [ASSUMED: that start adds to the wait] the bounded waits
+  themselves used at most about 10 s. The two clock drift suites' yielding, left to the owner above,
   is moot while they are in `Simulations`.
 
 ## A virtual screen comes back at its last mode
