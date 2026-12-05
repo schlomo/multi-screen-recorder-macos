@@ -4,29 +4,29 @@ import Testing
 /// The reference rules (D90) in hand-written scenarios, through the recorder's own calls
 /// (`AudioDelayInvariantTests.run`): the reference moves for lack of sync only to an input the measurement proves.
 @Suite struct ReferenceChoiceTests {
-    typealias Input = AudioDelayInvariantTests.Input
-    typealias Sound = AudioDelayInvariantTests.Sound
+    typealias Input = Simulations.AudioDelayInvariantTests.Input
+    typealias Sound = Simulations.AudioDelayInvariantTests.Sound
 
-    static func input(_ number: Int, _ kind: AudioDelayInvariantTests.Kind, lag: Double = 0, _ sounds: [Sound]) -> Input {
+    static func input(_ number: Int, _ kind: Simulations.AudioDelayInvariantTests.Kind, lag: Double = 0, _ sounds: [Sound]) -> Input {
         Input(uid: "u\(number)", number: number, kind: kind, lag: lag, sounds: sounds)
     }
 
     static func repeated(_ sound: Sound, _ count: Int) -> [Sound] { Array(repeating: sound, count: count) }
 
     /// Each measurement's step, in order.
-    static func steps(_ inputs: [Input], seed: UInt64 = 1) async -> [AudioDelayInvariantTests.Step] {
-        var steps: [AudioDelayInvariantTests.Step] = []
-        await AudioDelayInvariantTests.run(.init(inputs: inputs), seed: seed) { _, step, _ in steps.append(step) }
+    static func steps(_ inputs: [Input], seed: UInt64 = 1) async -> [Simulations.AudioDelayInvariantTests.Step] {
+        var steps: [Simulations.AudioDelayInvariantTests.Step] = []
+        await Simulations.AudioDelayInvariantTests.run(.init(inputs: inputs), seed: seed) { _, step, _ in steps.append(step) }
         return steps
     }
 
-    static func delay(of uid: String, in step: AudioDelayInvariantTests.Step) -> Double? {
+    static func delay(of uid: String, in step: Simulations.AudioDelayInvariantTests.Step) -> Double? {
         step.delays.first { $0.key.hasPrefix("\(uid)-") }?.value
     }
 
     static func isNear(_ value: Double?, _ expected: Double) -> Bool { value.map { abs($0 - expected) < 0.002 } == true }
 
-    static func moves(_ steps: [AudioDelayInvariantTests.Step]) -> Int { steps.filter(\.movedBySound).count }
+    static func moves(_ steps: [Simulations.AudioDelayInvariantTests.Step]) -> Int { steps.filter(\.movedBySound).count }
 
     /// The owner's recordings: input 1 a dock's line-in with nothing connected, near-silence; three microphones
     /// hear the talker. The first measurement counts nothing against input 1, but the microphones count against
@@ -363,10 +363,10 @@ import Testing
             Self.input(2, .microphone, lag: 0.5, Self.repeated(.speech, 3)),
             Self.input(3, .microphone, lag: 0.2, [.pause, .speech, .pause]),
         ]
-        let speech = AudioDelayInvariantTests.speech(measurements: 3, seed: 1)
+        let speech = Simulations.AudioDelayInvariantTests.speech(measurements: 3, seed: 1)
         var random = SeededRandom(seed: 3)
         func window(_ input: Input, _ measurement: Int) -> [Float] {
-            AudioDelayInvariantTests.window(input.sounds[measurement], input: input, measurement: measurement, speech: speech, random: &random)
+            Simulations.AudioDelayInvariantTests.window(input.sounds[measurement], input: input, measurement: measurement, speech: speech, random: &random)
         }
         let candidates = inputs.map { AudioDelays.Candidate(file: "\($0.uid).mov", uid: $0.uid, number: $0.number) }
         let files = Dictionary(uniqueKeysWithValues: candidates.map { ($0.file, $0.uid) })
@@ -393,10 +393,10 @@ import Testing
     /// within rounding, so a pair measured once gives the lags against either.
     @Test func aWindowSwappedGivesTheNegativeLag() throws {
         let input = Self.input(2, .microphone, lag: 0.25, [])
-        let speech = AudioDelayInvariantTests.speech(measurements: 2, seed: 5)
+        let speech = Simulations.AudioDelayInvariantTests.speech(measurements: 2, seed: 5)
         var random = SeededRandom(seed: 6)
-        let a = AudioDelayInvariantTests.window(.speech, input: Self.input(1, .microphone, lag: 0, []), measurement: 0, speech: speech, random: &random)
-        let b = AudioDelayInvariantTests.window(.speech, input: input, measurement: 0, speech: speech, random: &random)
+        let a = Simulations.AudioDelayInvariantTests.window(.speech, input: Self.input(1, .microphone, lag: 0, []), measurement: 0, speech: speech, random: &random)
+        let b = Simulations.AudioDelayInvariantTests.window(.speech, input: input, measurement: 0, speech: speech, random: &random)
         let forward = try #require(AudioDelay.window(reference: a, other: b))
         let backward = try #require(AudioDelay.window(reference: b, other: a))
         #expect(forward.lag == -backward.lag && abs(forward.clarity - backward.clarity) < 0.01, "\(forward) \(backward)")

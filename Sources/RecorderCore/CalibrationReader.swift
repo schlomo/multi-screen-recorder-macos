@@ -87,9 +87,9 @@ enum CalibrationReader {
         }
     }
 
-    /// Runs a read that blocks in `copyNextSampleBuffer` (or in `AVAssetReaderOutput.Provider.next()`, which waits
-    /// the same way) on a dispatch thread: with every thread of Swift's cooperative pool in such a read, none finishes.
-    static func onADispatchThread<T: Sendable>(_ read: @escaping () throws -> T) async throws -> T {
+    /// Runs a read that blocks in `copyNextSampleBuffer` on a dispatch thread: with every thread of Swift's cooperative
+    /// pool in such a read, none finishes.
+    private static func onADispatchThread<T: Sendable>(_ read: @escaping () throws -> T) async throws -> T {
         nonisolated(unsafe) let read = read
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try read() }) }

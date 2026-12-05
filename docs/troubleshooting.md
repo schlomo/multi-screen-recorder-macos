@@ -286,14 +286,23 @@ One row per entry, the error text exactly as in the entry.
   still share the cooperative pool with the real-time-bounded tests, so
   a slow runner can still push those near their bounds; the lever left,
   the owner's to choose, is the two clock drift suites yielding too.
-- **Observed again** (PR #37, run 47455961578 on 3aace02): the same
-  four tests failed after 156.6 s, the whole test run 420.9 s.
-  [KNOWN: measured locally, serially] the new calibration lab suite
-  `FlashSignalTests` computes for 84 s, its seed loops (40 seeds per
-  argument in `restlessRegionsGiveNoDelay`, 20 in each test through
-  `seedsWithAWrongDelay`) without suspending. Fix, the invariant
-  harness's pattern: both loops yield after each seed (`seeds(_:where:)`),
-  every seed and assertion kept; a seed computes for about 0.2 to 0.5 s.
+- **Observed again** (2026-12-05, PR #37, run 47455961578 on
+  3aace02): the same four tests failed after 156.6 s, the whole test run
+  420.9 s. [KNOWN: measured locally, serially] the new suite
+  `FlashSignalTests` computes for 84 s without suspending, beside
+  `AudioDelayInvariantTests` 55 s, `ClockDriftTrackerTests` 14 s,
+  `ClockDriftCorrectionTests` 10 s and `AudioSyncCaseTests` 6 s.
+  [KNOWN: run 47458521231 on 7586fb7] yielding after each of its
+  seeds (49.9 s of its 80.6 s; about 50 single cases make the rest),
+  the invariant harness's remedy, was not enough: with hundreds of
+  such cases queued, a yield hands the thread to the next one; tests that
+  only wait took 91 s, `GuideTrackFeedTests.theLastMixWaitsForSamplesThatComeLate`
+  failed after 104.5 s, and `restlessRegionsGiveNoDelay` passed its
+  3-minute limit. Fix: the five suites are nested in one serialized
+  suite, `Simulations`, so together they hold one pool thread and the
+  tests bounded by real time keep the other two; every test, seed and
+  bound kept. Serializing the invariants, ruled out above when they ran
+  294.5 s on CI, costs 82 s there since PR #35.
 
 ## A virtual screen comes back at its last mode
 
@@ -702,18 +711,23 @@ One row per entry, the error text exactly as in the entry.
   `moreReadsAtOnceThanThereAreCoresAllFinish`] twice as many reads at
   once as the Mac has cores wait for ever on 12 cores too.
   [ASSUMED: the reads wait only while the pool is full] AVFoundation's
-  decoding needs a pool thread itself. [KNOWN: experiment in a scratch
-  clone] a reader on `AVAssetReaderOutput.Provider.next()`, the async
-  API that replaces `copyNextSampleBuffer` from macOS 27, waits the same
-  way. [KNOWN: `CalibrationMeasurement.measure`] `msr calibrate` reads
+  decoding needs a pool thread itself. [KNOWN: a program reading one AAC
+  file at once 11, 12 and 24 times, macOS 27.2, Xcode 27.2, 12 cores]
+  with 11 reads all finish in 0.2 s, with 12 or 24 none within 40 s,
+  through `copyNextSampleBuffer` and through
+  `AVAssetReaderOutput.Provider.next()` alike, the async API that
+  replaces it from macOS 27; 24 reads on dispatch threads finish in
+  0.3 s. [KNOWN: `CalibrationMeasurement.measure`] `msr calibrate` reads
   one file at a time, so only tests reading in parallel met the
   condition.
 - **Fix:** `CalibrationReader` reads on a dispatch thread
-  (`onADispatchThread`), never on the cooperative pool; a move to the
-  async reader keeps it. Test helpers that still read on the pool:
-  `readTimes` and `readFirstTimecodeFrame` in `VideoFileWriterTests`,
-  `expectTimecode` and `decodedChannels` in `AudioFileWriterTests`
-  (serialized), short reads that CI passed with before.
+  (`onADispatchThread`), never on the cooperative pool. A move to
+  `Provider.next()`, which is async, needs its own way off the pool:
+  awaited on it, it waits the same way. Test helpers that still read on
+  the pool: `readTimes` and `readFirstTimecodeFrame` in
+  `VideoFileWriterTests`, `expectTimecode` and `decodedChannels` in
+  `AudioFileWriterTests`; both suites are serialized, so at most two
+  such reads run at once, fewer than the runner's three pool threads.
 - **Verify:** `scripts/test --filter moreReadsAtOnceThanThereAreCoresAllFinish`
   passes; on CI the test run ends within the job's time limit, with
   that test and the `CalibrationMeasurementTests` passed (run
