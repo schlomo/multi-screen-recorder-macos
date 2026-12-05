@@ -392,6 +392,27 @@ extension GlobalRecordingLog {
             #expect(stretch.samples.count < 8 * RecorderValues.audioSampleRate)
         }
 
+        /// Reading blocks while AVFoundation decodes: more files read at once than there are cores must still all be read,
+        /// as on CI's 3 cores, where 3 reads waited for ever (2026-12-04).
+        @Test func moreReadsAtOnceThanThereAreCoresAllFinish() async throws {
+            try await writeMicrophoneFile()
+            try await writeCameraFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let reads = 2 * ProcessInfo.processInfo.activeProcessorCount
+            let (sound, picture) = (folder.appending(path: Self.microphoneFile), folder.appending(path: Self.cameraFile))
+            let read = try await withThrowingTaskGroup(of: Bool.self) { group in
+                for index in 0..<reads {
+                    group.addTask {
+                        index.isMultiple(of: 2)
+                            ? try await !CalibrationReader.sound(of: sound, from: 3).samples.isEmpty
+                            : try await !CalibrationReader.brightness(of: picture, from: 3).times.isEmpty
+                    }
+                }
+                return try await group.reduce(0) { $0 + ($1 ? 1 : 0) }
+            }
+            #expect(read == reads)
+        }
+
         /// A camera file that ended before the countdown, as one whose capture restarted during the preview, is not measured.
         @Test func aFileThatEndedBeforeTheCountdownIsNotMeasured() async throws {
             var manifest = RecordingManifest(app: "x", started: Date(), timeZone: .current, settings: .defaults)

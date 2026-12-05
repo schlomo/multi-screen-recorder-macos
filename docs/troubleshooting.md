@@ -43,6 +43,7 @@ One row per entry, the error text exactly as in the entry.
 | `camera stalled: FaceTime HD Camera (the camera delivered no frame for 2 s` | [A camera stalls while another camera starts](#a-camera-stalls-while-another-camera-starts) |
 | `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's` (up to 8d2cccf), from e590c1c `microphone runs: too few judged: 0 of 2, at least 1, the rig's: …`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
 | `503 frames decoded, 494 timed` (after a file's name; the numbers differ) | [ffprobe's key frame lines drop frames from the timing](#ffprobes-key-frame-lines-drop-frames-from-the-timing) |
+| `The job has exceeded the maximum execution time of 20m0s`, after the tests' first passes no test reports again | [Calibration file reads hold the cooperative pool on CI](#calibration-file-reads-hold-the-cooperative-pool-on-ci) |
 
 ## Format
 
@@ -675,3 +676,27 @@ One row per entry, the error text exactly as in the entry.
 - **Verify:** `swift test --filter everyFrameOfFfprobesListHasItsTime`.
 - **Observed:** 2026-12-04, ffprobe as `scripts/install-end-to-end-tools`
   installs it; resolved in c4dd518.
+
+## Calibration file reads hold the cooperative pool on CI
+
+- **Error:** `The job has exceeded the maximum execution time of 20m0s`
+- **Symptom:** CI's `scripts/test` (PR #37, runs 47401770634,
+  47415095895, 47423628372, 47438896063) reports its first passes, then
+  nothing until the job's time limit; the tests' `.timeLimit` never
+  fires. Passes locally.
+- **Why:** [KNOWN: stack samples of the test process on the runner,
+  run 47438896063] its 3 cooperative pool threads each wait in
+  `AVAssetReaderTrackOutput.copyNextSampleBuffer`, called from
+  `CalibrationReader.sound(of:from:)` in three `CalibrationMeasurementTests`,
+  for 12 minutes at 0 % CPU. [KNOWN: the test
+  `moreReadsAtOnceThanThereAreCoresAllFinish`] twice as many reads at
+  once as the Mac has cores waited for ever on 12 cores too.
+  [ASSUMED: the reads wait only while the pool is full] AVFoundation's
+  decoding needs a pool thread itself. A `msr calibrate` reading as many
+  files at once as the Mac has cores could hang the same way.
+- **Fix:** `CalibrationReader` reads on a dispatch thread
+  (`whileBlocking`), never on the cooperative pool.
+- **Verify:** `scripts/test --filter moreReadsAtOnceThanThereAreCoresAllFinish`
+  passes; CI's `scripts/test` passes on the pushed head.
+- **Observed:** 2026-12-04, Xcode 26.6 on the hosted macos-26 runner;
+  open.
