@@ -5,7 +5,8 @@
 **PR #37 (item 22, branch `camera-calibration`), state on 2026-12-05
 (Europe/Berlin):** built and reviewed (one top-tier review of
 590e83d..b625fd5, seven delta rounds, their rulings in the decisions
-log; then four delta reviews of the CI fixes), still a draft. Read
+log; then seven delta reviews of the CI fixes and their docs,
+16f97ec..535936d), marked ready for the owner. Read
 [docs/design/calibration.md](docs/design/calibration.md) and
 [docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first.
 CI hung on GitHub's 3-core runner from 016ae1f on: calibration file
