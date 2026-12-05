@@ -680,7 +680,11 @@ with `camera` (the camera's device name) and `cameraUniqueID`
 were stamped earlier by the camera's calibration (D94), null when the
 camera is not calibrated, and `calibration`, `full` when that delay was
 applied, else `basic` (a screen file has no such key: screens are not
-calibrated); `settings.cameraMode` is the camera mode, and
+calibrated). In a calibration run's manifest only, a screen or camera
+file also has `frameCaptureTimes`: each frame's capture time, seconds
+on the shared clock, in the file's order (a frame repeated keeps its
+own), so calibration can measure on when a frame was captured, not on
+the tick that shows it; `settings.cameraMode` is the camera mode, and
 a manifest written before cameras, without it, reads as `none`. The events: `screen connected`, `screen
 disconnected`, `screen frame size changed`, `screen mirroring started`,
 `screen mirroring stopped`, `main screen changed`, `screen stream

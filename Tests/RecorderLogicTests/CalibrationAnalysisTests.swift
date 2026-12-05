@@ -336,4 +336,11 @@ import Testing
             samples: Array(samples[firstSample...]), firstSample: firstSample, start: 0.5, sampleRate: Self.rate, aimed: Self.aimed)
         #expect(later == whole)
     }
+
+    @Test func eachFrameTimeReadIsItsFramesCaptureTime() {
+        let frame = CalibrationAnalysis.frameDuration
+        let captured = [10.001, 10.040, 10.040, 10.105]
+        #expect(CalibrationAnalysis.captureTimes(of: [frame, 3 * frame + 0.0004], frameCaptureTimes: captured) == [10.040, 10.105])
+        #expect(CalibrationAnalysis.captureTimes(of: [0, 4 * frame], frameCaptureTimes: captured) == nil, "a frame beyond them")
+    }
 }

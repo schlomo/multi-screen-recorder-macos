@@ -192,13 +192,15 @@ public final class Recorder {
     /// folder; the recording log starts with the ready check's facts. The
     /// calibration's picture delays shift the cameras (D94); a calibration run
     /// records with none, and `cameraFrameTap` gets each camera's frames as they come, for the wizard's camera preview.
+    /// `keepsFrameCaptureTimes`: each video file's entry keeps its frames' capture times (a calibration run's).
     public convenience init(
         settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
-        calibration: Calibration, cameraFrameTap: CameraFrameTap? = nil
+        calibration: Calibration, cameraFrameTap: CameraFrameTap? = nil, keepsFrameCaptureTimes: Bool = false
     ) throws(RecorderStartError) {
         try self.init(
             settings: settings, homeFolder: homeFolder, app: app, readyCheckFacts: readyCheckFacts, observer: observer,
-            calibration: calibration, devices: .system, cameraFrameTap: cameraFrameTap)
+            calibration: calibration, devices: .system, cameraFrameTap: cameraFrameTap,
+            keepsFrameCaptureTimes: keepsFrameCaptureTimes)
     }
 
     /// Gets a camera's frames, by its unique ID, on its capture's queue, whichever capture of it delivers them.
@@ -208,7 +210,7 @@ public final class Recorder {
         settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
         calibration: Calibration, devices: RecorderDevices, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
         audioDelayInterval: Duration = AudioDelay.interval, unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter,
-        startGate: StartGate = StartGate(), cameraFrameTap: CameraFrameTap? = nil
+        startGate: StartGate = StartGate(), cameraFrameTap: CameraFrameTap? = nil, keepsFrameCaptureTimes: Bool = false
     ) throws(RecorderStartError) {
         self.devices = devices
         self.cameraFrameTap = cameraFrameTap
@@ -237,7 +239,8 @@ public final class Recorder {
             throw RecorderStartError("Cannot create the recording folder \(folder.path(percentEncoded: false))", underlying: error)
         }
         context = RecordingContext(
-            folder: folder, started: started, timeZone: timeZone, clock: SharedClock(reading: reading), app: app, startGate: startGate)
+            folder: folder, started: started, timeZone: timeZone, clock: SharedClock(reading: reading), app: app, startGate: startGate,
+            keepsFrameCaptureTimes: keepsFrameCaptureTimes)
         self.settings = settings
         screensRead = screens
         self.readsScreens = readsScreens

@@ -118,19 +118,22 @@ public final class VideoFileTicker<File: VideoFileEntry> {
     /// never before it; `decisionDelay`: how long a tick waits for a frame
     /// captured after it (`TickLoop`), none for a screen, `RecorderValues.cameraDecisionDelay` for a camera.
     /// `startGate`: no file starts before the common start; until it is decided only the newest frame is kept (D94).
+    /// `keepsCaptureTimes`: each file's entry gets its frames' capture times (a calibration run's, `TickLoop`).
     public init(
         captureStart: Int64, decisionDelay: Duration = .zero, drainTimeout: Duration = defaultDrainTimeout,
-        startGate: StartGate = .open, makeWriter: @escaping MakeWriter
+        startGate: StartGate = .open, keepsCaptureTimes: Bool = false, makeWriter: @escaping MakeWriter
     ) {
+        self.keepsCaptureTimes = keepsCaptureTimes
         self.makeWriter = makeWriter
         self.drainTimeout = drainTimeout
         self.captureStart = captureStart
         self.decisionDelay = decisionDelay
         self.startGate = startGate
         gateSource = startGate.expect()
-        ticks = TickLoop(notBefore: captureStart, decisionDelay: decisionDelay.nanoseconds)
+        ticks = TickLoop(notBefore: captureStart, decisionDelay: decisionDelay.nanoseconds, keepsCaptureTimes: keepsCaptureTimes)
     }
 
+    private let keepsCaptureTimes: Bool
     private let captureStart: Int64
     private let decisionDelay: Duration
     private let startGate: StartGate
@@ -167,7 +170,7 @@ public final class VideoFileTicker<File: VideoFileEntry> {
     /// The tick loop from the common start on, with the frame held until it.
     private func begin(at start: Int64) {
         isStarted = true
-        ticks = TickLoop(notBefore: max(captureStart, start), decisionDelay: decisionDelay.nanoseconds)
+        ticks = TickLoop(notBefore: max(captureStart, start), decisionDelay: decisionDelay.nanoseconds, keepsCaptureTimes: keepsCaptureTimes)
         if let stopMoment { ticks.end(before: stopMoment) }
         // Held, it arrived before the common start, so it was there then, whatever later display time it carries.
         if let held { ticks.receive(held.frame, capturedAt: min(held.time, held.arrival), arrivedAt: held.arrival) }
@@ -312,13 +315,14 @@ public final class VideoFileTicker<File: VideoFileEntry> {
         }
         file.end = ticks.grid.seconds(ofTick: (lastTickWithinTheStop ?? writer.firstTick - 1) + 1)
         file.framesRepeatedForLateness = ticks.framesRepeatedForLateness
+        file.frameCaptureTimes = ticks.captureTimes?.map { Double($0) / 1_000_000_000 }
         if ticks.decisionDelay > 0, ticks.framesPlacedLate > 0 {
             RecorderLog.detail(
                 DetailLine.framesPlacedLate(file: file.name, count: ticks.framesPlacedLate, largestLateArrival: ticks.largestLateArrival),
                 category: VideoFileWriter.detailCategory)
         }
         self.writer = nil
-        ticks = TickLoop(notBefore: ticks.notBefore, decisionDelay: ticks.decisionDelay)
+        ticks = TickLoop(notBefore: ticks.notBefore, decisionDelay: ticks.decisionDelay, keepsCaptureTimes: keepsCaptureTimes)
         return VideoFileEnd(file: file, error: writerError, guideTracksCut: cut)
     }
 

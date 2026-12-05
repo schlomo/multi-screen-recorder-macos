@@ -27,9 +27,15 @@ public final class RecordingContext: Sendable {
 
     /// When the files start (D94).
     public let startGate: StartGate
+    /// Each video file's entry keeps its frames' capture times: a calibration run measures on them.
+    public let keepsFrameCaptureTimes: Bool
 
-    init(folder: URL, started: Date, timeZone: TimeZone, clock: SharedClock, app: String, startGate: StartGate = .open) {
+    init(
+        folder: URL, started: Date, timeZone: TimeZone, clock: SharedClock, app: String, startGate: StartGate = .open,
+        keepsFrameCaptureTimes: Bool = false
+    ) {
         self.folder = folder
+        self.keepsFrameCaptureTimes = keepsFrameCaptureTimes
         self.startGate = startGate
         self.started = started
         self.timeZone = timeZone
@@ -133,7 +139,7 @@ public final class ScreenCapture: NSObject, @unchecked Sendable, SCStreamOutput,
         self.context = context
         queue = DispatchQueue(label: "msr.screen.\(number)", qos: .userInteractive)
         super.init()
-        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now(), startGate: context.startGate) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
+        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now(), startGate: context.startGate, keepsCaptureTimes: context.keepsFrameCaptureTimes) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimFileName(tick: firstTick, number: number, screen: name)
             let writer = try VideoFileWriter(
                 url: context.folder.appending(path: fileName), frameSize: frameSize, firstTick: firstTick,

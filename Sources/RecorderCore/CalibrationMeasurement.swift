@@ -40,6 +40,7 @@ public enum CalibrationMeasurement {
         let systemAudioFile = audioFiles.first { $0.audioSourceUID == nil }
         // The screen files' flashes, the reference of the cameras' and the system audio's delays: read once.
         var screens: [[Double]] = []
+        var screensOnCaptureTimes: [[Double]] = []
         var screenDetails: [String] = []
         var screenFileIsUnreadable = false
         if !cameraFiles.isEmpty || systemAudioFile != nil {
@@ -51,6 +52,11 @@ public enum CalibrationMeasurement {
                         times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
                         needed: CalibrationAnalysis.screenFlashRiseNeeded)
                     screens.append(details.compactMap(\.found))
+                    if let captured = screen.frameCaptureTimes.flatMap({ CalibrationAnalysis.captureTimes(of: times, frameCaptureTimes: $0) }) {
+                        screensOnCaptureTimes.append(CalibrationAnalysis.flashDetails(
+                            times: captured, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
+                            needed: CalibrationAnalysis.screenFlashRiseNeeded).compactMap(\.found))
+                    }
                     screenDetails += details.map { "\(screen.name): \($0.text)" }
                 } catch {
                     outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
@@ -96,6 +102,16 @@ public enum CalibrationMeasurement {
                 outcome.details += screenFlashes.map { shown in
                     let found = CalibrationAnalysis.delay(of: flashesFound, after: shown).map { String(format: "found at %.3f s (%+.3f s)", shown + $0, $0) }
                     return String(format: "%@: the screens' flash at %.3f s: %@", file.name, shown, found ?? "not found")
+                }
+                outcome.details.append("\(file.name): on ticks, \(spreadText(of: flashesFound, after: screenFlashes))")
+                if let captureTimes = file.frameCaptureTimes, !screensOnCaptureTimes.isEmpty,
+                   let captured = CalibrationAnalysis.captureTimes(of: times, frameCaptureTimes: captureTimes) {
+                    let found = CalibrationAnalysis.flashDetails(times: captured, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
+                        .compactMap(\.found)
+                    let shown = CalibrationAnalysis.screenFlashes(screensOnCaptureTimes, aimed: flashes)
+                    outcome.details.append("\(file.name): on capture times, \(spreadText(of: found, after: shown))")
+                } else {
+                    outcome.details.append("\(file.name): on capture times, not measured: no capture times for it or the screens")
                 }
             }
             var row = if screenFiles.isEmpty {
@@ -192,6 +208,13 @@ public enum CalibrationMeasurement {
     }
 
     /// Where the calibration tones start in an audio file read from `from` on, on the shared clock, each with its match;
+    /// The median of each flash's delay after the screens', and their range: the comparison of ticks with capture times.
+    private static func spreadText(of found: [Double], after shown: [Double]) -> String {
+        let delays = shown.compactMap { CalibrationAnalysis.delay(of: found, after: $0) }.sorted()
+        guard let lowest = delays.first, let highest = delays.last else { return "no flash found after the screens'" }
+        return String(format: "the delay is %.4f s, the median of %d flashes, from %.4f to %.4f s", delays[delays.count / 2], delays.count, lowest, highest)
+    }
+
     /// nil, with the error told, when the file cannot be read. The lines for `--debug` go to the outcome.
     @concurrent private static func heard(
         _ file: RecordingManifest.AudioFile, in folder: URL, from: Double, aimed tones: [Double], outcome: inout CalibrationOutcome

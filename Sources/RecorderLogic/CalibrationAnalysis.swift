@@ -545,6 +545,18 @@ public enum CalibrationAnalysis {
         signals.map { $0 - time }.filter { $0 >= -earliest && $0 <= longestDelay }.min()
     }
 
+    /// Each frame time read from a file (seconds from its first frame) as that frame's capture time: a file holds a
+    /// frame per tick, so a time's frame is its count of ticks from the first. nil when one lies beyond them.
+    public static func captureTimes(of times: [Double], frameCaptureTimes: [Double]) -> [Double]? {
+        var mapped: [Double] = []
+        for time in times {
+            let index = Int((time / frameDuration).rounded())
+            guard frameCaptureTimes.indices.contains(index) else { return nil }
+            mapped.append(frameCaptureTimes[index])
+        }
+        return mapped
+    }
+
     /// Whether a value is kept: `signalsNeeded` agreeing, not `ambiguous`, its delay within `range`.
     public static func accepts(_ agreed: Agreement, within range: ClosedRange<Double>) -> Bool {
         agreed.agreeing >= signalsNeeded && !agreed.ambiguous && range.contains(agreed.delay)

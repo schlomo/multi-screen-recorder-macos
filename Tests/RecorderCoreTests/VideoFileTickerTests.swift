@@ -91,11 +91,12 @@ import Testing
     }()
 
     /// A ticker whose writer is kept for inspection.
-    private func ticker(captureStart: Int64 = 0, drainTimeout: Duration = .milliseconds(50), startGate: StartGate = .open)
-        -> (VideoFileTicker<RecordingManifest.ScreenFile>, () -> StandInWriter?) {
+    private func ticker(
+        captureStart: Int64 = 0, drainTimeout: Duration = .milliseconds(50), startGate: StartGate = .open, keepsCaptureTimes: Bool = false
+    ) -> (VideoFileTicker<RecordingManifest.ScreenFile>, () -> StandInWriter?) {
         nonisolated(unsafe) var made: StandInWriter?
         let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(
-            captureStart: captureStart, drainTimeout: drainTimeout, startGate: startGate) { firstTick throws(VideoFileWriterError) in
+            captureStart: captureStart, drainTimeout: drainTimeout, startGate: startGate, keepsCaptureTimes: keepsCaptureTimes) { firstTick throws(VideoFileWriterError) in
             let writer = StandInWriter(firstTick: firstTick)
             made = writer
             return (writer, RecordingManifest.ScreenFile(
@@ -153,6 +154,20 @@ import Testing
         #expect(end.file.end == grid.seconds(ofTick: 3))
         #expect(end.error == nil)
         #expect(writer()?.written == [0, 1, 2])
+    }
+
+    /// A calibration run's file entry keeps each written frame's capture time in seconds; a recording's keeps none.
+    @Test func theFileEndCarriesItsFramesCaptureTimesOnlyWhenAsked() async throws {
+        for keeps in [true, false] {
+            let (ticker, _) = ticker(keepsCaptureTimes: keeps)
+            _ = ticker.receive(frame, capturedAt: 5_000_000, arrivedAt: 5_000_000)
+            _ = ticker.receive(frame, capturedAt: grid.time(ofTick: 2) - 1_000_000, arrivedAt: grid.time(ofTick: 2) - 1_000_000)
+            #expect(ticker.tick(now: grid.time(ofTick: 2)) == nil)
+            let end = try #require(await ticker.finish(now: grid.time(ofTick: 2), writeWaitingTicks: true))
+            // The file starts at tick 1, the first at or after the first frame.
+            let seconds = [0.005, grid.seconds(ofTick: 2) - 0.001]
+            #expect(end.file.frameCaptureTimes.map { $0.count == 2 && zip($0, seconds).allSatisfy { abs($0 - $1) < 1e-9 } } == (keeps ? true : nil))
+        }
     }
 
     /// Guide samples are placed in the file from its first tick; those

@@ -121,7 +121,8 @@ final class CalibrationRun: RecorderObserver {
             settings.outputFolder = folder.path(percentEncoded: false)
             return try Recorder(
                 settings: settings, homeFolder: homeFolder, app: "Multi Screen Recorder \(runningVersion) calibration",
-                readyCheckFacts: readyCheckFacts, observer: observer, calibration: Calibration(), cameraFrameTap: cameraFrameTap)
+                readyCheckFacts: readyCheckFacts, observer: observer, calibration: Calibration(), cameraFrameTap: cameraFrameTap,
+                keepsFrameCaptureTimes: true)
         }
     }
 

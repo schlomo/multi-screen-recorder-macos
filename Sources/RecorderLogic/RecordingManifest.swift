@@ -54,6 +54,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         public var state: State
         public var guideTracks: [String]
         public var framesRepeatedForLateness: Int
+        public var frameCaptureTimes: [Double]?
 
         public init(
             name: String, screen: String, screenUUID: String, frameSize: FrameSize, start: Double, timecode: String,
@@ -72,7 +73,8 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case name, screen, screenUUID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness
+            case name, screen, screenUUID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness,
+                frameCaptureTimes
         }
 
         /// `end` is written as null while the file is being written.
@@ -88,6 +90,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(state, forKey: .state)
             try container.encode(guideTracks, forKey: .guideTracks)
             try container.encode(framesRepeatedForLateness, forKey: .framesRepeatedForLateness)
+            try container.encodeIfPresent(frameCaptureTimes, forKey: .frameCaptureTimes)
         }
     }
 
@@ -106,6 +109,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         public var state: State
         public var guideTracks: [String]
         public var framesRepeatedForLateness: Int
+        public var frameCaptureTimes: [Double]?
         /// Seconds its frames were stamped earlier by the camera's calibration (D94); nil when not calibrated.
         public var pictureDelay: Double?
 
@@ -128,7 +132,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
 
         private enum CodingKeys: String, CodingKey {
             case name, camera, cameraUniqueID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness,
-                pictureDelay
+                pictureDelay, frameCaptureTimes
         }
 
         /// `end` is written as null while the file is being written.
@@ -145,6 +149,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(guideTracks, forKey: .guideTracks)
             try container.encode(framesRepeatedForLateness, forKey: .framesRepeatedForLateness)
             try container.encode(pictureDelay, forKey: .pictureDelay)
+            try container.encodeIfPresent(frameCaptureTimes, forKey: .frameCaptureTimes)
             try encodeCalibration(isFull: pictureDelay != nil, to: encoder)
         }
     }
@@ -817,6 +822,8 @@ public protocol VideoFileEntry: Codable, Equatable, Sendable {
     var end: Double? { get set }
     var state: RecordingManifest.State { get set }
     var framesRepeatedForLateness: Int { get set }
+    /// Each frame's capture time, seconds on the shared clock, in the file's order: only a calibration run's files.
+    var frameCaptureTimes: [Double]? { get set }
 }
 
 extension RecordingManifest.ScreenFile {
