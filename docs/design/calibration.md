@@ -379,7 +379,7 @@ is 1/30 s.
 |---|---|---|
 | `regionColumns` x `regionRows` | 16 x 9 regions, every 8th pixel of every 8th row | a camera facing a person sees a screen's light in a few regions only |
 | `flashRiseFrames` | a rise within 3 frames | auto-exposure spreads a flash over 2 to 3 frames; a drift is slower |
-| timed at | where it crossed halfway up, between the frame before and the first frame at least halfway up (`halfwayCrossing`), on the frames' capture times | a frame catches part of a flash; on whole frames each flash is up to a frame late. Not between frames more than 1.5 frames apart (`halfwayGapAtMost`: frames dropped), nor in a screen file, whose frames jump |
+| timed at | where it crossed halfway up, between the frame before and the first frame at least halfway up (`halfwayCrossing`), on the frames' capture times | a frame catches part of a flash; on whole frames each flash is up to a frame late. Not between frames more than 1.5 times the camera's own median frame interval apart (`halfwayGapAtMost(times:)`: a frame dropped; a slow camera's frames are interpolated at its own rate), nor in a screen file, whose frames jump at the moment the screen shows the change |
 | a flash is the first rise far enough | not the largest | the largest picked an auto-exposure rebound |
 | top above the frame before the window | at least the rise needed | a rebound only climbs back to where it was |
 | `screenFlashRiseNeeded` | 0.04 | a screen file goes from black to white |
