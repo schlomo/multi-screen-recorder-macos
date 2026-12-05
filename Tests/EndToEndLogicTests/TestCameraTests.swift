@@ -559,10 +559,10 @@ import Testing
     @Test func aCamerasFlashLiesBetweenTheFramesBeforeAndShowingIt() {
         let counters: [Int?] = [10, 11, nil, 13, 14, 16]
         let times = [3.0, 3.030, 3.064, 3.101, 3.130, 3.170]
-        let truth = PictureDelayTruth.crossingTimes(ofFeedFrames: [11, 12, 15], counters: counters, times: times)
+        let truth = PictureDelayTruth.betweenFrameTimes(ofFeedFrames: [11, 12, 15], counters: counters, times: times)
         #expect(zip(truth, [3.015, 3.0825, 3.150]).allSatisfy { abs($0 - $1) < 1e-12 }, "\(truth)")
-        #expect(PictureDelayTruth.crossingTimes(ofFeedFrames: [10], counters: counters, times: times) == [3.0], "no frame before the first")
-        let seen = FlashOnsets.crossings(brightness: [0.1, 0.1, 0.9, 0.9, 0.1, 0.9], times: times)
+        #expect(PictureDelayTruth.betweenFrameTimes(ofFeedFrames: [10], counters: counters, times: times) == [3.0], "no frame before the first")
+        let seen = FlashOnsets.betweenFrames(brightness: [0.1, 0.1, 0.9, 0.9, 0.1, 0.9], times: times)
         #expect(zip(seen, [3.047, 3.150]).allSatisfy { abs($0 - $1) < 1e-12 }, "\(seen)")
     }
 

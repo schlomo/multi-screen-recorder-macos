@@ -57,7 +57,7 @@ public enum FlashOnsets {
 
     /// A camera's flashes on its frames' capture times: each halfway between the capture of the frame before the rise
     /// and the frame risen, as the flash came between them.
-    public static func crossings(brightness: [Double], times: [Double]) -> [Double] {
+    public static func betweenFrames(brightness: [Double], times: [Double]) -> [Double] {
         risingFrames(brightness: brightness).map { PictureDelayTruth.between(times, before: $0) }
     }
 
@@ -128,7 +128,7 @@ public enum PictureDelayTruth {
     /// As `frameTimes`, on a calibration run's capture times: halfway between the capture of the frame before the first
     /// one showing each feed frame and that one, as the feed frame came between them (the first frame alone has none
     /// before it).
-    public static func crossingTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {
+    public static func betweenFrameTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {
         let read = counters.compactMap { $0 }
         guard let first = read.min(), let last = read.max() else { return [] }
         return feedFrames.filter { (first...last).contains($0) }.compactMap { number in

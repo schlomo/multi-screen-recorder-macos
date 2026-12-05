@@ -50,7 +50,8 @@ public enum CalibrationMeasurement {
                         of: folder.appending(path: screen.name), from: max(0, from - screen.start))
                     let lumas = CalibrationAnalysis.wholePicture(regions)
                     let details = CalibrationAnalysis.flashDetails(
-                        times: try captureTimes(of: times, in: screen), lumas: lumas, aimed: flashes, needed: CalibrationAnalysis.screenFlashRiseNeeded)
+                        times: try captureTimes(of: times, in: screen), lumas: lumas, aimed: flashes, needed: CalibrationAnalysis.screenFlashRiseNeeded,
+                        betweenFrames: false)
                     screens.append(details.compactMap(\.found))
                     screenDetails += details.map { "\(screen.name): \($0.text)" }
                 } catch {
@@ -96,7 +97,7 @@ public enum CalibrationMeasurement {
                 outcome.details += details.map { "\(file.name): \($0.text)" }
                 let flashesFound = details.compactMap { $0.rise?.crossedHalfway }
                 outcome.details += screenFlashes.map { shown in
-                    let found = CalibrationAnalysis.delay(of: flashesFound, after: shown).map { String(format: "found at %.3f s (%+.3f s)", shown + $0, $0) }
+                    let found = CalibrationAnalysis.delay(of: flashesFound, after: shown).map { String(format: "halfway up at %.3f s (%+.3f s)", shown + $0, $0) }
                     return String(format: "%@: the screens' flash at %.3f s: %@", file.name, shown, found ?? "not found")
                 }
                 outcome.details.append("\(file.name): \(spreadText(of: flashesFound, after: screenFlashes))")

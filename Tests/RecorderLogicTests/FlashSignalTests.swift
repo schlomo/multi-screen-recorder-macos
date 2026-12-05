@@ -584,8 +584,8 @@ extension Simulations {
     }
 }
 
-/// A camera's flashes against the screen files' flashes are both on ticks: delays differ by whole frames, plus float
-/// rounding that depends on the file's start and on the tick. Through `FlashSignal.agreement`, as the recorder calls it.
+/// The span rule's hardest case, from when a camera's flashes and the screen files' were both on ticks: delays differ by
+/// whole frames, plus float rounding that depends on the file's start and on the tick. Through `FlashSignal.agreement`, as the recorder calls it.
 @Suite(.timeLimit(.minutes(3))) struct CameraAgreementTests {
     /// Starts of files, 0 to 12 s every 0.1 s, among them 3.0 and 3.7.
     static let starts = (0...120).map { Double($0) / 10 }

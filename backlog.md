@@ -3,42 +3,29 @@
 ## Next session starts here
 
 **PR #37 (item 22, branch `camera-calibration`), state on 2026-12-05
-(Europe/Berlin):** built and reviewed (one top-tier review of
-590e83d..b625fd5, seven delta rounds, their rulings in the decisions
-log; then seven delta reviews of the CI fixes and their docs,
-16f97ec..535936d), marked ready for the owner. Read
+22:55 (Europe/Berlin): a draft again, not ready.** Read
 [docs/design/calibration.md](docs/design/calibration.md) and
 [docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first.
-CI hung on GitHub's 3-core runner from 016ae1f on: calibration file
-reads blocked every thread of the cooperative pool, now on a dispatch
-thread (`docs/troubleshooting.md`, "Calibration file reads hold the
-cooperative pool on CI"), and the simulation suites run serialized in
-`Simulations` (decisions log, "CI on a 3-core runner"); CI green on
-577afd5 and 2e765b4 (runs 47460931065, 47464109483); the full
-end-to-end suite 15 of 15 on 2e765b4. At f735932 it was 14 of 15,
-`calibration` red because run 0's relay copied no sound (the system
-audio file shows all 10 tones where aimed, but the VM's BlackHole ran
-neither way: the relay copied nothing into it and the recorder's
-BlackHole input delivered no buffer, "no audio started"; fail closed
-by ruling). On 2026-12-05 the owner ruled "each file against the
-truth" (decisions log): the recording's camera file judged by every
-flash's feed frame against its stamp, the camera against the screen
-only reported; with it `scripts/test-with-snapshots` keeps CI's hang
-diagnostic for good. Two live `msr --debug calibrate --unattended`
-runs on the owner's Mac (17:19 and 17:21 Europe/Berlin, build
-8c63e33): Osmo camera 167 ms both, BRIO camera 67 then 33 ms (its
-delay near half a frame between the two), Razer 19 ms, BRIO mic
-33 ms, system audio −32/−34 ms; the Osmo mic 579 ms, then refused: its
-tones slid 659 → 576 ms over 12 s (the recorder's drift correction
-−0.5 ms, so the device's own settling [CONJECTURE]). Next: three more
-live runs a few minutes apart to see whether such settling repeats,
-then a design for the owner (no device-specific code, the owner: "the
-app should be flexible for this kind of problems"): a source whose
-tones slide steadily gets more flashes and tones, up to a limit, and
-only its settled last ten are judged; and whether recordings need the
-same. Then the end-to-end suite on the new head. Also open: why the
-VM's BlackHole sometimes stalls both ways (rig, not recorder: a VM
-audio engine issue to chase with the relay's heard and copied counts).
+Earlier: one top-tier review and seven delta rounds, CI green on
+577afd5 and 2e765b4, the end-to-end suite 15 of 15 on 2e765b4; the
+owner ruled "each file against the truth" and `scripts/test-with-snapshots`
+keeps CI's hang diagnostic (decisions log). New on 2026-12-05:
+calibration measures cameras and screens on each frame's capture time
+(`frameCaptureTimes`, kept by calibration runs only), a camera's flash
+where it crossed halfway up between frames (decisions log, "A camera's
+delay measured on capture times, between frames" and its correction).
+Live proof, 8 unattended runs at 63227c5: all 16 camera values
+calibrated, BRIO 25 to 31 ms, Osmo 139 to 149 ms (the 10 ms bar met by
+the BRIO, missed by the Osmo by 0.3 ms); on the ticks the same runs
+read 33/67 and 133/167 ms. Reviewed (top tier), fixed (599afc4), delta
+review running. Next, in order: the delta review's fixes; the PR
+description rewritten; the end-to-end suite on the head with every
+recording kept for the owner to judge (the owner, 2026-12-05); one
+unmarked commit for CI; then ready. Still open, designs approved but
+not built: sources still settling (the Osmo's microphone slid 659 to
+576 ms over 12 s in 5 of 14 runs) get more flashes and tones and only
+the last ten are judged. Also open: why the VM's BlackHole sometimes
+stalls both ways (rig, not recorder).
 
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are

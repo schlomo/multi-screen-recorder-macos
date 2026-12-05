@@ -547,6 +547,9 @@ extension GlobalRecordingLog {
             try start(cameraMode: .real, keepsFrameCaptureTimes: keeps)
             let camera = try #require(cameras.last)
             try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            // The file starts before its first tick is written: a few ticks more.
+            let ticked = Date().addingTimeInterval(0.3)
+            try await sendFrames(camera, until: "a few ticks") { Date() > ticked }
             let summary = await stop()
             let kept = try #require(summary.manifest.cameraFiles.first).frameCaptureTimes
             #expect(kept.map { !$0.isEmpty } == (keeps ? true : nil), "\(String(describing: kept))")

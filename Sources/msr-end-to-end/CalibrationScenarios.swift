@@ -85,12 +85,11 @@ extension Driver {
             outcome.details.append(String(format: "calibration %@: the feed delay %.3f s; picture against picture: %@, the camera file's own flashes %@; the feed frames' stamps against the screen file %@, the screen file's lag behind the feed's screenshots %@",
                                           label, run.feedDelay, Self.seconds(pictures.truth), Self.seconds(pictures.direct),
                                           Self.seconds(pictures.stamped), Self.seconds(pictures.lag)))
-            // Bounds no recorder code shares: the camera file's flashes where the feed stamped them (the truth, taken
-            // between two frames' capture times, lies up to a frame before a stamp), and the screen file near the feed's
-            // own screenshots.
-            if let truth = pictures.truth, let stamped = pictures.stamped, abs(truth - stamped) > EndToEndValues.cameraCalibrationTolerance {
+            // Bounds no recorder code shares: the camera file's first frames showing the flashes where the feed stamped
+            // them, and the screen file near the feed's own screenshots.
+            if let placed = pictures.placed, let stamped = pictures.stamped, abs(placed - stamped) > EndToEndValues.cameraCalibrationTolerance {
                 outcome.failures.append(String(format: "calibration %@: the camera file's flashes lie %+.1f ms from where the feed stamped them",
-                                               label, (truth - stamped) * 1000))
+                                               label, (placed - stamped) * 1000))
             }
             if let failure = pictures.screenFailure {
                 outcome.failures.append("calibration \(label): the screen file: \(failure)")
@@ -209,22 +208,23 @@ extension Driver {
 
     /// The test camera's picture delay in the run's kept recording, picture against picture: `truth` from the frames
     /// whose frame counter is a feed frame the feed marked as first showing a flash, `direct` from the camera file's own
-    /// brightness (a scene effect may change it); each less the screen file's flashes. `stamped` from the feed frames'
-    /// own stamps instead, and `lag` the screen file's flashes against those the feed saw (`seen`, `stamps`: times of day).
+    /// brightness (a scene effect may change it); each less the screen file's flashes. `placed` from the first frames showing
+    /// those feed frames (the truth in a recording without capture times), `stamped` from the feed frames' own stamps
+    /// instead, and `lag` the screen file's flashes against those the feed saw (`seen`, `stamps`: times of day).
     private func pictureDelays(_ kept: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
-        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, screenFailure: String?, placements: [Double], why: String?) {
+        -> (truth: Double?, placed: Double?, direct: Double?, stamped: Double?, lag: Double?, screenFailure: String?, placements: [Double], why: String?) {
         guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first else {
-            return (nil, nil, nil, nil, nil, [], "no recording kept in \(kept.path)")
+            return (nil, nil, nil, nil, nil, nil, [], "no recording kept in \(kept.path)")
         }
         return try pictureDelays(in: folder, flashFeedFrames: flashFeedFrames, stamps: stamps, seen: seen)
     }
 
     /// `pictureDelays` of the recording in `folder`.
     private func pictureDelays(in folder: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
-        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, screenFailure: String?, placements: [Double], why: String?) {
+        -> (truth: Double?, placed: Double?, direct: Double?, stamped: Double?, lag: Double?, screenFailure: String?, placements: [Double], why: String?) {
         let recording = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))
         guard let files = recording["files"]?.array, let started = recording["started"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else {
-            return (nil, nil, nil, nil, nil, [], "no files or no start in \(folder.path)/recording.json")
+            return (nil, nil, nil, nil, nil, nil, [], "no files or no start in \(folder.path)/recording.json")
         }
         let startedAt = started.timeIntervalSince(Calendar.current.startOfDay(for: started))
         typealias VideoFile = (url: URL, start: Double, size: [Int], captureTimes: [Double]?)
@@ -234,7 +234,7 @@ extension Driver {
                   let size = entry["frameSize"]?.array?.compactMap(\.number).map(Int.init), size.count == 2 else { return nil }
             return (folder.appending(path: name), start, size, entry["frameCaptureTimes"]?.array?.compactMap(\.number))
         }
-        guard let screen = file("screen"), let camera = file("camera") else { return (nil, nil, nil, nil, nil, [], "no screen file or no camera file") }
+        guard let screen = file("screen"), let camera = file("camera") else { return (nil, nil, nil, nil, nil, nil, [], "no screen file or no camera file") }
         /// Each frame's time on the recording's ticks, and, in a calibration run, its capture time.
         func frames(_ file: VideoFile, crop: PixelRect, samples: Int) throws -> (strips: [[UInt8]], times: [Double], captured: [Double]?) {
             let strips = try media.strip(file.url, crop: crop, samples: samples)
@@ -249,26 +249,28 @@ extension Driver {
             }
             return (strips, inFile.map { file.start + $0 }, captured)
         }
-        // A calibration run's truths are on capture times, as calibration measures since 2026-12-05: a frame's wait for
-        // its tick is no part of a picture delay. The screen file's lag and the camera file's placements stay on the
-        // ticks: they judge the files as recorded.
+        // A calibration run's truths and bounds are on capture times, as calibration measures since 2026-12-05: a frame's
+        // wait for its tick is no part of a picture delay. The per-flash placements stay on the ticks: they judge the
+        // camera file as recorded.
         let screenFrames = try frames(screen, crop: PixelRect(x: 0, y: 0, width: screen.size[0], height: screen.size[1]), samples: 1)
         let screenBrightness = screenFrames.strips.map { Double($0[0]) / 255 }
-        let screenFlashes = FlashOnsets.onsets(brightness: screenBrightness, times: screenFrames.times)
-        let screenFlashesCaptured = screenFrames.captured.map { FlashOnsets.onsets(brightness: screenBrightness, times: $0) } ?? screenFlashes
-        let screenSpan = (screenFrames.times.first ?? 0)...(screenFrames.times.last ?? 0)
+        let screenTimes = screenFrames.captured ?? screenFrames.times
+        let screenFlashes = FlashOnsets.onsets(brightness: screenBrightness, times: screenTimes)
+        let screenSpan = (screenTimes.first ?? 0)...(screenTimes.last ?? 0)
         let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: camera.size[0], height: camera.size[1]))
         let counted = try frames(camera, crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
         let counters = counted.strips.map(FrameCounter.read)
-        let marked = counted.captured.map { PictureDelayTruth.crossingTimes(ofFeedFrames: flashFeedFrames, counters: counters, times: $0) }
-            ?? PictureDelayTruth.frameTimes(ofFeedFrames: flashFeedFrames, counters: counters, times: counted.times)
+        let firstShowing = PictureDelayTruth.frameTimes(ofFeedFrames: flashFeedFrames, counters: counters, times: counted.captured ?? counted.times)
+        let marked = counted.captured.map { PictureDelayTruth.betweenFrameTimes(ofFeedFrames: flashFeedFrames, counters: counters, times: $0) }
+            ?? firstShowing
         let whole = try frames(camera, crop: PixelRect(x: 0, y: 0, width: camera.size[0], height: camera.size[1]), samples: 1)
         let wholeBrightness = whole.strips.map { Double($0[0]) / 255 }
-        let ownFlashes = whole.captured.map { FlashOnsets.crossings(brightness: wholeBrightness, times: $0) }
+        let ownFlashes = whole.captured.map { FlashOnsets.betweenFrames(brightness: wholeBrightness, times: $0) }
             ?? FlashOnsets.onsets(brightness: wholeBrightness, times: whole.times)
-        return (PictureDelayTruth.delay(cameraFlashes: marked, screenFlashes: screenFlashesCaptured),
-                PictureDelayTruth.delay(cameraFlashes: ownFlashes, screenFlashes: screenFlashesCaptured),
-                PictureDelayTruth.delay(cameraFlashes: stamps.map { $0 - startedAt }, screenFlashes: screenFlashesCaptured),
+        return (PictureDelayTruth.delay(cameraFlashes: marked, screenFlashes: screenFlashes),
+                PictureDelayTruth.delay(cameraFlashes: firstShowing, screenFlashes: screenFlashes),
+                PictureDelayTruth.delay(cameraFlashes: ownFlashes, screenFlashes: screenFlashes),
+                PictureDelayTruth.delay(cameraFlashes: stamps.map { $0 - startedAt }, screenFlashes: screenFlashes),
                 PictureDelayTruth.screenFileLag(screenFlashes: screenFlashes, seen: seen.map { $0 - startedAt }, within: screenSpan),
                 PictureDelayTruth.screenFileFailure(screenFlashes: screenFlashes, seen: seen.map { $0 - startedAt }, within: screenSpan),
                 PictureDelayTruth.placements(ofFeedFrames: flashFeedFrames, stamps: stamps.map { $0 - startedAt },

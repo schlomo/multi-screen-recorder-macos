@@ -148,7 +148,7 @@ public enum CalibrationAnalysis {
     /// `needed` within `flashRiseFrames` frames, to a top at least `needed` above the brightness just
     /// before the search window (the frame at or before `aimed - flashEarliest`, the first frame when none is): a camera's auto-exposure can dip after
     /// a flash and rebound as far, but only climbs back to where it was. Its time is where the brightness crossed halfway
-    /// up (see `halfwayCrossing`; a one-frame jump is timed at its own frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less
+    /// up (see `halfwayCrossing`; a one-frame jump halfway between the frame before and its own); nil when the window holds no frame. A slow drift (auto-exposure) rises less
     /// in that time; a chance rise (a page moving) is outvoted, as `signalsNeeded` flashes must agree on one delay.
     public static func flashRise(
         times: [Double], lumas: [Double], aimed: Double, needed: Double, gapAtMost: Double? = nil
@@ -265,11 +265,15 @@ public enum CalibrationAnalysis {
         }
     }
 
-    /// For each aimed flash, where the camera's frames show it and the brightness rise taken for it (see `flashRise`).
-    public static func flashDetails(times: [Double], lumas: [Double], aimed: [Double], needed: Double) -> [SignalDetail] {
+    /// For each aimed flash, where the frames show it and the brightness rise taken for it (see `flashRise`). A screen
+    /// file's (`betweenFrames` false) has no halfway crossing: its frames jump at the moment the screen shows the change.
+    public static func flashDetails(
+        times: [Double], lumas: [Double], aimed: [Double], needed: Double, betweenFrames: Bool = true
+    ) -> [SignalDetail] {
         let gapAtMost = halfwayGapAtMost(times: times)
         return aimed.map { time in
-            let rise = flashRise(times: times, lumas: lumas, aimed: time, needed: needed, gapAtMost: gapAtMost)
+            var rise = flashRise(times: times, lumas: lumas, aimed: time, needed: needed, gapAtMost: gapAtMost)
+            if !betweenFrames { rise?.crossedHalfway = nil }
             return SignalDetail(
                 kind: .flash, aimed: time, found: rise?.found, measure: rise.map { $0.top - $0.baseline } ?? 0, rise: rise)
         }

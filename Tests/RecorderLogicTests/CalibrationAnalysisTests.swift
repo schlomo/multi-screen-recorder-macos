@@ -133,9 +133,8 @@ import Testing
         #expect(found.agreeing == 7)
     }
 
-    /// A camera file's frames are on the recording's ticks while the aimed times are not, so one true delay near a
-    /// frame boundary is found a frame early or late: delays within one frame either way of the group's center agree
-    /// (the owner's BRIO, 2026-12-03 19:09: +0, +33 and +67 ms around one delay).
+    /// A camera's flashes against the aimed times scatter by up to a frame (on the ticks, the owner's BRIO, 2026-12-03
+    /// 19:09: +0, +33 and +67 ms around one delay): delays within one frame either way of the group's center agree.
     @Test func delaysSplitBetweenNeighbouringFramesAgree() throws {
         let offsets = [0.004, 0.034, 0.064, 0.034, 0.004, 0.034, 0.064, 0.034, 0.004, 0.034]
         let signals = zip(Self.aimed, offsets).map { $0 + $1 }
@@ -367,5 +366,11 @@ import Testing
         #expect(abs(CalibrationAnalysis.halfwayCrossing(times: times, lumas: lumas, at: 4, level: 0.6) - (times[3] + 3.0 / 7 * interval)) < 1e-12)
         let dropped = Array(times[0...3]) + [times[5]]
         #expect(CalibrationAnalysis.halfwayCrossing(times: dropped, lumas: [0.2, 0.2, 0.2, 0.3, 1.0], at: 4, level: 0.6) == dropped[4])
+    }
+
+    @Test func aSlowCamerasRepeatedFramesDoNotNarrowItsGapLimit() {
+        let interval = 1.0 / 15
+        let times = (0..<12).map { 1.0 + Double($0 / 2) * interval }
+        #expect(abs(CalibrationAnalysis.halfwayGapAtMost(times: times) - 1.5 * interval) < 1e-12)
     }
 }
