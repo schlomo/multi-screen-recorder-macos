@@ -38,11 +38,22 @@ import Testing
     }
 
     /// The seeds of 1 to 20 whose `frames` give an accepted delay more than a frame of the recording from `delay`.
-    private func seedsWithAWrongDelay(delay: Double, _ frames: (inout SeededRandom) -> [[Double]]) -> [Int] {
-        (1...20).filter { seed in
+    private func seedsWithAWrongDelay(delay: Double, _ frames: (inout SeededRandom) -> [[Double]]) async -> [Int] {
+        await seeds(1...20) { seed in
             var random = SeededRandom(seed: UInt64(seed))
             return accepted(frames(&random)).map { abs($0 - delay) > CalibrationAnalysis.agreementOfFrameTimes } ?? false
         }
+    }
+
+    /// The seeds in `range` for which `holds`, yielding after each: a seed computes for a fraction of a second, and a
+    /// test holding a thread of the cooperative pool for all its seeds starves the timing tests of the others.
+    private func seeds(_ range: ClosedRange<Int>, where holds: (Int) -> Bool) async -> [Int] {
+        var found: [Int] = []
+        for seed in range {
+            if holds(seed) { found.append(seed) }
+            await Task.yield()
+        }
+        return found
     }
 
     /// Per frame, a wobble with a spread of about `spread`, each frame keeping `1 - 1 / frames` of the last.
@@ -194,8 +205,8 @@ import Testing
     /// person moving (3 regions jumping up to 0.1 either way each frame, or 6 drifting with a spread of 0.1), a lamp
     /// flickering at 10 Hz. Every seed is tried, as a chance delay is what this guards against.
     @Test(arguments: ["jumping", "drifting", "flickering"])
-    func restlessRegionsGiveNoDelay(motion: String) {
-        let accepted = (1...40).filter { seed in
+    func restlessRegionsGiveNoDelay(motion: String) async {
+        let accepted = await seeds(1...40) { seed in
             var frames = regions(noise: 0.02)
             var random = SeededRandom(seed: UInt64(seed))
             var drift = 0.0
@@ -327,8 +338,8 @@ import Testing
 
     /// Restless regions the flash lights too (the screens in view of a camera that wobbles): the flash rises at
     /// varying times, the regions at other delays too. Refused or timed right, never a wrong delay.
-    @Test func aFlashInRestlessRegionsGivesNoWrongDelay() {
-        let seeds = seedsWithAWrongDelay(delay: 0.19) { random in
+    @Test func aFlashInRestlessRegionsGivesNoWrongDelay() async {
+        let seeds = await seedsWithAWrongDelay(delay: 0.19) { random in
             var frames = regions(noise: 0.002)
             let shared = wobble(spread: 0.08, frames: 5, using: &random)
             for frame in frames.indices { for region in [100, 101, 102, 116, 117, 118] { frames[frame][region] += shared[frame] } }
@@ -356,8 +367,8 @@ import Testing
 
     /// A faint flash in 6 regions and, 0.12 to 0.18 s later, a stronger reaction to it in 4 others (someone
     /// moving): refused or timed right, never the reaction's delay.
-    @Test func aLaterStrongerFollowerGivesNoWrongDelay() {
-        let seeds = seedsWithAWrongDelay(delay: 0.09) { random in
+    @Test func aLaterStrongerFollowerGivesNoWrongDelay() async {
+        let seeds = await seedsWithAWrongDelay(delay: 0.09) { random in
             var frames = regions(noise: 0.002)
             lighting(&frames, regions: [100, 101, 102, 116, 117, 118], by: 0.02, after: 0.09)
             for aimed in Self.aimed {
@@ -370,8 +381,8 @@ import Testing
 
     /// A faint flash in 6 regions while 30 bright regions dim a little after it and climb back past where they were
     /// (an auto-exposure overshooting): refused or timed right, never the overshoot's delay.
-    @Test func aShallowDipWithOvershootGivesNoWrongDelay() {
-        let seeds = seedsWithAWrongDelay(delay: 0.1) { random in
+    @Test func aShallowDipWithOvershootGivesNoWrongDelay() async {
+        let seeds = await seedsWithAWrongDelay(delay: 0.1) { random in
             var frames = regions(noise: 0.002)
             for frame in frames.indices { for region in 0..<30 { frames[frame][region] = 0.85 + frames[frame][region] - 0.4 } }
             for aimed in Self.aimed {

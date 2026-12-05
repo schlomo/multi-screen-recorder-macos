@@ -286,6 +286,14 @@ One row per entry, the error text exactly as in the entry.
   still share the cooperative pool with the real-time-bounded tests, so
   a slow runner can still push those near their bounds; the lever left,
   the owner's to choose, is the two clock drift suites yielding too.
+- **Observed again** (PR #37, run 47455961578 on 3aace02): the same
+  four tests failed after 156.6 s, the whole test run 420.9 s.
+  [KNOWN: measured locally, serially] the new calibration lab suite
+  `FlashSignalTests` computes for 84 s, its seed loops (40 seeds per
+  argument in `restlessRegionsGiveNoDelay`, 20 in each test through
+  `seedsWithAWrongDelay`) without suspending. Fix, the invariant
+  harness's pattern: both loops yield after each seed (`seeds(_:where:)`),
+  every seed and assertion kept; a seed computes for about 0.2 to 0.5 s.
 
 ## A virtual screen comes back at its last mode
 
@@ -684,19 +692,31 @@ One row per entry, the error text exactly as in the entry.
   47415095895, 47423628372, 47438896063) reports its first passes, then
   nothing until the job's time limit; the tests' `.timeLimit` never
   fires. Passes locally.
-- **Why:** [KNOWN: stack samples of the test process on the runner,
-  run 47438896063] its 3 cooperative pool threads each wait in
-  `AVAssetReaderTrackOutput.copyNextSampleBuffer`, called from
-  `CalibrationReader.sound(of:from:)` in three `CalibrationMeasurementTests`,
-  for 12 minutes at 0 % CPU. [KNOWN: the test
+- **Why:** [KNOWN: six stack samples of the test process on the runner,
+  23:40 to 23:50 Europe/Berlin, run 47438896063, the process sleeping
+  throughout] its 3 cooperative pool threads each wait in
+  `AVAssetReaderTrackOutput.copyNextSampleBuffer` (in
+  `FigSemaphoreWaitRelative`), called from
+  `CalibrationReader.sound(of:from:)` in three
+  `CalibrationMeasurementTests`. [KNOWN: the test
   `moreReadsAtOnceThanThereAreCoresAllFinish`] twice as many reads at
-  once as the Mac has cores waited for ever on 12 cores too.
+  once as the Mac has cores wait for ever on 12 cores too.
   [ASSUMED: the reads wait only while the pool is full] AVFoundation's
-  decoding needs a pool thread itself. A `msr calibrate` reading as many
-  files at once as the Mac has cores could hang the same way.
+  decoding needs a pool thread itself. [KNOWN: experiment in a scratch
+  clone] a reader on `AVAssetReaderOutput.Provider.next()`, the async
+  API that replaces `copyNextSampleBuffer` from macOS 27, waits the same
+  way. [KNOWN: `CalibrationMeasurement.measure`] `msr calibrate` reads
+  one file at a time, so only tests reading in parallel met the
+  condition.
 - **Fix:** `CalibrationReader` reads on a dispatch thread
-  (`whileBlocking`), never on the cooperative pool.
+  (`onADispatchThread`), never on the cooperative pool; a move to the
+  async reader keeps it. Test helpers that still read on the pool:
+  `readTimes` and `readFirstTimecodeFrame` in `VideoFileWriterTests`,
+  `expectTimecode` and `decodedChannels` in `AudioFileWriterTests`
+  (serialized), short reads that CI passed with before.
 - **Verify:** `scripts/test --filter moreReadsAtOnceThanThereAreCoresAllFinish`
-  passes; CI's `scripts/test` passes on the pushed head.
+  passes; on CI the test run ends within the job's time limit, with
+  that test and the `CalibrationMeasurementTests` passed (run
+  47455961578 on 3aace02).
 - **Observed:** 2026-12-04, Xcode 26.6 on the hosted macos-26 runner;
-  open.
+  resolved by the fix.

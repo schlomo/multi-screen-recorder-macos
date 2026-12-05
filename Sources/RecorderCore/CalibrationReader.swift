@@ -20,7 +20,7 @@ enum CalibrationReader {
         let output = AVAssetReaderTrackOutput(
             track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
         reader.add(output)
-        return try await whileBlocking {
+        return try await onADispatchThread {
             guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
             let columns = CalibrationAnalysis.regionColumns, rows = CalibrationAnalysis.regionRows
             var times: [Double] = []
@@ -65,7 +65,7 @@ enum CalibrationReader {
             AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false, AVNumberOfChannelsKey: 1,
         ])
         reader.add(output)
-        return try await whileBlocking {
+        return try await onADispatchThread {
             guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
             var samples: [Float] = []
             var sampleRate = 48_000.0
@@ -87,9 +87,9 @@ enum CalibrationReader {
         }
     }
 
-    /// Runs a read that blocks in `copyNextSampleBuffer` on a dispatch thread: on Swift's cooperative pool, as many such
-    /// reads as there are cores held every thread of it and waited for ever, as AVFoundation's decoding needs one too.
-    private static func whileBlocking<T: Sendable>(_ read: @escaping () throws -> T) async throws -> T {
+    /// Runs a read that blocks in `copyNextSampleBuffer` (or in `AVAssetReaderOutput.Provider.next()`, which waits
+    /// the same way) on a dispatch thread: with every thread of Swift's cooperative pool in such a read, none finishes.
+    static func onADispatchThread<T: Sendable>(_ read: @escaping () throws -> T) async throws -> T {
         nonisolated(unsafe) let read = read
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try read() }) }

@@ -392,8 +392,7 @@ extension GlobalRecordingLog {
             #expect(stretch.samples.count < 8 * RecorderValues.audioSampleRate)
         }
 
-        /// Reading blocks while AVFoundation decodes: more files read at once than there are cores must still all be read,
-        /// as on CI's 3 cores, where 3 reads waited for ever (2026-12-04).
+        /// A read blocks its thread while AVFoundation decodes: more files read at once than there are cores are all read.
         @Test func moreReadsAtOnceThanThereAreCoresAllFinish() async throws {
             try await writeMicrophoneFile()
             try await writeCameraFile()
