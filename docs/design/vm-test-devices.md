@@ -59,8 +59,8 @@ camera and no microphone of its own, SIP off for the camera extension
   Virtual" proves a virtual camera is left out; "MSR Test Camera Feed",
   the feed device, is the driver's way in, sent on unchanged.
 - **The feed** delays the screen by the feed delay, 30 to 300 ms from
-  the seed, the range of real cameras (a BRIO about 70 ms, an Osmo
-  Pocket about 150 ms, saved as 133 or 167 ms by frame phase), and
+  the seed, the range of real cameras (a BRIO about 30 ms, an Osmo
+  Pocket about 145 ms, as calibration measures them since 2026-12-05), and
   stamps each feed frame's number in a frame counter of 16 blocks.
 - **The audio relay** plays the VM's system audio into BlackHole 2ch,
   **the test microphone**, the relay delay later (0 to 600 ms from the
@@ -83,8 +83,20 @@ decoded files with ffmpeg and uses no rule of the recorder. A scene
 effect cannot fool it: the frame counter does not care what the
 picture looks like.
 
-It is not the feed delay: it adds the feed's capture lag and the
-camera's frames falling on the recording's ticks.
+It is not the feed delay: it adds the feed's capture lag.
+
+In a calibration run, whose `recording.json` keeps each frame's capture
+time, both files are read on capture times, as calibration measures:
+the camera's flash halfway between the capture of the last frame
+before its feed frame and the first one showing it (it came between
+them), the screen file's at its first frame showing it. A frame's wait
+for its tick is then no part of the truth, nor of the saved value. In
+the recording after `calibration`, which keeps no capture times, the
+truth stays on the ticks and is only reported. On the VM's frames,
+which jump in one frame, the halfway crossing calibration uses gives
+the same middle; whether it places a real camera's partly exposed frame
+right, the VM cannot tell: that is the owner's live batches' (decisions
+log, 2026-12-05).
 
 The truth does trust the recorder's files: where the camera file and
 the screen file put their frames. **Two bounds** check each file's
@@ -97,10 +109,14 @@ both convert the driver's stamps onto the recording's time through
 1. **The camera file's placement.** The same median, but with each
    flash's feed frame stamp in place of the camera file's frame time,
    less the same screen file flashes, must lie within a frame of the
-   truth. It shares the screen file's flashes with the truth, so it
-   checks only where the camera file put its frames. It is the only
-   check of that: camera frames placed 2 ticks late moved the truth
-   with them, and only this bound turned red (fault e, below).
+   truth (in a calibration run the stamp is the first frame's, the
+   truth up to a frame before it). It shares the screen file's flashes
+   with the truth. On the ticks it checks where the camera file put its
+   frames: camera frames placed 2 ticks late moved the truth with them,
+   and only this bound turned red (fault e, below). On capture times a
+   frame's placement moves neither the truth nor the saved value; the
+   per-flash placement check of the recording after `calibration`
+   catches it there.
 2. **The screen file's placement.** The screen file's flashes against
    those the feed's own screenshots saw (nearest within 0.5 s, median)
    must lie within two frames (a screenshot is up to 1/15 s late). It

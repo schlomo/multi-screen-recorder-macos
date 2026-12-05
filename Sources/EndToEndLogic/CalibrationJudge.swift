@@ -52,10 +52,21 @@ public struct CalibrationTally: Sendable, Equatable {
 /// brightest frame.
 public enum FlashOnsets {
     public static func onsets(brightness: [Double], times: [Double]) -> [Double] {
+        risingFrames(brightness: brightness).map { times[$0] }
+    }
+
+    /// A camera's flashes on its frames' capture times: each halfway between the capture of the frame before the rise
+    /// and the frame risen, as the flash came between them.
+    public static func crossings(brightness: [Double], times: [Double]) -> [Double] {
+        risingFrames(brightness: brightness).map { PictureDelayTruth.between(times, before: $0) }
+    }
+
+    /// The frames whose brightness rises through the middle.
+    static func risingFrames(brightness: [Double]) -> [Int] {
         guard let low = brightness.min(), let high = brightness.max(), high - low >= EndToEndValues.flashSeenRise else { return [] }
         let middle = (low + high) / 2
         return zip(brightness, brightness.dropFirst()).enumerated().compactMap { index, pair in
-            pair.0 < middle && pair.1 >= middle ? times[index + 1] : nil
+            pair.0 < middle && pair.1 >= middle ? index + 1 : nil
         }
     }
 }
@@ -112,6 +123,34 @@ public enum PictureDelayTruth {
         return feedFrames.filter { (first...last).contains($0) }.compactMap { number in
             counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] }
         }
+    }
+
+    /// As `frameTimes`, on a calibration run's capture times: halfway between the capture of the frame before the first
+    /// one showing each feed frame and that one, as the feed frame came between them (the first frame alone has none
+    /// before it).
+    public static func crossingTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {
+        let read = counters.compactMap { $0 }
+        guard let first = read.min(), let last = read.max() else { return [] }
+        return feedFrames.filter { (first...last).contains($0) }.compactMap { number in
+            counters.firstIndex { ($0 ?? .min) >= number }.map { between(times, before: $0) }
+        }
+    }
+
+    /// Halfway between frame `index`'s time and the one before; its own time for the first frame.
+    static func between(_ times: [Double], before index: Int) -> Double {
+        index > 0 ? (times[index - 1] + times[index]) / 2 : times[index]
+    }
+
+    /// Each decoded frame's capture time from a calibration run's file entry (`frameCaptureTimes`), by its time in the file
+    /// (seconds from its first frame) counted in ticks; nil when one lies beyond them.
+    public static func captureTimes(ofFrameTimes frameTimes: [Double], kept: [Double]) -> [Double]? {
+        var captured: [Double] = []
+        for time in frameTimes {
+            let index = Int((time * FileCheck.framesPerSecond).rounded())
+            guard kept.indices.contains(index) else { return nil }
+            captured.append(kept[index])
+        }
+        return captured
     }
 
     /// For each feed frame from the file's first counter to its last (the feed runs before and after the recording),

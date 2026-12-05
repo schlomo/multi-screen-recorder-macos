@@ -62,7 +62,10 @@ The delay of a source is the difference, agreed on by most of the 10
 signals. Nothing is measured by a separate test path: the same capture,
 the same timestamps and the same files a real recording makes are what
 the delays are read from, so a delay measured is the delay a recording
-has.
+has. The one addition: a calibration run's recording also keeps when
+each video frame was captured (`frameCaptureTimes` in its
+`recording.json`), the timestamp a recording places the frame by; the
+measurement reads that, not the tick the frame was written on.
 
 Why random spacing: a regular flash train would let anything periodic
 (a flickering lamp, a person's rhythmic movement) line up with it.
@@ -122,10 +125,13 @@ AirPlay that latency is not known, and no microphone is measured.
 ### The system audio
 
 The system audio hears the tone digitally, before any speaker. Its delay
-is measured like a camera's, against the screen files' flashes: it says
-how much later the system audio's sound is than the screens' pictures of
-the same moment. Within one frame it is "in sync with the screens"; the
-owner's Mac measured -30 ms, 10 of 10 (D94).
+is measured like a camera's, against the screen files' flashes on their
+capture times: it says how much later the system audio's sound is than
+the screens' pictures of the same moment. Within one frame it is "in
+sync with the screens"; the owner's Mac measured -30 ms, 10 of 10 (D94),
+when the screens' flashes were timed on the ticks, which put them up to
+a frame later; on capture times expect about half a frame less negative
+(not yet measured).
 
 ### Two references, and what is verified
 
@@ -136,18 +142,16 @@ to the physical light and sound: the screen files to the light, and
 macOS's reported output latency to the sound. The clap test checks this
 directly: does the frame where the hands meet line up with the clap?
 
-- **Verified:** the owner's two kept runs (2026-12-03 20:54 and 21:25)
-  give the same values against the screen files, the BRIO 66.7 ms and
-  the Osmo 166.7 ms. A third run (21:14), with only its Wacom's screen
-  file kept, reads the Osmo at 133.3 ms: the Osmo sits about 150 ms
-  after a screen, on a frame boundary, and as camera and screen frames
-  both fall on the 30 fps ticks, a run lands on 133.3 or 166.7 ms by
-  the flashes' phases and by which screen is earliest (against the
-  Wacom alone, 20:54 and 21:25 read 133.3 ms too). That is the
-  one-frame tolerance, not a fault. In the end-to-end VM, the test
-  camera's saved values lie within a frame of its true delay, picture
-  against picture, and the delayed test microphone's within 1.0 ms of
-  its truth where judged ([vm-test-devices.md](vm-test-devices.md)).
+- **Verified, run to run:** 8 unattended runs on the owner's Mac
+  (2026-12-05, 22:37 to 22:49 Europe/Berlin), on capture times and
+  between frames: every camera value calibrated, the BRIO 25 to 31 ms
+  (10 of 10 each), the Osmo 139 to 149 ms (9 or 10 of 10). Timed on the
+  ticks, as before, the same runs read the BRIO at 33 or 67 ms and the
+  Osmo at 133 or 167 ms, and two earlier batches refused 3 of 16 values
+  as "two delays". In the end-to-end VM, the test camera's saved values
+  are judged within a frame of its true delay, picture against picture,
+  and the delayed test microphone's within 1.0 ms of its truth where
+  judged ([vm-test-devices.md](vm-test-devices.md)).
 - **Verified on the owner's hardware, 2026-12-04 15:13:** after a
   calibration without paper (BRIO 33 ms, Osmo 167 ms), 4 claps in a
   normal recording: the three microphones agree within 5 to 15 ms, and
@@ -174,7 +178,7 @@ So every rule asks "is this certainly a flash, and certainly the screen's
 light?", and a doubt is a refusal:
 
 - at least 6 of the 10 signals must agree: a camera's within a span of at
-  most 1.25 frames (two adjacent frames), the system audio's within one
+  most 1.25 frames, the system audio's within one
   frame either way, a microphone's within half a frame either way
   (timed to the sample);
 - the value must be plausible: a picture delay 0 to 400 ms, an audio
@@ -273,6 +277,12 @@ never stop a person", D95).
   flashes; the paper sheet is the remedy.
 - **More than one screen far apart in time** (more than 1.25 frames):
   no camera is calibrated, as which screen it sees is not known.
+- **A frame's exposure time** may move where its brightness crosses
+  halfway up: a frame exposed for the whole frame interval is partly
+  bright for longer than a short exposure. Estimated at up to about
+  half a frame between the two, not measured; a camera whose exposure
+  changes with the room's light could read differently in daylight and
+  lamplight.
 - Only the owner's BRIO and Osmo, the owner's two screens and the VM
   test devices have been measured; any other camera is untested
   territory.
@@ -354,7 +364,7 @@ is 1/30 s.
 | `earliest` | 0.1 s before (tones) | a speaker's reported latency can be a little off |
 | `flashEarliest` | 1 frame before (flashes) | no camera sees a flash before a screen shows it; a page moving just before a flash once outbid it |
 | `signalsNeeded` | 6 of 10 | a majority a chance group cannot reach; the Osmo's microphone wanders by tens of ms within a run |
-| `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals against times off the ticks: a camera's flashes against the aimed times (its following delay), and the system audio measured against the screen files. Frames sit on 1/30 s ticks and the flashes do not, so one delay is found up to a frame early or late |
+| `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals against times between frames: a camera's flashes against the aimed times (its following delay), and the system audio measured against the screen files. A screen file's flash is timed at a frame, which comes up to a frame after the flash, so one delay is found up to a frame early or late |
 | `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on capture times since 2026-12-05 (set when both were on ticks, where two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start); a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now the largest group, 3 and 4, has 6 and still saves 4 frames: it is calibrated, as the largest group is the delay; the lower group of 5 does not win). Two equally large largest groups whose medians lie more than half a frame apart (2, 2, 2, 2, 3, 3, 4, 4, 4, 4 frames: 6 at 2 and 3, 6 at 3 and 4) are no agreement, `Agreement.ambiguous` (groups whose medians are at the same frame are not: 2, 2, 2, 3, 3, 3, 3, 4, 4, 4 frames give 7 at 3, accepted): the row shows the flashes disagree (`saw too few flashes at one delay`) and nothing is saved, whatever the sort order. Only a camera's agreement has this rule; the system audio and the microphones keep the lowest of equal groups |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
@@ -707,10 +717,11 @@ live agree counts on the current rule are not measured.
 - **A plain match of each region with the flash train**, as the
   calibration tones are found: it lost to the following rule in the
   round-1 lab, which alone saved no wrong delay in any scenario.
-- **Untried, no evidence either way:** interpolating a flash's time
-  between frames; a fixed offset (a constant screen lag) as the
-  reference; one shared reference for every source. Rules kept out by
-  design, not by a test.
+- **Untried, no evidence either way:** a fixed offset (a constant
+  screen lag) as the reference; one shared reference for every source.
+  Rules kept out by design, not by a test. Interpolating a flash's time
+  between frames, listed here until 2026-12-05, is now the rule, with
+  measuring on capture times (decisions log, 2026-12-05).
 
 ### E. The real fixtures
 
@@ -719,11 +730,17 @@ All recorded on the owner's Mac on 2026-12-03, kept in
 
 | Fixture | Run | What it proves |
 |---|---|---|
-| `BrioFlashSeries` | 14:39, BRIO behind paper, whole picture | a rise spread over 2 to 3 frames is a flash: 7 agree at 70 ms at a screen's rise needed; 9 at 70.3 ms under the current camera flash rule (against the aimed times) |
-| `BrioReboundSeries` | 19:41, BRIO facing the room | the first rise, not the rebound: 9 of 10 at 73 ms at a screen's rise needed, 10 at 74.3 ms under the current camera flash rule; with each flash 30% weaker the rebound is still no flash |
-| `RoomFlashSeries` | 20:54, BRIO and Osmo facing a lit room, regions and both screen files | regions find what the whole picture misses: BRIO 66.67 ms ("2 of 20 regions"), Osmo 166.67 ms, 10 of 10, against the screen files |
-| `QuietRoomOsmoSeries` | 21:14, Osmo in a lamp-lit room | a small clean step of 0.02 is found in a still picture: 176 ms against the aimed times. Against the Wacom's screen file (the DELL's was never read) it reads 133.3 ms, 10 of 10 |
-| `FaintRoomSeries` | 21:25, BRIO and Osmo, both screen files | the faint Osmo (0.012 to 0.018 rise) calibrates once the quiet rise is taken between the flashes: 166.67 ms; the BRIO 66.67 ms; the screens half a frame apart, below the limit |
+| `BrioFlashSeries` | 14:39, BRIO behind paper, whole picture | a rise spread over 2 to 3 frames is a flash: 7 agree at 54 ms at a screen's rise needed; 9 at 54.3 ms under the current camera flash rule (against the aimed times) |
+| `BrioReboundSeries` | 19:41, BRIO facing the room | the first rise, not the rebound: 9 of 10 at 63 ms at a screen's rise needed, 10 at 63.8 ms under the current camera flash rule; with each flash 30% weaker the rebound is still no flash |
+| `RoomFlashSeries` | 20:54, BRIO and Osmo facing a lit room, regions and both screen files | regions find what the whole picture misses: BRIO 43.7 ms ("2 of 20 regions"), 10 of 10, Osmo 146.4 ms, 9 of 10, against the screen files |
+| `QuietRoomOsmoSeries` | 21:14, Osmo in a lamp-lit room | a small clean step of 0.02 is found in a still picture: 176 ms against the aimed times (on the ticks). Against the Wacom's screen file (the DELL's was never read) it reads 118.8 ms, 10 of 10 |
+| `FaintRoomSeries` | 21:25, BRIO and Osmo, both screen files | the faint Osmo (0.012 to 0.018 rise) calibrates once the quiet rise is taken between the flashes: 149.4 ms, 9 of 10; the BRIO 53.6 ms; the screens half a frame apart, below the limit |
+
+The fixtures were recorded before capture times were kept: their times
+are the ticks, so their values include each frame's wait for its tick
+and pin the rules, not the cameras' true delays. Values are timed where
+each flash crosses halfway up (before 2026-12-05 at the first frame
+halfway up, 13 to 23 ms later).
 
 `FlashSignalTests` adds synthetic cases at four file starts for each
 refusal and limit, and for motion, flicker, drift, reactions, blinks,

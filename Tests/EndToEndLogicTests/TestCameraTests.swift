@@ -554,6 +554,25 @@ import Testing
         #expect(FfprobeFrames.times(csv: "0.000000,\n0.033333\n\n2.000000,\n") == [0, 0.033333, 2])
     }
 
+    /// On capture times a camera's flash came between the capture of the last frame not showing it and the first one
+    /// showing it: the rig takes the middle, by frame counter (the truth) or by brightness (the file's own flashes).
+    @Test func aCamerasFlashLiesBetweenTheFramesBeforeAndShowingIt() {
+        let counters: [Int?] = [10, 11, nil, 13, 14, 16]
+        let times = [3.0, 3.030, 3.064, 3.101, 3.130, 3.170]
+        let truth = PictureDelayTruth.crossingTimes(ofFeedFrames: [11, 12, 15], counters: counters, times: times)
+        #expect(zip(truth, [3.015, 3.0825, 3.150]).allSatisfy { abs($0 - $1) < 1e-12 }, "\(truth)")
+        #expect(PictureDelayTruth.crossingTimes(ofFeedFrames: [10], counters: counters, times: times) == [3.0], "no frame before the first")
+        let seen = FlashOnsets.crossings(brightness: [0.1, 0.1, 0.9, 0.9, 0.1, 0.9], times: times)
+        #expect(zip(seen, [3.047, 3.150]).allSatisfy { abs($0 - $1) < 1e-12 }, "\(seen)")
+    }
+
+    /// A calibration run's file entry keeps each frame's capture time; a frame's place in it is its count of ticks.
+    @Test func eachDecodedFrameGetsItsCaptureTime() {
+        let kept = [5.001, 5.040, 5.040, 5.101]
+        #expect(PictureDelayTruth.captureTimes(ofFrameTimes: [0, 1.0 / 30, 3.0 / 30 + 0.0004], kept: kept) == [5.001, 5.040, 5.101])
+        #expect(PictureDelayTruth.captureTimes(ofFrameTimes: [4.0 / 30], kept: kept) == nil)
+    }
+
     @Test func theFirstFrameShowingAFlashIsTheFirstWithItsFeedFrameOrALaterOne() {
         let counters: [Int?] = [10, 11, nil, 13, 14, 16]
         let times = (0..<6).map { 3.0 + Double($0) / 30 }

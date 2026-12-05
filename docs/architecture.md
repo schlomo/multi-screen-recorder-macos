@@ -124,9 +124,12 @@ D28).
   picture (a 16×9 grid) that follow the flashes at one delay, the
   earliest such delay, against the camera's own quiet between the
   flashes; a camera whose picture follows nothing is refused, never
-  given a guessed delay. A screen's flash is the first brightness rise
+  given a guessed delay. A calibration run's recording keeps each video
+  frame's capture time (`frameCaptureTimes`), and cameras and screens
+  are measured on those, not on the ticks; a camera's flash is timed
+  where its brightness crossed halfway up, between frames. A screen's flash is the first brightness rise
   of at least 0.04 within 3 frames. A camera's flashes agree within a
-  span of at most 1.25 frames (two adjacent frames), the system audio's
+  span of at most 1.25 frames, the system audio's
   tones within a frame either way, a microphone's calibration tones
   within half a frame either way. With
   the laptop's lid closed its built-in camera and the internal
