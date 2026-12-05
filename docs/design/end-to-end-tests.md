@@ -26,6 +26,45 @@ Every statement about what a tool or macOS does comes from web
 research of 2026-11-13 (sources at the end) and is UNVERIFIED on this
 project's Mac, except what "Unknowns" marks as tried.
 
+## Why a green run means something
+
+A test that cannot fail proves nothing, and a test that checks the
+recorder against the recorder's own numbers proves only that it agrees
+with itself. These tests are built so that neither can happen:
+
+- **The real app, nothing faked.** The VM runs the app as shipped. It
+  has no test mode, and the screens, the camera and the microphone it
+  records come through macOS like real ones.
+- **The truth comes from outside the recorder.** The test camera and
+  the test microphone are driven by the test with delays the test
+  chose. The test measures those delays with its own clocks, the
+  camera's frame stamps and the microphone's tap, sharing no code with
+  the recorder's calibration. So a run can say "saved 0.2101 s, the
+  truth is 0.1667 s: wrong" ([vm-test-devices.md](vm-test-devices.md)).
+- **Each file is judged against that truth, never against another
+  recorded file.** Every flash in the camera file must sit within one
+  frame of where the test sent it. Comparing two recorded files would
+  hide a fault both share and blame one for the other's noise.
+- **The checks were shown to fail.** Faults were planted in the
+  recorder one at a time (a delay not applied, frames two ticks late,
+  a sign flipped, …) and each turned the run red
+  ([vm-test-devices.md](vm-test-devices.md), "The proof"). Done by hand
+  at one commit, not re-run automatically: a check changed since is
+  proven only by its unit tests until the faults run again.
+- **Unsure is never green.** When the VM itself misbehaves (its audio
+  shifts, the test camera's tap goes deaf), that check is "not judged"
+  and named. Skips never add up to a pass, and too few judged checks
+  fail the scenario.
+- **Everything is kept for a human.** Each run keeps every recording,
+  log and screenshot. A person can watch the files and judge for
+  themselves what the run did.
+- **Repeatable.** Random choices come from a seed in the log, so a red
+  run can be repeated exactly.
+
+What the VM cannot prove: how real cameras, microphones and rooms
+behave. That is measured on the owner's Mac, and the real-room
+measurements become fixtures for the unit tests.
+
 ## What this covers
 
 How the recorder is tested as a whole, automatically, on one Mac:
