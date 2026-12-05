@@ -294,27 +294,34 @@ One row per entry, the error text exactly as in the entry.
   `AudioDelayInvariantTests` 55 s, `ClockDriftTrackerTests` 14 s,
   `ClockDriftCorrectionTests` 10 s and `AudioSyncCaseTests` 6 s.
   [KNOWN: run 47458521231 on 7586fb7] yielding after each of its seeds,
-  the invariant harness's remedy, was not enough: tests that only wait
-  took 91 s, `GuideTrackFeedTests.theLastMixWaitsForSamplesThatComeLate`
+  the invariant harness's remedy, was not enough: ticker tests that do
+  nothing took 91 s, `GuideTrackFeedTests.theLastMixWaitsForSamplesThatComeLate`
   failed after 104.5 s, and `restlessRegionsGiveNoDelay` failed with
   `Time limit was exceeded: 180.000 seconds`. [ASSUMED: from those
-  times] with this many such cases queued, a yield hands the thread to
-  the next one and frees no CPU. Fix: the five suites are nested in one
-  serialized suite, `Simulations`, so together they hold one pool thread
-  and the real-time-bounded tests keep the other two; every test, seed
-  and bound kept. This revises the ruling above against serializing the
+  times] with the five suites' 442 cases queued, a yield hands the
+  thread to the next one and frees no CPU. Fix: the five suites are
+  nested in one serialized suite, `Simulations`, so together they hold
+  one pool thread and the real-time-bounded tests keep the other two;
+  every test, seed and bound kept. The two clock drift suites' own
+  `.serialized`, the fix of the PR #19 entry above, is folded into it. This revises the ruling above against serializing the
   invariants (then 294.6 s on CI in parallel): [KNOWN: run 47460931065
   on 577afd5, green] `theReferenceRulesHold` takes 139.9 s there
   serialized, and the serialized chain (368.6 s for the five suites)
-  sets the test run's length, 389.7 s against 172.0 s after PR #35;
-  every CPU second added to these suites adds one to CI. The bounded
-  tests passed with the PR #35 margin, not more:
-  `theLastMixWaitsForSamplesThatComeLate` 38.1 s of 60 s, the three
-  ticker tests 38.4 to 38.9 s of 120 s, and trivial tests about 28 s,
-  so a queue remains at the run's start [CONJECTURE: the
-  `Process.waitUntilExit()` calls in `CommandTests`, a leftover in
-  `backlog.md`]. The two clock drift suites' yielding, left to the owner
-  above, is moot while they are in `Simulations`.
+  sets the test run's length, 389.7 s (295.9 s on 2e765b4, run
+  47464109483) against 420.9 s and 445.9 s for the same tests
+  unserialized (both failing) and 172.0 s after PR #35 for 1399 tests;
+  160.1 s of the chain is `FlashSignalTests`, new in this PR. Every
+  runner second added to these suites adds one to CI (a second measured
+  locally is about 1.7 to 2.2 there). The real-time-bounded tests passed
+  with the PR #35 margin, not more: `theLastMixWaitsForSamplesThatComeLate`
+  38.1 s of 60 s, the three ticker tests 38.4 to 38.9 s of 120 s,
+  ticker tests that do nothing about 28 s. [KNOWN: CI's JUnit, runs
+  45802785455, 47460931065 and 47464109483] every test pays a start of
+  about 28 s, in every target and under any load since PR #19, so the
+  bounded waits themselves used at most about 10 s; its cause is not
+  known (not `CommandTests`, whose waits are off the pool since PR
+  #14). The two clock drift suites' yielding, left to the owner above,
+  is moot while they are in `Simulations`.
 
 ## A virtual screen comes back at its last mode
 
