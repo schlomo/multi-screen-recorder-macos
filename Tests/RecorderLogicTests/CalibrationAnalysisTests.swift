@@ -287,7 +287,7 @@ import Testing
         #expect(first.kind == .flash && first.aimed == 2.0)
         #expect(abs((first.found ?? 0) - 2.185) < 1.0 / 30)
         #expect(abs(first.measure - 0.6) < 1e-9)
-        #expect(first.text == "flash at 2.000 s: found at 2.200 s (+0.200 s), brightness rise 0.60 from 0.20 to 0.80 in 1 frame")
+        #expect(first.text == "flash at 2.000 s: found at 2.200 s (+0.200 s), halfway up at 2.183 s (+0.183 s), brightness rise 0.60 from 0.20 to 0.80 in 1 frame")
     }
 
     @Test func aFlashNotSeenHasNoTimeButTheLargestRiseInItsWindow() throws {
@@ -352,8 +352,20 @@ import Testing
         let times = [1.0, 1.0 + frame, 1.0 + 2 * frame]
         #expect(abs(CalibrationAnalysis.halfwayCrossing(times: times, lumas: [0.2, 0.6, 1.0], at: 1, level: 0.6) - times[1]) < 1e-12)
         #expect(abs(CalibrationAnalysis.halfwayCrossing(times: times, lumas: [0.2, 0.3, 1.0], at: 2, level: 0.6) - (times[1] + 3.0 / 7 * frame)) < 1e-12)
-        let dropped = [1.0, 1.0 + 2 * frame]
-        #expect(CalibrationAnalysis.halfwayCrossing(times: dropped, lumas: [0.2, 1.0], at: 1, level: 0.6) == dropped[1])
+        let dropped = [1.0, 1.0 + frame, 1.0 + 2 * frame, 1.0 + 4 * frame]
+        #expect(CalibrationAnalysis.halfwayCrossing(times: dropped, lumas: [0.2, 0.2, 0.2, 1.0], at: 3, level: 0.6) == dropped[3])
         #expect(CalibrationAnalysis.halfwayCrossing(times: times, lumas: [0.2, 1.0, 1.0], at: 0, level: 0.6) == times[0])
+    }
+
+    /// The gap limit is relative to the camera's own frame interval: a 15 fps camera's flash is interpolated too, and
+    /// a frame it dropped (a gap of two of its intervals) is not.
+    @Test func aSlowCamerasFlashIsInterpolatedAndItsDroppedFrameIsNot() {
+        let interval = 1.0 / 15
+        let times = (0..<6).map { 1.0 + Double($0) * interval }
+        let lumas = [0.2, 0.2, 0.2, 0.3, 1.0, 1.0]
+        #expect(abs(CalibrationAnalysis.halfwayGapAtMost(times: times) - 1.5 * interval) < 1e-12)
+        #expect(abs(CalibrationAnalysis.halfwayCrossing(times: times, lumas: lumas, at: 4, level: 0.6) - (times[3] + 3.0 / 7 * interval)) < 1e-12)
+        let dropped = Array(times[0...3]) + [times[5]]
+        #expect(CalibrationAnalysis.halfwayCrossing(times: dropped, lumas: [0.2, 0.2, 0.2, 0.3, 1.0], at: 4, level: 0.6) == dropped[4])
     }
 }

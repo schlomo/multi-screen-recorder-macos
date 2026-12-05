@@ -6,23 +6,24 @@ import Accelerate
 public enum CalibrationAnalysis {
     /// A delay needs this many signals agreeing: most of the 10 a run shows, so a chance group cannot pass.
     public static let signalsNeeded = 6
-    /// Signals agree within one frame of the recording either way of their group's center, in seconds, where they are
-    /// timed against times off the recording's ticks (a camera file's or a screen file's frames are on the ticks
-    /// whatever the camera's own rate, the aimed times and the system audio's tones are not), so one delay is found up
-    /// to a frame early or late: the system audio's tones against the screen files' flashes, and a camera's flashes
-    /// against the aimed times (its following delay).
+    /// Signals agree within one frame of the recording either way of their group's center, in seconds, where one side
+    /// is timed by video frames (a camera file's or a screen file's flashes) and the other is not (the aimed times and
+    /// the system audio's tones are off the frames), so one delay is found up to a frame early or late: the system
+    /// audio's tones against the screen files' flashes, and a camera's flashes against the aimed times (its following
+    /// delay).
     public static let agreementOfFrameTimes = frameDuration
-    /// A camera's flashes against the screen files' flashes: both on ticks, so two delays differ by whole frames, plus
-    /// float rounding that depends on the file's start. A limit at exactly a frame would be decided by that rounding:
-    /// the span of an agreeing group sits between one and two frames (`oneFrameAtMost`), so a group is at most two
-    /// adjacent frames: a frame apart agrees, two frames apart never do, and no chain of frames agrees.
+    /// A camera's flashes against the screen files' flashes: both on capture times, so two delays differ by the frame
+    /// times' jitter and where each flash crossed halfway up between frames. The span of an agreeing group is
+    /// `oneFrameAtMost` frames at most, from its lowest delay to its highest: no chain of delays agrees.
     public static let spanOfCameraFrameTimes = oneFrameAtMost * frameDuration
-    /// A frame of the recording, in seconds: a camera file's and a screen file's frames are on its ticks.
+    /// A frame of the recording, in seconds: a camera file and a screen file hold one frame per tick, and a calibration
+    /// run keeps each frame's capture time (see `captureTimes`).
     public static let frameDuration = 1.0 / Double(RecorderValues.framesPerSecond)
     /// Two following delays, or a following delay and an agreed delay, at most this many frames apart are a frame apart
-    /// at most. Each is a median of frame times less their aimed times, which are off the ticks by a different phase
-    /// each flash, so two differ by any amount, not only whole and half frames: a limit between 1 and 1.5 frames is safe
-    /// against float rounding of a gap of a whole frame, and a gap near the limit is decided by the flashes' phases.
+    /// at most. Each is a median of flash times less their aimed times, which lie at a different phase of the frames
+    /// each flash, so two differ by any amount, not only whole and half frames: a gap near the limit is decided by the
+    /// flashes' phases. Measured on ticks, a limit between 1 and 1.5 frames was safe against float rounding of a gap of
+    /// a whole frame.
     public static let oneFrameAtMost = 1.25
     /// Calibration tones found in a microphone's sound are timed to the sample: they agree within half a frame of the
     /// recording either way of their group's center, in seconds.
@@ -32,10 +33,10 @@ public enum CalibrationAnalysis {
     /// How far before its aimed time a signal is looked for.
     public static let earliest = 0.1
     /// How far before its aimed time a flash is looked for: a camera cannot see a flash before the screens show it,
-    /// which they do within one frame of the recording's tick grid (the screen files' frame) of the aimed time.
+    /// which they do within one frame of the recording's tick grid of the aimed time.
     public static let flashEarliest = frameDuration
     /// How far after its aimed time a screen file's flash counts, in seconds: the owner's screens showed the flashes 16
-    /// to 65 ms after their aimed times; a screen file showing them later (a starved stream) does not show when the
+    /// to 65 ms after their aimed times (measured on ticks); a screen file showing them later (a starved stream) does not show when the
     /// light came, which a camera's or the system audio's delay is measured against. Known limit: a screen file late by
     /// less than about this less its real lag still counts, and gives a wrong delay (in the review's lab, a window of
     /// 0.15 s let a file 0.1 s late count 8 of 10, and a camera of 350 ms agreed on 267 ms).
@@ -66,7 +67,7 @@ public enum CalibrationAnalysis {
     /// chosen brightness: that may be a faint flash, and the chosen brightness a reaction to it (a blink starts 40 to 50
     /// ms, 1.2 to 1.5 frames, after a flash). It catches a blink starting about a frame after the flash; with the aimed
     /// times off the ticks a small residual passes, a frame late (2 of 60 simulated runs in the review's lab).
-    /// The largest lead of a fainter follower in the owner's recordings is 7.5 ms; a wrong delay is worse than a refusal.
+    /// The largest lead of a fainter follower in the owner's recordings, measured on ticks, is 7.5 ms; a wrong delay is worse than a refusal.
     public static let fainterFollowerLeadFrames = 0.75
     /// ... within this many frames: a camera's auto-exposure spreads a flash over 2 to 3 frames, a drift is slower.
     public static let flashRiseFrames = 3
@@ -109,8 +110,8 @@ public enum CalibrationAnalysis {
 
     /// One flash as a camera's frames show it: brightness (0 to 1) rising from `baseline`, the frame before the rise,
     /// to `top` over `frames` frames; `before` is the brightness just before the search window; `needed` the rise
-    /// needed; `found` is the time of the first frame at least halfway up, nil when the rise is no flash; `halfway`
-    /// when the brightness crossed halfway up (see `halfwayCrossing`), nil with `found`.
+    /// needed; `found` is the time of the first frame at least halfway up, nil when the rise is no flash;
+    /// `crossedHalfway` is when the brightness crossed halfway up (see `halfwayCrossing`), nil with `found`.
     public struct FlashRise: Equatable, Sendable {
         public var baseline: Double
         public var top: Double
@@ -118,17 +119,27 @@ public enum CalibrationAnalysis {
         public var before: Double
         public var needed: Double
         public var found: Double?
-        public var halfway: Double?
+        public var crossedHalfway: Double?
     }
 
-    /// Frames further apart than this are not interpolated between: a gap is frames the camera dropped.
-    public static let halfwayGapAtMost = 1.5 * frameDuration
+    /// Frames further apart than this are not interpolated between: a longer gap is frames the camera dropped. It is
+    /// 1.5 times the camera's own frame interval, the median of the positive gaps between its distinct capture times
+    /// (a frame of the recording without gaps to take it from), so a slower camera is interpolated as a faster one.
+    public static func halfwayGapAtMost(times: [Double]) -> Double {
+        let gaps = zip(times, times.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.sorted()
+        return 1.5 * (gaps.isEmpty ? frameDuration : gaps[gaps.count / 2])
+    }
 
     /// When the brightness crossed `level` going up to frame `at`: between the frame before and it, in proportion to the
     /// brightness, as a camera's frame caught part of the flash in its exposure; frame `at`'s own time without a frame
-    /// before it within `halfwayGapAtMost`. Measured on capture times, this places a flash within a frame, not only on one.
-    static func halfwayCrossing(times: [Double], lumas: [Double], at frame: Int, level: Double) -> Double {
-        guard frame > 0, times[frame] - times[frame - 1] <= halfwayGapAtMost, lumas[frame] > lumas[frame - 1] else { return times[frame] }
+    /// before it within `gapAtMost` (see `halfwayGapAtMost`). Measured on capture times, this places a flash within a
+    /// frame, not only on one.
+    static func halfwayCrossing(
+        times: [Double], lumas: [Double], at frame: Int, level: Double, gapAtMost: Double? = nil
+    ) -> Double {
+        guard frame > 0, times[frame] - times[frame - 1] <= gapAtMost ?? halfwayGapAtMost(times: times), lumas[frame] > lumas[frame - 1] else {
+            return times[frame]
+        }
         let share = min(1, max(0, (level - lumas[frame - 1]) / (lumas[frame] - lumas[frame - 1])))
         return times[frame - 1] + share * (times[frame] - times[frame - 1])
     }
@@ -136,10 +147,12 @@ public enum CalibrationAnalysis {
     /// The first rise in `aimed`'s search window that is a flash, else the largest. A flash rises at least
     /// `needed` within `flashRiseFrames` frames, to a top at least `needed` above the brightness just
     /// before the search window (the frame at or before `aimed - flashEarliest`, the first frame when none is): a camera's auto-exposure can dip after
-    /// a flash and rebound as far, but only climbs back to where it was. Its time is the first frame at least halfway up
-    /// (a one-frame jump is its own frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less
+    /// a flash and rebound as far, but only climbs back to where it was. Its time is where the brightness crossed halfway
+    /// up (see `halfwayCrossing`; a one-frame jump is timed at its own frame); nil when the window holds no frame. A slow drift (auto-exposure) rises less
     /// in that time; a chance rise (a page moving) is outvoted, as `signalsNeeded` flashes must agree on one delay.
-    public static func flashRise(times: [Double], lumas: [Double], aimed: Double, needed: Double) -> FlashRise? {
+    public static func flashRise(
+        times: [Double], lumas: [Double], aimed: Double, needed: Double, gapAtMost: Double? = nil
+    ) -> FlashRise? {
         let before = lumas.isEmpty ? 0 : lumas[times.lastIndex { $0 <= aimed - flashEarliest } ?? 0]
         func isFlash(_ rise: (baseline: Int, frames: Int, rise: Double)) -> Bool {
             rise.rise >= needed && lumas[rise.baseline + rise.frames] - before >= needed
@@ -178,17 +191,18 @@ public enum CalibrationAnalysis {
             if rise > best.rise { best = (best.baseline, frames, rise) }
         }
         let baseline = lumas[best.baseline]
-        let halfway = baseline + best.rise / 2
-        let found = isFlash(best) ? (best.baseline + 1...best.baseline + best.frames).first { lumas[$0] >= halfway } : nil
+        let halfwayLevel = baseline + best.rise / 2
+        let found = isFlash(best) ? (best.baseline + 1...best.baseline + best.frames).first { lumas[$0] >= halfwayLevel } : nil
         return FlashRise(
             baseline: baseline, top: baseline + best.rise, frames: best.frames, before: before, needed: needed, found: found.map { times[$0] },
-            halfway: found.map { halfwayCrossing(times: times, lumas: lumas, at: $0, level: halfway) })
+            crossedHalfway: found.map { halfwayCrossing(times: times, lumas: lumas, at: $0, level: halfwayLevel, gapAtMost: gapAtMost) })
     }
 
     /// When each aimed flash crossed halfway up in a camera's frames (see `flashRise`); a camera that does not see a
     /// screen has none.
     public static func flashes(times: [Double], lumas: [Double], aimed: [Double], needed: Double) -> [Double] {
-        aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed)?.halfway }
+        let gapAtMost = halfwayGapAtMost(times: times)
+        return aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed, gapAtMost: gapAtMost)?.crossedHalfway }
     }
 
     /// The `quietRisePercentile` of the rises within `flashRiseFrames` frames (as `flashRise` measures them) between
@@ -230,12 +244,15 @@ public enum CalibrationAnalysis {
             self.rise = rise
         }
 
-        /// One line: `flash at 2.000 s: found at 2.185 s (+0.185 s), brightness rise 0.60 from 0.20 to 0.80 in 1 frame`;
+        /// One line: `flash at 2.000 s: found at 2.200 s (+0.200 s), halfway up at 2.183 s (+0.183 s), brightness rise 0.60
+    /// from 0.20 to 0.80 in 1 frame` (the first frame at least halfway up, then where the brightness crossed halfway up,
+    /// `FlashRise.crossedHalfway`, which a camera's delay is timed at);
         /// a flash not found says why: `not found, brightness rise 0.01 from 0.20 to 0.21 in 1 frame, 0.040 needed`,
         /// `not found, brightness rise 0.05 from 0.15 to 0.20 in 2 frames, a top 0.040 above 0.20 needed` (a rebound),
         /// or `not found, no frame in the search window`.
         public var text: String {
-            let seen = found.map { String(format: "found at %.3f s (%+.3f s)", $0, $0 - aimed) } ?? "not found"
+            let crossed = rise?.crossedHalfway.map { String(format: ", halfway up at %.3f s (%+.3f s)", $0, $0 - aimed) } ?? ""
+            let seen = (found.map { String(format: "found at %.3f s (%+.3f s)", $0, $0 - aimed) } ?? "not found") + crossed
             guard kind == .flash else { return String(format: "tone at %.3f s: %@, match %.2f", aimed, seen, measure) }
             guard let rise else { return String(format: "flash at %.3f s: %@, no frame in the search window", aimed, seen) }
             let shape = String(
@@ -250,8 +267,9 @@ public enum CalibrationAnalysis {
 
     /// For each aimed flash, where the camera's frames show it and the brightness rise taken for it (see `flashRise`).
     public static func flashDetails(times: [Double], lumas: [Double], aimed: [Double], needed: Double) -> [SignalDetail] {
-        aimed.map { time in
-            let rise = flashRise(times: times, lumas: lumas, aimed: time, needed: needed)
+        let gapAtMost = halfwayGapAtMost(times: times)
+        return aimed.map { time in
+            let rise = flashRise(times: times, lumas: lumas, aimed: time, needed: needed, gapAtMost: gapAtMost)
             return SignalDetail(
                 kind: .flash, aimed: time, found: rise?.found, measure: rise.map { $0.top - $0.baseline } ?? 0, rise: rise)
         }
@@ -279,7 +297,8 @@ public enum CalibrationAnalysis {
 
         /// How strongly it shows the flashes: its median rise at them (see `flashRise`) over its rise needed.
         func strength(times: [Double], aimed: [Double]) -> Double {
-            let rises = aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed).map { $0.top - $0.baseline } }.sorted()
+            let gapAtMost = halfwayGapAtMost(times: times)
+            let rises = aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed, gapAtMost: gapAtMost).map { $0.top - $0.baseline } }.sorted()
             guard !rises.isEmpty else { return 0 }
             return (rises[(rises.count - 1) / 2] + rises[rises.count / 2]) / 2 / needed
         }
@@ -351,6 +370,7 @@ public enum CalibrationAnalysis {
     /// many delays, an auto-exposure's rebound climbs out of a dip, a reaction stays up. The delay is the median of
     /// when those flashes crossed halfway up (see `halfwayCrossing`) less their aimed times, as the flashes found are timed.
     static func followingDelay(times: [Double], lumas: [Double], needed: Double, frames: [[(aimed: Double, before: Int, at: Int)]]) -> Double? {
+        let gapAtMost = halfwayGapAtMost(times: times)
         let delays = frames.map { flashes in
             flashes.compactMap { flash -> (delay: Double, rise: Double)? in
                 let before = lumas[flash.before]
@@ -359,13 +379,13 @@ public enum CalibrationAnalysis {
                 let topFrame = rising.max { lumas[$0] < lumas[$1] }!
                 let top = lumas[topFrame]
                 let lowest = flash.before <= flash.at ? lumas[flash.before...flash.at].min()! : start
-                let halfwayUp = start + (top - start) / 2
+                let halfwayLevel = start + (top - start) / 2
                 guard top - start >= needed, top - before >= needed, before - lowest <= noDipShare * needed,
-                      let halfway = (flash.at + 1...flash.at + flashHalfwayFrames).first(where: { lumas[$0] >= halfwayUp }),
-                      halfway + flashFallFrames < lumas.count,
-                      lumas[(topFrame + 1)...(halfway + flashFallFrames)].contains(where: { $0 <= halfwayUp })
+                      let halfwayFrame = (flash.at + 1...flash.at + flashHalfwayFrames).first(where: { lumas[$0] >= halfwayLevel }),
+                      halfwayFrame + flashFallFrames < lumas.count,
+                      lumas[(topFrame + 1)...(halfwayFrame + flashFallFrames)].contains(where: { $0 <= halfwayLevel })
                 else { return nil }
-                return (halfwayCrossing(times: times, lumas: lumas, at: halfway, level: halfwayUp) - flash.aimed, top - start)
+                return (halfwayCrossing(times: times, lumas: lumas, at: halfwayFrame, level: halfwayLevel, gapAtMost: gapAtMost) - flash.aimed, top - start)
             }
         }
         guard let first = delays.firstIndex(where: { $0.count >= followingFlashesNeeded }) else { return nil }
@@ -530,8 +550,8 @@ public enum CalibrationAnalysis {
 
     /// Each signal paired with the aimed time it comes after within the search window; the largest group within
     /// `agreement` either way of one of them, nil without signals. The caller picks `agreement` by what times its
-    /// signals: `agreementOfFrameTimes` or `agreementOfSampleTimes`; a camera's, both on ticks, is
-    /// `delay(of:aimed:spanningAtMost:)`.
+    /// signals: `agreementOfFrameTimes` or `agreementOfSampleTimes`; a camera's against the screen files', both on
+    /// capture times, is `delay(of:aimed:spanningAtMost:)`.
     public static func delay(of signals: [Double], aimed: [Double], within agreement: Double) -> Agreement? {
         let delays = aimed.compactMap { delay(of: signals, after: $0) }.sorted()
         return largest(of: delays.map { center in delays.filter { abs($0 - center) <= agreement } })
@@ -539,8 +559,7 @@ public enum CalibrationAnalysis {
 
     /// As `delay(of:aimed:within:)`, but a group's members all lie within `span` of each other, from its lowest to its
     /// highest: a chain of delays each within the window of the next is no agreement, and two largest groups whose
-    /// medians lie more than half a frame apart (delays on ticks differ by whole frames plus float rounding) are
-    /// `ambiguous`.
+    /// medians lie more than half a frame apart are `ambiguous`.
     public static func delay(of signals: [Double], aimed: [Double], spanningAtMost span: Double) -> Agreement? {
         let delays = aimed.compactMap { delay(of: signals, after: $0) }.sorted()
         let groups = delays.map { lowest in delays.filter { $0 >= lowest && $0 - lowest <= span } }

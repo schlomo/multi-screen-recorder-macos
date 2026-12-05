@@ -232,7 +232,8 @@ extension GlobalRecordingLog {
             readsScreens: Bool = false, cameraMode: CameraMode = .none, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
             inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, screensFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
             unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter, calibration: Calibration = Calibration(),
-            startGate: StartGate = .open, cameraFrameTap: (@Sendable (_ uniqueID: String, _ frame: CMSampleBuffer) -> Void)? = nil
+            startGate: StartGate = .open, cameraFrameTap: (@Sendable (_ uniqueID: String, _ frame: CMSampleBuffer) -> Void)? = nil,
+            keepsFrameCaptureTimes: Bool = false
         ) throws {
             var settings = Settings.defaults
             settings.auto = false
@@ -296,7 +297,8 @@ extension GlobalRecordingLog {
                 calibration: calibration,
                 // By default measured only when a test calls `measureAudioDelays`, never by the timer mid-test.
                 devices: devicesUsed, cameraFrameWatch: cameraFrameWatch, audioDelayInterval: audioDelayInterval,
-                unrecoveredAfter: unrecoveredAfter, startGate: startGate, cameraFrameTap: cameraFrameTap)
+                unrecoveredAfter: unrecoveredAfter, startGate: startGate, cameraFrameTap: cameraFrameTap,
+                keepsFrameCaptureTimes: keepsFrameCaptureTimes)
         }
 
         private var source: AudioCaptureTests.StandInSource { sources.last }
@@ -536,6 +538,19 @@ extension GlobalRecordingLog {
             #expect(summary.manifest.cameraFiles.map(\.state) == [.finalized])
             #expect(summary.manifest.cameraFiles.first?.end != nil)
             #expect(summary.manifest.result == .ok)
+        }
+
+        /// A calibration run's recorder keeps each video file's frames' capture times in its manifest entry, any other none.
+        @Test(arguments: [true, false])
+        func aCameraFileKeepsItsFramesCaptureTimesOnlyWhenTheRecorderIsAskedTo(keeps: Bool) async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real, keepsFrameCaptureTimes: keeps)
+            let camera = try #require(cameras.last)
+            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            let summary = await stop()
+            let kept = try #require(summary.manifest.cameraFiles.first).frameCaptureTimes
+            #expect(kept.map { !$0.isEmpty } == (keeps ? true : nil), "\(String(describing: kept))")
+            #expect(try #require(manifestOnDisk().cameraFiles.first).frameCaptureTimes == kept)
         }
 
         /// A camera that offers its size in both orientations, as the DJI Osmo Pocket.

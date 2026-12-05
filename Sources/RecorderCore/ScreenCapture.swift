@@ -139,7 +139,7 @@ public final class ScreenCapture: NSObject, @unchecked Sendable, SCStreamOutput,
         self.context = context
         queue = DispatchQueue(label: "msr.screen.\(number)", qos: .userInteractive)
         super.init()
-        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now(), startGate: context.startGate, keepsCaptureTimes: context.keepsFrameCaptureTimes) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
+        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now(), startGate: context.startGate, keepsFrameCaptureTimes: context.keepsFrameCaptureTimes) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimFileName(tick: firstTick, number: number, screen: name)
             let writer = try VideoFileWriter(
                 url: context.folder.appending(path: fileName), frameSize: frameSize, firstTick: firstTick,

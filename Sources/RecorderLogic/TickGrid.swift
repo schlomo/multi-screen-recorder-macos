@@ -75,7 +75,7 @@ public struct TickLoop<Frame> {
     private var waiting: [(tick: Int64, frame: Frame, time: Int64, isLate: Bool)] = []
     /// Each written tick's frame's capture time, in nanoseconds from t0, in the order written: kept only when asked (a
     /// calibration run's), nil otherwise.
-    public private(set) var captureTimes: [Int64]?
+    public private(set) var frameCaptureTimes: [Int64]?
 
     /// The capture's start: the file's first tick is never before it.
     public let notBefore: Int64
@@ -84,9 +84,9 @@ public struct TickLoop<Frame> {
 
     public init(
         grid: TickGrid = .recording, lateTickBound: Int = RecorderValues.lateTickBound, notBefore: Int64 = 0,
-        decisionDelay: Int64 = 0, keepsCaptureTimes: Bool = false
+        decisionDelay: Int64 = 0, keepsFrameCaptureTimes: Bool = false
     ) {
-        captureTimes = keepsCaptureTimes ? [] : nil
+        frameCaptureTimes = keepsFrameCaptureTimes ? [] : nil
         self.grid = grid
         self.lateTickBound = lateTickBound
         self.notBefore = notBefore
@@ -151,7 +151,7 @@ public struct TickLoop<Frame> {
             guard try write(first.tick, first.frame) else { break }
             if first.isLate { framesRepeatedForLateness += 1 }
             lastWrittenTick = first.tick
-            captureTimes?.append(first.time)
+            frameCaptureTimes?.append(first.time)
             waiting.removeFirst()
         }
         for index in waiting.indices { waiting[index].isLate = true }
