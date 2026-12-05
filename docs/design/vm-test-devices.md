@@ -111,14 +111,14 @@ both convert the driver's stamps onto the recording's time through
    flash's feed frame stamp in place of the time of the camera file's
    first frame showing it, less the same screen file flashes, must lie
    within a frame of that first frames' median. It shares the screen
-   file's flashes with the truth. In a calibration run it checks the
-   capture times the manifest keeps against the feed's stamps; in the
-   recording after `calibration`, where the camera file put its frames
-   on the ticks: camera frames placed 2 ticks late moved the truth with
-   them, and only this bound turned red (fault e, below, on the ticks).
-   On capture times a frame's placement moves neither the truth nor
-   the saved value; the per-flash placement check of the recording
-   after `calibration` catches it there.
+   file's flashes with the truth. It runs in the calibration runs, on
+   the capture times the manifest keeps, which it checks against the
+   feed's stamps. When the truth was on the ticks, camera frames placed
+   2 ticks late moved the truth with them, and only this bound turned
+   red (fault e, below). On capture times a frame's placement moves
+   neither the truth nor the saved value; where the camera file put its
+   frames on the ticks is checked by the per-flash placement check of
+   the recording after `calibration`, in `calibration` only.
 2. **The screen file's placement.** The screen file's flashes against
    those the feed's own screenshots saw (nearest within 0.5 s, median)
    must lie within two frames (a screenshot is up to 1/15 s late), on
@@ -257,7 +257,7 @@ into scratch builds of the recorder, one at a time, and run with seed 11
 | b: picture delay +2 frames | red | red | every camera wrong |
 | c: audio input delay +1 frame | red | red | every microphone wrong |
 | d: picture delay not applied | red | (records nothing) | the recording's line-up and lip sync (at 7df09c9, when the camera's line-up against the screen was judged; not re-run since it is only reported) |
-| e: camera frames 2 ticks late | red | red | bound 1 alone (on the ticks; not re-run since capture times) |
+| e: camera frames 2 ticks late | red | red (on the ticks) | bound 1 alone, on the ticks; not re-run since capture times, where only the per-flash placement check of the recording after `calibration` can catch it, so `calibration-fuzz` no longer would |
 | f: system audio delay's sign flipped | red | — | the click line-up (not re-run since capture times: with the system audio delay near 0, a flipped sign may stay within the line-up's 17.7 ms) |
 | g: audio input delay applied twice | red | — | lip sync |
 

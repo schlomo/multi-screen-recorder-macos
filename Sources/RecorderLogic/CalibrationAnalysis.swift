@@ -111,7 +111,7 @@ public enum CalibrationAnalysis {
     /// One flash as a camera's frames show it: brightness (0 to 1) rising from `baseline`, the frame before the rise,
     /// to `top` over `frames` frames; `before` is the brightness just before the search window; `needed` the rise
     /// needed; `found` is the time of the first frame at least halfway up, nil when the rise is no flash;
-    /// `crossedHalfway` is when the brightness crossed halfway up (see `halfwayCrossing`), nil with `found`.
+    /// `crossedHalfway` is when the brightness crossed halfway up (see `halfwayCrossing`), nil with `found` and in a screen file.
     public struct FlashRise: Equatable, Sendable {
         public var baseline: Double
         public var top: Double

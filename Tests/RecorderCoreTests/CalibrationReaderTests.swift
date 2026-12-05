@@ -407,7 +407,9 @@ extension GlobalRecordingLog {
             #expect(outcome.rows.map(\.result) == [result, .calibrated], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.calibration.systemAudio != nil)
             #expect(outcome.details.last == String(format: "the screen files show the flashes %.3f s apart", Double(frames) / 30), "\(outcome.details)")
-            #expect(outcome.details.contains { $0.hasPrefix(String(format: "t Screen 2 - Dell.mov: flash at 4.000 s: found at %.3f s", later[0])) }, "\(outcome.details)")
+            let dell = try #require(outcome.details.first { $0.hasPrefix(String(format: "t Screen 2 - Dell.mov: flash at 4.000 s: found at %.3f s", later[0])) },
+                                    "\(outcome.details)")
+            #expect(!dell.contains("halfway up"), "a screen file's frames jump when the screen shows the change: \(dell)")
             #expect(outcome.details.contains { $0.hasPrefix("\(Self.cameraFile): the screens' flash at 4.000 s: halfway up at ") }, "\(outcome.details)")
             if result == .screensApart { #expect(outcome.rows.first?.resultText == "the screens flashed too far apart: calibrate again") }
         }
