@@ -707,9 +707,8 @@ Still open from D34: what AGC does and whether it is on in auto mode;
   156.6 s and 104.5 s), each time while simulation suites held the
   cooperative pool. Re-deferred on 2026-12-05 (the architect's): with
   the simulation suites serialized in `Simulations` it passed after
-  38.1 s, most of it a start of about 28 s that tests outside the
-  serialized suites took in that run (run
-  47460931065). New trigger: revisit when it fails on CI while
+  38.1 s, while tests outside the serialized suites took a median of
+  37.1 s in that run (run 47460931065). New trigger: revisit when it fails on CI while
   `Simulations` holds one thread at most (as on every run since
   577afd5), or with any change to the guide track feed.
 

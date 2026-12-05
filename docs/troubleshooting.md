@@ -191,8 +191,9 @@ One row per entry, the error text exactly as in the entry.
   simulations hold it past 30 s; the three tests were not made to fail
   locally, whose pool has 12 threads.
 - **Fix:** the two simulation suites run serialized
-  (`@Suite(.serialized)`; since PR #37 inside the serialized suite
-  `Simulations`, see below), so they hold at most two pool threads; the
+  (`@Suite(.serialized)`), so they hold at most two pool threads (since
+  PR #37 they are in the serialized suite `Simulations`, one thread
+  for all its suites together, see below); the
   three ticker tests' stand-in writer becomes ready on an event (after
   refusing four times, each test asserting all four refusals, of which
   at most one comes before its drain), so none depends on a task being scheduled
@@ -317,14 +318,12 @@ One row per entry, the error text exactly as in the entry.
   locally is about 1.7 to 2.2 there). The real-time-bounded tests passed
   with the PR #35 margin, not more: `theLastMixWaitsForSamplesThatComeLate`
   38.1 s of 60 s, the three ticker tests 38.4 to 38.9 s of 120 s,
-  ticker tests that wait for nothing about 28 s. [KNOWN: CI's JUnit,
-  runs 45802785455, 47460931065 and 47464109483] outside the serialized
-  suites, tests take at least about 28 s in these green runs (medians
-  91.7 s and 147.2 s in the two unserialized failing runs); its cause
-  is not known (not `CommandTests`, whose waits are off the pool since
-  PR #14). [ASSUMED: that start adds to the wait] the bounded waits
-  themselves used at most about 10 s. The two clock drift suites' yielding, left to the owner above,
-  is moot while they are in `Simulations`.
+  while tests outside the serialized suites took a median of 37.1 s
+  in that run (28.6 s on 2e765b4), mostly a late start whose cause
+  is not known (not `CommandTests`, whose
+  waits are off the pool since PR #14). The two clock drift suites'
+  yielding, left to the owner above, is moot while they are in
+  `Simulations`.
 
 ## A virtual screen comes back at its last mode
 

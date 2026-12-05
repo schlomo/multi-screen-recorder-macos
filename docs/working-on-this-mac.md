@@ -55,9 +55,8 @@ pool. A test that computes for seconds without suspending goes into
 the serialized suite `Simulations` in `RecorderLogicTests` (`extension
 Simulations { @Suite struct …Tests { … } }`), or the tests bounded by
 a real-time wait miss their bounds. Code that blocks a pool thread on
-another thread's progress (an `AVAssetReader` read) runs on a dispatch
-thread; test helpers may block only where fewer run at once than the
-pool has threads (serialized suites), or the run can hang
+work that itself needs a pool thread (an `AVAssetReader` read) runs on
+a dispatch thread, or the run can hang
 ([troubleshooting.md](troubleshooting.md)).
 
 The end-to-end tests are a manual step, not in the pipeline
