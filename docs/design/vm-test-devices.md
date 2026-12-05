@@ -545,9 +545,12 @@ the protocol number.
   only (`resetSlips` at its start), its sounds' delay spread and the tap
   offset after, and gives the feed the flashing clicks.
 - `CalibrationScenarios.swift` also: `lineUpFailures` checks the
-  recording's camera file by `placementFailure`, every flash (−1 ms to
-  `cameraCalibrationTolerance` after the picture delay) and its screen
-  file by bound 2, and reports the camera against the screen;
+  recording's camera file by `placementFailure`, every flash within the
+  file's frame counters, at least `lineUpLeast` (−1 ms to
+  `cameraCalibrationTolerance` after the picture delay), and its screen
+  file by `screenFileFailure` (bound 2 on the flashes the feed saw while
+  it recorded; none seen is the rig's), in the calibration runs too, and
+  reports the camera against the screen;
   `audioBusy(before:)` is the VM audio probe, a clean
   relay for `probeSeconds` (3 s), up to `probeTries` (3) times
   `probeRetryWait` (20 s) apart.

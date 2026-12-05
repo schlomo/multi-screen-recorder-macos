@@ -91,10 +91,27 @@ public enum PictureDelayTruth {
 
     static let nearest = 0.5
 
+    /// Why the screen file fails against the flashes the feed saw within `span` (`screenFileLag`); nil when it passes.
+    public static func screenFileFailure(screenFlashes: [Double], seen: [Double], within span: ClosedRange<Double>) -> String? {
+        let seenWhileRecording = seen.filter(span.contains).count
+        guard seenWhileRecording > 0 else { return "the feed saw no flash while it recorded (the rig's), so it is not judged" }
+        guard let lag = screenFileLag(screenFlashes: screenFlashes, seen: seen, within: span) else {
+            return String(format: "fewer than half of the %d flashes the feed saw while it recorded are in it within %.0f ms",
+                          seenWhileRecording, nearest * 1000)
+        }
+        guard abs(lag) > EndToEndValues.screenFileLagLimit else { return nil }
+        return String(format: "its flashes lie %+.1f ms from the feed's screenshots", lag * 1000)
+    }
+
     /// The time of the first frame whose frame counter is each feed frame's number or later (a frame may be missing), read by
-    /// `FrameCounter.read`.
+    /// `FrameCounter.read`, for the feed frames from the file's first counter to its last (the feed runs before and after
+    /// the recording).
     public static func frameTimes(ofFeedFrames feedFrames: [Int], counters: [Int?], times: [Double]) -> [Double] {
-        feedFrames.compactMap { number in counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] } }
+        let read = counters.compactMap { $0 }
+        guard let first = read.min(), let last = read.max() else { return [] }
+        return feedFrames.filter { (first...last).contains($0) }.compactMap { number in
+            counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] }
+        }
     }
 
     /// For each feed frame from the file's first counter to its last (the feed runs before and after the recording),

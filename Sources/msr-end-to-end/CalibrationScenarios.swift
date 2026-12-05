@@ -91,8 +91,8 @@ extension Driver {
                 outcome.failures.append(String(format: "calibration %@: the camera file's flashes lie %+.1f ms from where the feed stamped them",
                                                label, (truth - stamped) * 1000))
             }
-            if let lag = pictures.lag, abs(lag) > EndToEndValues.screenFileLagLimit {
-                outcome.failures.append(String(format: "calibration %@: the screen file's flashes lie %+.1f ms from the feed's screenshots", label, lag * 1000))
+            if let failure = pictures.screenFailure {
+                outcome.failures.append("calibration \(label): the screen file: \(failure)")
             }
             if run.scene == nil, let truth = pictures.truth, let direct = pictures.direct,
                abs(truth - direct) > EndToEndValues.cameraCalibrationTolerance / 2 {
@@ -211,19 +211,19 @@ extension Driver {
     /// brightness (a scene effect may change it); each less the screen file's flashes. `stamped` from the feed frames'
     /// own stamps instead, and `lag` the screen file's flashes against those the feed saw (`seen`, `stamps`: times of day).
     private func pictureDelays(_ kept: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
-        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, placements: [Double], why: String?) {
+        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, screenFailure: String?, placements: [Double], why: String?) {
         guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first else {
-            return (nil, nil, nil, nil, [], "no recording kept in \(kept.path)")
+            return (nil, nil, nil, nil, nil, [], "no recording kept in \(kept.path)")
         }
         return try pictureDelays(in: folder, flashFeedFrames: flashFeedFrames, stamps: stamps, seen: seen)
     }
 
     /// `pictureDelays` of the recording in `folder`.
     private func pictureDelays(in folder: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
-        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, placements: [Double], why: String?) {
+        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, screenFailure: String?, placements: [Double], why: String?) {
         let recording = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))
         guard let files = recording["files"]?.array, let started = recording["started"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else {
-            return (nil, nil, nil, nil, [], "no files or no start in \(folder.path)/recording.json")
+            return (nil, nil, nil, nil, nil, [], "no files or no start in \(folder.path)/recording.json")
         }
         let startedAt = started.timeIntervalSince(Calendar.current.startOfDay(for: started))
         func file(_ key: String) -> (url: URL, start: Double, size: [Int])? {
@@ -232,7 +232,7 @@ extension Driver {
                   let size = entry["frameSize"]?.array?.compactMap(\.number).map(Int.init), size.count == 2 else { return nil }
             return (folder.appending(path: name), start, size)
         }
-        guard let screen = file("screen"), let camera = file("camera") else { return (nil, nil, nil, nil, [], "no screen file or no camera file") }
+        guard let screen = file("screen"), let camera = file("camera") else { return (nil, nil, nil, nil, nil, [], "no screen file or no camera file") }
         func frames(_ file: (url: URL, start: Double, size: [Int]), crop: PixelRect, samples: Int) throws -> (strips: [[UInt8]], times: [Double]) {
             let strips = try media.strip(file.url, crop: crop, samples: samples)
             let times = try media.frameTimes(file.url).map { file.start + $0 }
@@ -253,6 +253,7 @@ extension Driver {
                 PictureDelayTruth.delay(cameraFlashes: try flashes(camera), screenFlashes: screenFlashes),
                 PictureDelayTruth.delay(cameraFlashes: stamps.map { $0 - startedAt }, screenFlashes: screenFlashes),
                 PictureDelayTruth.screenFileLag(screenFlashes: screenFlashes, seen: seen.map { $0 - startedAt }, within: screenSpan),
+                PictureDelayTruth.screenFileFailure(screenFlashes: screenFlashes, seen: seen.map { $0 - startedAt }, within: screenSpan),
                 PictureDelayTruth.placements(ofFeedFrames: flashFeedFrames, stamps: stamps.map { $0 - startedAt },
                                              counters: counted.strips.map(FrameCounter.read), times: counted.times), nil)
     }
@@ -419,12 +420,8 @@ extension Driver {
                 if let failure = PictureDelayTruth.placementFailure(pictures.placements, pictureDelay: calibrated.pictureDelay) {
                     failures.append("\(camera.name): \(failure)\(why)")
                 }
-                if let lag = pictures.lag {
-                    if abs(lag) > EndToEndValues.screenFileLagLimit {
-                        failures.append(String(format: "%@: its flashes lie %+.1f ms from the feed's screenshots", screen.name, lag * 1000))
-                    }
-                } else {
-                    failures.append("\(screen.name): fewer than half the flashes the feed saw while it recorded are in it within 0.5 s\(why)")
+                if let failure = pictures.screenFailure {
+                    failures.append("\(screen.name): \(failure)")
                 }
             } else {
                 failures.append("\(camera.name): no feed of the test camera to judge its flashes against")

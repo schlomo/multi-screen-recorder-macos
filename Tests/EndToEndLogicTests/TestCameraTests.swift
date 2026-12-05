@@ -527,6 +527,19 @@ import Testing
         #expect(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: [], within: span) == nil)
     }
 
+    /// The screen file fails when its lag is over `screenFileLagLimit`, or when fewer than half the flashes the feed saw
+    /// while it recorded are in it; a feed that saw none while it recorded is named as the rig's, and fails too.
+    @Test func theScreenFileIsJudgedByItsLag() {
+        let span = 9.0...17.0
+        #expect(PictureDelayTruth.screenFileFailure(screenFlashes: [10.02, 11.49, 13.03], seen: [10, 11.5, 13], within: span) == nil)
+        #expect(PictureDelayTruth.screenFileFailure(screenFlashes: [10.1, 11.6, 13.1], seen: [10, 11.5, 13], within: span)
+            == "its flashes lie +100.0 ms from the feed's screenshots")
+        #expect(PictureDelayTruth.screenFileFailure(screenFlashes: [16.0], seen: [10, 11.5, 13], within: span)
+            == "fewer than half of the 3 flashes the feed saw while it recorded are in it within 500 ms")
+        #expect(PictureDelayTruth.screenFileFailure(screenFlashes: [10.02], seen: [5, 20], within: span)
+            == "the feed saw no flash while it recorded (the rig's), so it is not judged")
+    }
+
     /// A flash the feed saw before the screen file's first frame or after its last is no evidence about the file: only
     /// those within its span count towards the half that must match.
     @Test func theScreenFilesLagCountsOnlyTheFlashesSeenWhileItRecorded() {
@@ -545,6 +558,8 @@ import Testing
         let counters: [Int?] = [10, 11, nil, 13, 14, 16]
         let times = (0..<6).map { 3.0 + Double($0) / 30 }
         #expect(PictureDelayTruth.frameTimes(ofFeedFrames: [11, 12, 15, 20], counters: counters, times: times) == [times[1], times[3], times[5]])
+        #expect(PictureDelayTruth.frameTimes(ofFeedFrames: [4, 11], counters: counters, times: times) == [times[1]],
+                "a flash before the file's first counter is not in the file")
     }
 
     @Test func aFedCameraExpectsAFileOfTheTurnedSizeAfterATakeover() {

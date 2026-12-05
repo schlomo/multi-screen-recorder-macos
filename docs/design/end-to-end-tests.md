@@ -398,7 +398,7 @@ against the feed's screenshots (the camera against the screen only
 reported), the test microphone's
 clicks against the system audio's less the tap offset and the saved
 system audio delay within half a frame, each file carrying the value the
-last run saved, the camera file against the feed's stamps, and lip sync
+last run saved, and lip sync
 by the feed's first sight of each flash; its last run draws delays of
 at least 3 frames, so a delay not applied shows. A check the test devices could
 not judge is skipped, and too few judged fails the scenario (`too few

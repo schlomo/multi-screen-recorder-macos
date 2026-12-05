@@ -8,7 +8,8 @@ usage="Runs scripts/test with the arguments after the folder and writes into
 the folder: snapshots.txt, memory and the processes using the most processor
 time every 20 seconds, and from 9 minutes on (longer than a whole test run on
 CI) a stack sample of each test process every 2 minutes,
-sample-<seconds>-<pid>.txt. Exits as scripts/test does.
+sample-<seconds>-<pid>.txt. Exits as scripts/test does. SNAPSHOT_EVERY,
+SAMPLES_FROM and SAMPLE_EVERY, in seconds, change the 20, 540 and 120.
   $me <folder> [scripts/test arguments]
   $me --help     prints this, also -h"
 if [[ ${1-} == -h || ${1-} == --help ]]; then
@@ -22,12 +23,13 @@ for tool in sample vm_stat ps awk pgrep; do
 done
 mkdir -p "$folder"
 
-snapshot_every=20
-samples_from=540
-sample_every=120
+snapshot_every=${SNAPSHOT_EVERY:-20}
+samples_from=${SAMPLES_FROM:-540}
+sample_every=${SAMPLE_EVERY:-120}
 
 (
-    trap 'kill $! 2>/dev/null; exit 0' TERM
+    sleeping=""
+    trap 'if [[ -n $sleeping ]]; then kill "$sleeping" 2>/dev/null || true; fi; exit 0' TERM
     next_sample=$samples_from
     while true; do
         {
@@ -44,10 +46,13 @@ sample_every=120
             next_sample=$((SECONDS + sample_every))
         fi
         sleep "$snapshot_every" &
-        wait $!
+        sleeping=$!
+        wait "$sleeping" || true
+        sleeping=""
     done
 ) &
 watcher=$!
-trap 'kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null; true' EXIT
+# the tests' exit status is the script's, whatever the watcher's
+trap 'kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true' EXIT
 
 "$(dirname "$0")/test" "$@"
