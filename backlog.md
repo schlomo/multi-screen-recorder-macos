@@ -2,13 +2,19 @@
 
 ## Next session starts here
 
-**PR #37 (item 22, branch `camera-calibration`), state on 2026-12-04
-19:00 (Europe/Berlin):** built, reviewed (one top-tier review of
-590e83d..b625fd5, then seven delta rounds; every ruling is in the
-decisions log) and marked ready for the owner. Read
+**PR #37 (item 22, branch `camera-calibration`), state on 2026-12-05
+(Europe/Berlin):** built and reviewed (one top-tier review of
+590e83d..b625fd5, seven delta rounds, then three delta reviews of the
+CI fixes; every ruling is in the decisions log), still a draft. Read
 [docs/design/calibration.md](docs/design/calibration.md) and
 [docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first.
-At f735932: `scripts/test` green; the full end-to-end suite 14 of 15,
+CI hung on GitHub's 3-core runner from 016ae1f on: calibration file
+reads blocked every thread of the cooperative pool, now on a dispatch
+thread (`docs/troubleshooting.md`, "Calibration file reads hold the
+cooperative pool on CI"), and the simulation suites run serialized in
+`Simulations`; CI green on 577afd5 (run 47460931065). Before ready: the
+end-to-end suite on the head, as the reader change touches the
+recorder. At f735932 the full end-to-end suite was 14 of 15,
 `calibration` red because run 0's relay copied no sound (the system
 audio file shows all 10 tones where aimed, but the VM's BlackHole ran
 neither way: the relay copied nothing into it and the recorder's
@@ -696,7 +702,11 @@ Still open from D34: what AGC does and whether it is on in auto mode;
   polls every 10 ms and offers no event to deliver on, so the fix is a
   change to the feed itself. Revisit the first time it fails on CI, or
   with any change to the guide track feed: signal on arrival instead
-  of polling.
+  of polling. It failed on CI in PR #37 (runs 47455961578 and
+  47458521231, after 156.6 s and 104.5 s) while the new simulation
+  suites held the pool; with them serialized in `Simulations` it
+  passed after 38.1 s (run 47460931065). Kept deferred, as the cause
+  was the pool, not the feed; revisit when it fails again.
 
 - **A new app name.** With audio only (queued item 1a) "Multi Screen
   Recorder" can be a misnomer; the owner accepts that (2026-11-16):
