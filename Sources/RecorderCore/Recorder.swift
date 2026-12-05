@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import CoreMedia
 import Foundation
 import RecorderLogic
 
@@ -21,6 +22,8 @@ public protocol RecorderObserver: AnyObject {
     /// the count of a failure's repeats; a repeat itself is not passed on
     /// (`RepeatedFailures`, D65). `isFailure` for a failure and a count.
     func recorder(_ recorder: Recorder, eventLine: String, isFailure: Bool)
+    /// The common start has passed (D94): told once, by its maximum at the latest, and not after Stop.
+    func recorderPassedTheCommonStart(_ recorder: Recorder)
 }
 
 public struct RecorderStartError: ErrorWithDetail, CustomStringConvertible {
@@ -52,12 +55,20 @@ struct RecorderDevices: Sendable {
     var watchAudioInputs: @MainActor @Sendable (_ changed: @escaping @MainActor @Sendable () -> Void) throws(DeviceReadError) -> AudioInputWatch =
         { changed throws(DeviceReadError) in try AudioInputWatch(changed: changed) }
 
+    /// Follows the screens' changes, calling `changed` after each ends.
+    var watchScreens: @MainActor @Sendable (_ changed: @escaping @MainActor () -> Void) throws(DeviceReadError) -> ScreenChangeWatch =
+        { changed throws(DeviceReadError) in try ScreenChangeWatch(changed: changed) }
+
+    /// Follows the lid, calling `changed` with whether it is now closed at each change.
+    var watchLid: @MainActor @Sendable (_ changed: @escaping @MainActor (_ isClosed: Bool) -> Void) throws(DeviceReadError) -> LidWatch =
+        { changed throws(DeviceReadError) in try LidWatch(changed: changed) }
+
     static let system = RecorderDevices(
         screens: connectedScreens,
         audioInputs: { try currentAudioInputs() },
         audioInputSource: { MicrophoneSource(uid: $0) },
         inputVolume: { CoreAudioInputVolume(uid: $0, name: $1) },
-        cameras: currentCameras,
+        cameras: { currentCameras() },
         cameraSource: { CameraSource(uniqueID: $0, format: $1, frameSize: $2) },
         cameraPermission: readCameraPermission,
         requestCameraPermission: askForCameraPermission)
@@ -119,12 +130,18 @@ public final class Recorder {
     private var stopping: [Int: Task<Void, Never>] = [:]
     private var stopCount = 0
     private var dueTask: Task<Void, Never>?
+    /// Asks the start gate until the common start has passed, as no source may ask once all have failed.
+    private var commonStartTask: Task<Void, Never>?
     private var freeSpaceTask: Task<Void, Never>?
     private var activity: (any NSObjectProtocol)?
     private var notificationTokens: [any NSObjectProtocol] = []
     private var cameraWatch: CameraWatch?
+    private var lidWatch: LidWatch?
+    private var screenChangeWatch: ScreenChangeWatch?
     private var isLowOnDisk = false
-    private var isStopped = false
+    private(set) var isStopped = false
+    /// The moment the recording stopped, on the shared clock: where every audio file ends (D94).
+    private var stoppedAt: Int64?
     private var screenChangePending = false
     private var audioTracker: AudioTracker
     /// The running capture of each audio source, with its number among all audio captures.
@@ -143,6 +160,8 @@ public final class Recorder {
     private var cpu = CPUUsage()
     private var cpuTask: Task<Void, Never>?
     private let devices: RecorderDevices
+    private let cameraFrameTap: CameraFrameTap?
+    private let calibration: Calibration
     private let cameraFrameWatch: CameraFrameWatch
     /// How often the audio delays are measured.
     private let audioDelayInterval: Duration
@@ -170,21 +189,33 @@ public final class Recorder {
     }
 
     /// Starts a recording into a new recording folder in the settings' output
-    /// folder; the recording log starts with the ready check's facts.
+    /// folder; the recording log starts with the ready check's facts. The
+    /// calibration's picture delays shift the cameras (D94); a calibration run
+    /// records with none, and `cameraFrameTap` gets each camera's frames as they come, for the wizard's camera preview.
+    /// `keepsFrameCaptureTimes`: each video file's entry keeps its frames' capture times (a calibration run's).
     public convenience init(
-        settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver
+        settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
+        calibration: Calibration, cameraFrameTap: CameraFrameTap? = nil, keepsFrameCaptureTimes: Bool = false
     ) throws(RecorderStartError) {
         try self.init(
             settings: settings, homeFolder: homeFolder, app: app, readyCheckFacts: readyCheckFacts, observer: observer,
-            devices: .system)
+            calibration: calibration, devices: .system, cameraFrameTap: cameraFrameTap,
+            keepsFrameCaptureTimes: keepsFrameCaptureTimes)
     }
+
+    /// Gets a camera's frames, by its unique ID, on its capture's queue, whichever capture of it delivers them.
+    public typealias CameraFrameTap = @Sendable (_ uniqueID: String, _ frame: CMSampleBuffer) -> Void
 
     init(
         settings: Settings, homeFolder: URL, app: String, readyCheckFacts: ReadyCheckFacts, observer: any RecorderObserver,
-        devices: RecorderDevices, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
-        audioDelayInterval: Duration = AudioDelay.interval, unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter
+        calibration: Calibration, devices: RecorderDevices, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
+        audioDelayInterval: Duration = AudioDelay.interval, unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter,
+        startGate: StartGate = StartGate(), cameraFrameTap: CameraFrameTap? = nil, keepsFrameCaptureTimes: Bool = false
     ) throws(RecorderStartError) {
         self.devices = devices
+        self.cameraFrameTap = cameraFrameTap
+        self.calibration = calibration
+        audioDelays = AudioDelays(calibrated: Dictionary(calibration.microphones.compactMap { microphone in microphone.audioInputDelay.map { (microphone.uid, $0) } }) { first, _ in first })
         self.cameraFrameWatch = cameraFrameWatch
         self.audioDelayInterval = audioDelayInterval
         self.unrecoveredAfter = unrecoveredAfter
@@ -207,7 +238,9 @@ public final class Recorder {
         } catch {
             throw RecorderStartError("Cannot create the recording folder \(folder.path(percentEncoded: false))", underlying: error)
         }
-        context = RecordingContext(folder: folder, started: started, timeZone: timeZone, clock: SharedClock(reading: reading), app: app)
+        context = RecordingContext(
+            folder: folder, started: started, timeZone: timeZone, clock: SharedClock(reading: reading), app: app, startGate: startGate,
+            keepsFrameCaptureTimes: keepsFrameCaptureTimes)
         self.settings = settings
         screensRead = screens
         self.readsScreens = readsScreens
@@ -239,6 +272,15 @@ public final class Recorder {
         applyAudio(audioTracker.begin(
             inputs: readAudioInputs() ?? audioInputsRead, mainDisplayID: screens.first(where: \.isMain)?.displayID,
             screens: Set(screens.map(\.displayID)), at: context.now()))
+        commonStartTask = Task { [weak self] in
+            while let self, !Task.isCancelled {
+                if commonStartPassed {
+                    self.observer?.recorderPassedTheCommonStart(self)
+                    return
+                }
+                try? await Task.sleep(for: RecorderValues.commonStartPollInterval)
+            }
+        }
         freeSpaceTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: RecorderValues.freeSpaceCheckInterval)
@@ -283,6 +325,34 @@ public final class Recorder {
     /// Seconds since the recording started, on the shared clock.
     public var elapsedSeconds: Double { Double(context.now()) / 1_000_000_000 }
 
+    /// Seconds since the common start, on the shared clock; nil while it is not decided (D94).
+    public var secondsSinceTheCommonStart: Double? {
+        context.startGate.sinceTheCommonStart(at: context.now()).map { Double($0) / 1_000_000_000 }
+    }
+
+    /// The seconds a person is shown for the recording's length: since the common start, 0 before it.
+    private func shownSeconds(at now: Int64) -> Double {
+        max(0, context.startGate.sinceTheCommonStart(at: now).map { Double($0) / 1_000_000_000 } ?? 0)
+    }
+
+    /// Whether the common start has passed: every file of a source that delivered by then has started.
+    public var commonStartPassed: Bool { context.startGate.start(delivered: nil, at: context.now()) != nil }
+
+    /// The display IDs of the screens recorded now: those with a screen capture.
+    public var recordedDisplayIDs: Set<UInt32> { Set(captures.values.map(\.1.displayID)) }
+
+    /// Seconds on the recording's shared clock of a host clock time in nanoseconds.
+    public func seconds(sinceStartOfHost host: UInt64) -> Double { Double(context.clock.sinceStart(host: host)) / 1_000_000_000 }
+
+    /// The cameras the recording has seen, for a calibration run to give each a row.
+    public var cameras: [CameraTracker.Source] { cameraTracker.sources }
+
+    /// The audio sources the recording has seen, for a calibration run to give each a row.
+    public var audioSources: [AudioTracker.Source] { audioTracker.sourcesShown }
+
+    /// The format each camera file was recorded in, by its name: what a calibration run measures (D94).
+    public private(set) var cameraFileFormats: [String: CameraFormat] = [:]
+
     /// The status window's problem lines, read now: only problems whose call to action was given (D78, D91).
     public func problemLines() -> [String] { problemsTold.lines(now: context.now()) }
 
@@ -325,7 +395,7 @@ public final class Recorder {
                     })),
                     clockDrift: clockDrift),
             RecordingStatusTable.line(
-                elapsedSeconds: elapsedSeconds, bytesWritten: bytesWritten, files: names.count,
+                elapsedSeconds: shownSeconds(at: context.now()), bytesWritten: bytesWritten, files: names.count,
                 freeBytes: free),
             cpu.text)
     }
@@ -429,7 +499,13 @@ public final class Recorder {
     public func stop() async -> RecordingSummary {
         if !isStopped {
             isStopped = true
+            let stoppedAt = context.now()
+            self.stoppedAt = stoppedAt
+            for (_, capture) in audioCaptures.values { capture.stopping(at: stoppedAt) }
+            for (_, capture) in captures.values { capture.stopping(at: stoppedAt) }
+            for (_, capture) in cameraCaptures.values { capture.stopping(at: stoppedAt) }
             dueTask?.cancel()
+            commonStartTask?.cancel()
             cameraDueTask?.cancel()
             audioDueTask?.cancel()
             freeSpaceTask?.cancel()
@@ -478,7 +554,7 @@ public final class Recorder {
             activity = nil
         }
         return RecordingSummary(
-            manifest: manifest, recordingFolder: folder.path(percentEncoded: false), seconds: elapsedSeconds,
+            manifest: manifest, recordingFolder: folder.path(percentEncoded: false), seconds: shownSeconds(at: stoppedAt ?? context.now()),
             manifestWritten: finalManifestWritten, problemsAskToReportIt: problemsTold.asksToReportIt,
             filesEndedByAFullDisk: filesEndedByAFullDisk, problemsCalledToAction: problemsTold.everyProblemCalledToAction)
     }
@@ -487,7 +563,11 @@ public final class Recorder {
 
     private func registerForChanges() {
         if readsScreens {
-            CGDisplayRegisterReconfigurationCallback(screenReconfigured, Unmanaged.passUnretained(self).toOpaque())
+            do {
+                screenChangeWatch = try devices.watchScreens { [weak self] in self?.screensReconfigured() }
+            } catch {
+                tell("Changes of the screens cannot be followed", error: ErrorDetail(error), kind: .screenChangesNotFollowed)
+            }
         }
         let center = NSWorkspace.shared.notificationCenter
         notificationTokens = [
@@ -500,6 +580,11 @@ public final class Recorder {
         ]
         if readsCameras { cameraWatch = CameraWatch { [weak self] in self?.camerasChanged() } }
         do {
+            lidWatch = try devices.watchLid { [weak self] isClosed in self?.lidChanged(isClosed: isClosed) }
+        } catch {
+            RecorderLog.error("Changes of the lid cannot be followed, the built-in camera and the internal microphone stay as read at the start: \(ErrorDetail(error).text)", category: "recorder")
+        }
+        do {
             audioWatch = try devices.watchAudioInputs { [weak self] in self?.audioInputsChanged() }
         } catch {
             tell("Changes of the audio inputs cannot be followed", error: ErrorDetail(error), kind: .audioInputChangesNotFollowed)
@@ -508,17 +593,20 @@ public final class Recorder {
 
     private func unregisterForChanges() {
         if readsScreens {
-            CGDisplayRemoveReconfigurationCallback(screenReconfigured, Unmanaged.passUnretained(self).toOpaque())
+            screenChangeWatch?.cancel()
+            screenChangeWatch = nil
         }
         for token in notificationTokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
         notificationTokens = []
         cameraWatch?.cancel()
+        lidWatch?.cancel()
+        lidWatch = nil
         audioWatch?.cancel()
         audioWatch = nil
     }
 
     /// macOS reported a screen change: read the screens on the next pass of the main loop, once for a burst.
-    fileprivate func screensReconfigured() {
+    private func screensReconfigured() {
         guard !screenChangePending, !isStopped else { return }
         screenChangePending = true
         DispatchQueue.main.async {
@@ -791,6 +879,17 @@ public final class Recorder {
         }
     }
 
+    /// The lid closed or opened: an event, and the built-in camera and the internal microphone leave or join the recording as read now.
+    func lidChanged(isClosed: Bool) {
+        guard !isStopped else { return }
+        let event = RecordingEvent(at: context.now(), event: isClosed ? .lidClosed : .lidOpened)
+        manifest.events.append(event)
+        try? writeManifest()
+        told([event])
+        camerasChanged()
+        audioInputsChanged()
+    }
+
     /// AVFoundation reported a camera connected, disconnected, suspended or resumed, or the Camera permission was answered.
     func camerasChanged() {
         guard readsCameras, !isStopped else { return }
@@ -833,12 +932,14 @@ public final class Recorder {
             let captureNumber = captureCount
             // Read before the callbacks capture self: Swift 6.3 rejects a use of self after them as a data race.
             let checksOrientation = setsFormat && cameraTracker.recordedReading(of: uniqueID)?.otherOrientation(of: format) != nil
+            let frameTap: (@Sendable (CMSampleBuffer) -> Void)? = cameraFrameTap.map { tap in { @Sendable frame in tap(uniqueID, frame) } }
             let capture = CameraCapture(
                 uniqueID: uniqueID, number: number, name: name, frameSize: frameSize, isContinuity: isContinuity,
+                pictureDelay: calibration.pictureDelay(uniqueID: uniqueID, format: format),
                 source: devices.cameraSource(uniqueID, setsFormat ? format : nil, frameSize), context: context, guides: guides,
                 frameWatch: cameraFrameWatch,
                 onFileStarted: { [weak self] file in
-                    Task { @MainActor in self?.cameraFileStarted(file, uniqueID: uniqueID) }
+                    Task { @MainActor in self?.cameraFileStarted(file, uniqueID: uniqueID, format: format) }
                 },
                 onStalled: { [weak self] in
                     Task { @MainActor in self?.cameraStalled(uniqueID: uniqueID, captureNumber: captureNumber) }
@@ -850,6 +951,7 @@ public final class Recorder {
                     Task { @MainActor in self?.cameraFormatTakenOver(uniqueID: uniqueID, captureNumber: captureNumber) }
                 },
                 checksOrientation: checksOrientation,
+                frameTap: frameTap,
                 onPictureInOtherOrientation: { [weak self] beforeItsFile in
                     Task { @MainActor in
                         self?.cameraPictureInOtherOrientation(uniqueID: uniqueID, captureNumber: captureNumber, beforeItsFile: beforeItsFile)
@@ -865,8 +967,8 @@ public final class Recorder {
         case .stop(let uniqueID):
             guard let (captureNumber, capture) = cameraCaptures.removeValue(forKey: uniqueID) else { return }
             problemsTold.cleared(.cameraStalled(uniqueID), at: context.now())
-            stopInProgress { [weak self] in
-                let file = await capture.stop()
+            stopInProgress { [weak self, stoppedAt] in
+                let file = await capture.stop(endAt: stoppedAt)
                 guard let self else { return }
                 let readAgain = cameraCaptureGone(uniqueID, captureNumber: captureNumber)
                 videoFileEnded(file, captureNumber: captureNumber, source: capture.name, reason: nil, uniqueID: uniqueID)
@@ -876,8 +978,9 @@ public final class Recorder {
     }
 
     /// As a screen file's start (`fileStarted`).
-    private func cameraFileStarted(_ file: RecordingManifest.CameraFile, uniqueID: String) {
+    private func cameraFileStarted(_ file: RecordingManifest.CameraFile, uniqueID: String, format: CameraFormat) {
         RecorderLog.detail("file started: \(file.name)", category: "recorder")
+        cameraFileFormats[file.name] = format
         cameraTracker.fileStarted(uniqueID)
         problemsTold.cleared(.cameraNotCaptured(uniqueID), at: context.now())
         problemsTold.cleared(.cameraStalled(uniqueID), at: context.now())
@@ -1007,7 +1110,7 @@ public final class Recorder {
         case .stop(let id):
             guard let (number, capture) = audioCaptures.removeValue(forKey: id) else { return }
             unfollowInputVolume(id, captureNumber: number)
-            stopInProgress { await capture.stop() }
+            stopInProgress { [stoppedAt] in await capture.stop(endAt: stoppedAt) }
             audioInputCaptureEnded(id)
         }
     }
@@ -1039,7 +1142,7 @@ public final class Recorder {
         }
         let capture = AudioCapture(
             id: id, number: sourceNumber, name: name, source: source, context: context, guides: guides, reports: reports,
-            inputVolume: { [control] in control?.read() }, delays: audioDelayFeed)
+            inputVolume: { [control] in control?.read() }, calibratedDelay: calibration.delay(of: id), delays: audioDelayFeed)
         audioCaptures[id] = (number, capture)
         capture.start()
     }
@@ -1468,7 +1571,7 @@ public final class Recorder {
             let start = try RecordingLogStart.lines(
                 app: app, recordingFolder: folder.lastPathComponent,
                 macOS: ProcessInfo.processInfo.operatingSystemVersionString, macModel: macModel(), settings: settings,
-                facts: readyCheckFacts)
+                facts: readyCheckFacts, calibration: calibration)
             for line in start { recordingLog?.detail(line.message, category: line.category) }
         } catch {
             recordingLogWriting(ErrorDetail(message: "the starting situation cannot be written", underlying: error))
@@ -1567,13 +1670,4 @@ public final class Recorder {
             }
         }
     }
-}
-
-/// Called by macOS on the main thread, under `NSApplication.run()`, for every screen change.
-private func screenReconfigured(
-    _ screen: CGDirectDisplayID, _ flags: CGDisplayChangeSummaryFlags, _ userInfo: UnsafeMutableRawPointer?
-) {
-    guard let userInfo, !flags.contains(.beginConfigurationFlag) else { return }
-    let recorder = Unmanaged<Recorder>.fromOpaque(userInfo).takeUnretainedValue()
-    MainActor.assumeIsolated { recorder.screensReconfigured() }
 }

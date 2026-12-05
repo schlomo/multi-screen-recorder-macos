@@ -47,7 +47,7 @@ public enum DetailLine {
         case .failure(let error): "screens cannot be read (\(ErrorDetail(error).text))"
         }
         let audioInputs = switch facts.audioInputs {
-        case .success(let inputs): "audio inputs: " + list(inputs.map { "\($0.shownName) \($0.channelsText)" })
+        case .success(let inputs): "audio inputs: " + list(inputs.map { "\($0.shownName) \($0.channelsText)" + ($0.isLidClosed ? " lid closed" : "") })
         case .failure(let error): "audio inputs cannot be read (\(ErrorDetail(error).text))"
         }
         let folder = switch facts.outputFolder {
@@ -90,7 +90,7 @@ public enum DetailLine {
             let format = !resolution.recordsScreens ? ""
                 : camera.chosenFormat(resolution: resolution, limited: limitCameras).map { " \($0)" } ?? " no format"
             return camera.shownName + (camera.isVirtual ? " virtual" : "") + (camera.isContinuity ? " Continuity Camera" : "")
-                + (camera.isSuspended ? " suspended" : "") + format
+                + (camera.isSuspended ? " suspended" : "") + (camera.isLidClosed ? " lid closed" : "") + format
         })
     }
 

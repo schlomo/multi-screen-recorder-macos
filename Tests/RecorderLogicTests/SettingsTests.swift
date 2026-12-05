@@ -148,6 +148,11 @@ import Testing
         #expect(DeviceTransport.allCases.count == 15)
     }
 
+    /// Only the built-in camera sits behind the lid.
+    @Test func onlyTheBuiltInTransportIsBehindTheLid() {
+        #expect(DeviceTransport.allCases.filter(\.isBehindLid) == [.builtIn])
+    }
+
     @Test(arguments: DeviceTransport.allCases)
     func theDefaultMicrophoneIsRecordedInEveryModeButNone(transport: DeviceTransport) {
         for mode in AudioMode.allCases where mode != .none {
@@ -263,6 +268,12 @@ import Testing
     @Test func notJSONGivesTheDefaultsAndIgnoresTheWholeFile() {
         #expect(read("{ not json") == SettingsRead(
             settings: .defaults, ignored: [IgnoredSetting(key: "the whole file", reason: "not valid JSON")]))
+    }
+
+    /// Only a file set aside is told in the window; a key not understood is only named on standard error (D44, D95).
+    @Test func onlyAWholeFileIgnoredHasASetAsideNote() {
+        #expect(read(#"{"agc": true}"#).setAsideNote == nil)
+        #expect(read("{ not json").setAsideNote == "The settings file could not be used (not valid JSON); the defaults are used.")
     }
 
     @Test func aJSONArrayIsIgnoredAsAWhole() {
@@ -501,12 +512,18 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false) + ".previous"))
     }
 
-    @Test func aBrokenFileGivesTheDefaultsAndIsLeftAsItIs() throws {
+    @Test func aFileThatIsNoJSONIsSetAsideBeforeTheDefaultsAreUsed() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try write("garbage")
-        #expect(file.load() == SettingsRead(
-            settings: .defaults, ignored: [IgnoredSetting(key: "the whole file", reason: "not valid JSON")]))
-        #expect(try String(contentsOf: file.url, encoding: .utf8) == "garbage")
+        let read = file.load()
+        let aside = try #require(FileManager.default.contentsOfDirectory(at: file.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("settings.json.set-aside-") })
+        #expect(read.settings == .defaults)
+        #expect(read.ignored == [IgnoredSetting(
+            key: "the whole file", reason: "not valid JSON, was set aside as \(file.url.deletingLastPathComponent().appending(path: aside.lastPathComponent).path(percentEncoded: false))")])
+        #expect(try String(contentsOf: aside, encoding: .utf8) == "garbage")
+        #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
+        #expect(file.load() == SettingsRead(settings: .defaults, ignored: []))
     }
 
     @Test func aFileThatCannotBeReadGivesTheDefaultsAndSaysWhy() throws {
@@ -517,6 +534,30 @@ import Testing
         #expect(result.settings == .defaults)
         #expect(result.ignored.map(\.key) == ["the whole file"])
         #expect(result.ignored.first?.reason.hasPrefix("cannot be read: ") == true)
+        #expect(result.ignored.first?.reason.contains("was set aside as ") == true)
+        #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
+    }
+
+    /// A file that cannot be set aside stays: the read says so, and a save does not overwrite it (D95).
+    @Test func aSaveDoesNotOverwriteAnOriginalThatCouldNotBeSetAside() throws {
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.url.deletingLastPathComponent().path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try write("garbage")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: file.url.deletingLastPathComponent().path(percentEncoded: false))
+        let read = file.load()
+        #expect(read.ignored.first?.reason.contains("could not be set aside") == true)
+        let error = try #require(throws: SettingsFileError.self) { try file.save(.defaults) }
+        #expect(error.reason.contains("not overwritten"))
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == "garbage")
+    }
+
+    @Test func anOriginalThatWasSetAsideIsNotRemainingAndASaveWritesTheFile() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try write("garbage")
+        _ = file.load()
+        try file.save(.defaults)
     }
 
     @Test func aFailedWriteIsAReadableErrorNamingTheFile() throws {

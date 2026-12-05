@@ -17,19 +17,49 @@ public struct StateFile: Sendable {
         url = homeFolder.appending(path: "Library/Application Support/Multi Screen Recorder/state.json")
     }
 
-    /// A missing file means nothing is remembered yet; one that cannot be read or decoded is an error.
-    public func load() throws(StateFileError) -> AppState {
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return .empty }
+    /// A missing file means nothing is remembered yet. It never refuses (D95): a file that cannot be read at all is set
+    /// aside and the app starts fresh; one with a damaged entry is set aside, replaced by one without the entry, and
+    /// the entry is named in the notes.
+    public func load() -> AppState.Read {
         let data: Data
-        do { data = try Data(contentsOf: url) } catch {
-            throw StateFileError(fileURL: url, problem: ErrorDetail(error).text)
+        let read: AppState.Read
+        do {
+            guard let contents = try SetAsideFile.contents(of: url) else { return AppState.Read(state: .empty, notes: []) }
+            data = contents
+            read = try AppState.read(json: data)
+        } catch {
+            let said = SetAsideFile.saying(url)
+            return AppState.Read(
+                state: .empty, notes: ["The app's memory of past recordings could not be read and \(said.sentence)."])
         }
-        do { return try AppState(json: data) } catch {
-            throw StateFileError(fileURL: url, problem: ErrorDetail(error).text)
+        guard !read.notes.isEmpty else { return read }
+        var told = read
+        do {
+            let replacement = SetAsideFile.replacing(url, original: data, with: try read.state.jsonData(), what: "The state file")
+            if replacement.isCleaned {
+                told.notes += read.unknownKeys.map { "Unknown entry \($0) dropped from the state file." }
+            }
+            told.notes.append(replacement.sentence)
+        } catch {
+            told.notes.append("The state file could not be cleaned (\(ErrorDetail(error).text)).")
+        }
+        return told
+    }
+
+    /// Whether the file on disk is a damaged original that `load` could not set aside, which a save must not overwrite.
+    private var holdsADamagedOriginal: Bool {
+        do {
+            guard let data = try SetAsideFile.contents(of: url) else { return false }
+            return try !AppState.read(json: data).notes.isEmpty
+        } catch {
+            return true
         }
     }
 
     public func save(_ state: AppState) throws(StateFileError) {
+        guard !holdsADamagedOriginal else {
+            throw StateFileError(fileURL: url, problem: "it holds a damaged original that is not set aside, so it is not overwritten")
+        }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try state.jsonData().write(to: url, options: .atomic)
@@ -38,8 +68,11 @@ public struct StateFile: Sendable {
         }
     }
 
-    /// Loads the state, changes it and saves it.
-    public func update(_ change: (AppState) -> AppState) throws(StateFileError) {
-        try save(change(load()))
+    /// Loads the state, changes it and saves it; the notes of the load.
+    @discardableResult
+    public func update(_ change: (AppState) -> AppState) throws(StateFileError) -> [String] {
+        let read = load()
+        try save(change(read.state))
+        return read.notes
     }
 }

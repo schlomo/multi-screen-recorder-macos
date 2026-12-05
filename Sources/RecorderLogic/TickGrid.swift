@@ -72,7 +72,10 @@ public struct TickLoop<Frame> {
     /// Frames in order of capture: the newest at or before the last chosen
     /// tick, and any captured after it; a late one with how late it arrived, until a tick shows it.
     private var frames: [(time: Int64, frame: Frame, lateArrival: Int64?)] = []
-    private var waiting: [(tick: Int64, frame: Frame, isLate: Bool)] = []
+    private var waiting: [(tick: Int64, frame: Frame, time: Int64, isLate: Bool)] = []
+    /// Each written tick's frame's capture time, in nanoseconds from t0, in the order written: kept only when asked (a
+    /// calibration run's), nil otherwise.
+    public private(set) var captureTimes: [Int64]?
 
     /// The capture's start: the file's first tick is never before it.
     public let notBefore: Int64
@@ -81,8 +84,9 @@ public struct TickLoop<Frame> {
 
     public init(
         grid: TickGrid = .recording, lateTickBound: Int = RecorderValues.lateTickBound, notBefore: Int64 = 0,
-        decisionDelay: Int64 = 0
+        decisionDelay: Int64 = 0, keepsCaptureTimes: Bool = false
     ) {
+        captureTimes = keepsCaptureTimes ? [] : nil
         self.grid = grid
         self.lateTickBound = lateTickBound
         self.notBefore = notBefore
@@ -90,6 +94,14 @@ public struct TickLoop<Frame> {
     }
 
     public var waitingTicks: Int { waiting.count }
+
+    /// The file's end, the recording's stop moment: no tick at or after it is decided or written.
+    public mutating func end(before endAt: Int64) {
+        self.endAt = min(self.endAt ?? endAt, endAt)
+        waiting.removeAll { grid.time(ofTick: $0.tick) >= endAt }
+    }
+
+    private var endAt: Int64?
 
     /// A frame that passed the screen check, captured at `time` and arrived
     /// at `arrival` (nanoseconds from t0; nil: at its capture). The first
@@ -115,12 +127,12 @@ public struct TickLoop<Frame> {
     public mutating func advance(
         to now: Int64, waitingForLateFrames: Bool = true, write: (Int64, Frame) throws -> Bool
     ) rethrows -> Outcome {
-        guard firstTick != nil, let lastDue = grid.lastTick(atOrBefore: now) else { return .running }
+        guard firstTick != nil, let lastDue = grid.lastTick(atOrBefore: min(now, (endAt ?? .max) - 1)) else { return .running }
         while nextTick <= lastDue {
             let tickTime = grid.time(ofTick: nextTick)
             if waitingForLateFrames, now - tickTime < decisionDelay, let newest = frames.last, newest.time <= tickTime { break }
             guard let chosen = frames.lastIndex(where: { $0.time <= tickTime }) else { break }
-            waiting.append((nextTick, frames[chosen].frame, false))
+            waiting.append((nextTick, frames[chosen].frame, frames[chosen].time, false))
             if let lateArrival = frames[chosen].lateArrival {
                 framesPlacedLate += 1
                 largestLateArrival = max(largestLateArrival, lateArrival)
@@ -139,6 +151,7 @@ public struct TickLoop<Frame> {
             guard try write(first.tick, first.frame) else { break }
             if first.isLate { framesRepeatedForLateness += 1 }
             lastWrittenTick = first.tick
+            captureTimes?.append(first.time)
             waiting.removeFirst()
         }
         for index in waiting.indices { waiting[index].isLate = true }

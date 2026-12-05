@@ -11,8 +11,17 @@ struct CommandLineInterface: AsyncParsableCommand {
             Without arguments, msr starts the app. A settings flag changes the settings for that one run; only `msr settings` saves them. \
             An unset HOME makes every command that reads the settings exit 78.
             """,
-        subcommands: [List.self, Check.self, Record.self, SettingsCommand.self, Timeline.self, Version.self]
+        version: runningVersion.description,
+        subcommands: [List.self, Check.self, Record.self, Calibrate.self, SettingsCommand.self, Timeline.self, Version.self]
     )
+
+    /// Read by `EntryRoute` before parsing, which takes it off; declared here so the help lists it as an option.
+    @Flag(help: """
+        Before the command (msr --debug <command>) or alone for the app: also print the detail lines on standard error and \
+        write them at debug level in the unified log; a calibration run, msr calibrate or the app's wizard, also keeps its \
+        recording folder and prints what it found per source.
+        """)
+    var debug = false
 }
 
 /// One flag per settings key, changing it for this run; `msr settings` saves the result.
@@ -71,7 +80,11 @@ struct SettingsFlags: ParsableArguments {
 
     /// The settings file with these flags applied; what the file had ignored goes to standard error.
     func effectiveSettings(from file: SettingsFile) throws -> Settings {
-        try loadSettings(from: file).applying(flags: values, auto: auto)
+        try effectiveSettings(of: readSettings(from: file))
+    }
+
+    func effectiveSettings(of read: SettingsRead) throws -> Settings {
+        try read.settings.applying(flags: values, auto: auto)
     }
 }
 
@@ -89,11 +102,42 @@ func homeFolderOrExit() throws -> URL {
     }
 }
 
-/// What the settings file gives, never refused; what it ignored is named on standard error.
-func loadSettings(from file: SettingsFile) -> Settings {
+/// What the settings file gives, never refused; what it ignored is named on standard error and in the unified log.
+func readSettings(from file: SettingsFile) -> SettingsRead {
     let read = file.load()
-    if let note = read.note { StandardErrorWriter.shared.write("\(note)\n") }
-    return read.settings
+    if let note = read.note {
+        StandardErrorWriter.shared.write("\(note)\n")
+        RecorderLog.notice(note, category: "settings")
+    }
+    return read
+}
+
+func loadSettings(from file: SettingsFile) -> Settings {
+    readSettings(from: file).settings
+}
+
+/// The calibration file's notes, once, on standard error and in the unified log (D95).
+func tellCalibrationNotes(_ notes: [String], to writer: StandardErrorWriter = .shared) {
+    for note in notes {
+        writer.write("\(note)\n")
+        RecorderLog.notice(note, category: "calibration")
+    }
+}
+
+/// What our own files dropped or set aside while a recording starts or ends (D95): in the unified log and on
+/// standard error for `msr record`; the recording log is written once it exists (`RecorderLog.fileNote`).
+func tellFileNotes(_ notes: [String], category: String, output: RecordOutput?) {
+    for note in notes {
+        RecorderLog.notice(note, category: category)
+        output?.tell(.fileNote, "\(note)\n")
+    }
+}
+
+/// The calibration summary and the calibration level of each recorded source (D94); what the file dropped is named on standard error.
+func calibrationText(_ shown: WhatWillBeRecorded, homeFolder: URL) -> String {
+    let read = CalibrationFile(homeFolder: homeFolder).load()
+    tellCalibrationNotes(read.notes)
+    return shown.calibrationText(read.calibration)
 }
 
 func standardSettingsFile() throws -> SettingsFile {
@@ -110,14 +154,20 @@ extension CommandLineInterface {
             let settings = loadSettings(from: file)
             let screens = try await currentScreens()
             let audioInputs = try currentAudioInputs()
+            let cameras = currentCameras()
+            let cameraPermissionDenied = cameraPermissionIsDenied()
             print(renderList(
                 settings: settings,
                 screens: screens,
                 audioInputs: audioInputs,
-                cameras: currentCameras(),
-                cameraPermissionDenied: cameraPermissionIsDenied(),
+                cameras: cameras,
+                cameraPermissionDenied: cameraPermissionDenied,
                 systemAudioAvailable: screenRecordingIsGranted()
             ), terminator: "")
+            let shown = WhatWillBeRecorded(
+                settings: settings, screens: .success(screens), audioInputs: .success(audioInputs), cameras: cameras,
+                cameraPermissionDenied: cameraPermissionDenied, outputFolder: nil)
+            print(calibrationText(shown, homeFolder: try homeFolderOrExit()), terminator: "")
             if !unreadableRecordedInputs(audioInputs, settings: settings).isEmpty { throw ExitCode(1) }
         }
     }
@@ -129,17 +179,16 @@ extension CommandLineInterface {
 
         @OptionGroup var flags: SettingsFlags
 
-        @Flag(help: "Also prints the detail lines on standard error, and writes them at debug level in the unified log.")
-        var debug = false
-
         func run() async throws {
-            if debug { RecorderLog.enableDebug() }
             let settings = try flags.effectiveSettings(from: standardSettingsFile())
             let home = try homeFolderOrExit()
             let facts = await probeReadyCheckFacts(proof: .captureOneFrame, settings: settings, homeFolder: home)
             let result = ReadyCheck.evaluate(facts, settings: settings)
             print(runningVersion.banner, terminator: "")
-            print(WhatWillBeRecorded(settings: settings, facts: facts).text, terminator: "\n")
+            let shown = WhatWillBeRecorded(settings: settings, facts: facts)
+            print(shown.text, terminator: "\n")
+            let calibration = calibrationText(shown, homeFolder: home)
+            if !calibration.isEmpty { print(calibration) }
             print(result.text, terminator: "")
             if !result.isReady { throw ExitCode(1) }
         }

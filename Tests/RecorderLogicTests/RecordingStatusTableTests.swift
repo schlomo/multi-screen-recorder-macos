@@ -29,7 +29,7 @@ import Testing
             .init(source: .screen(1, name: "Built-in Retina Display"), recordsAt: "1920×1080", files: 2, written: "1.3 GB", state: "recording"),
             .init(source: .screen(2, name: "LG HDR 4K"), recordsAt: "1920×1080", files: 1, written: "40 MB", state: "disk full"),
         ])
-        #expect(RecordingStatusTable.columns == ["Source", "Records at", "Files", "Written", "State", "Clock drift"])
+        #expect(RecordingStatusTable.columns == ["Source", "Records at", "Files", "Written", "State", "Clock drift", "Sync"])
         #expect(RecordingStatusTable.audioColumns == ["Level", "Input volume"])
         #expect(rows.allSatisfy { $0.values.count == RecordingStatusTable.columns.count - 1 && $0.clockDrift.isEmpty })
     }
@@ -143,17 +143,17 @@ import Testing
             .systemAudio: ClockDriftCorrection.Status(clockDriftPpm: 0, applied: 0, remaining: 0),
         ])
         #expect(rows.map(\.state) == ["failed, retrying", "recording", "recording"])
-        #expect(rows.map(\.clockDrift) == ["", "-116 ppm (+34.9 ms)", "measuring (+0.3 ms)"])
+        #expect(rows.map(\.clockDrift) == ["", "-116 ppm", "measuring"])
         let text = RecordingStatusTable.clockDriftText
         #expect(text(nil) == "measuring")
         #expect(text(.init(clockDriftPpm: nil, applied: 0.000_02, remaining: nil)) == "measuring")
-        #expect(text(.init(clockDriftPpm: 49.1, applied: -0.0123, remaining: 0)) == "+49 ppm (-12.3 ms)")
+        #expect(text(.init(clockDriftPpm: 49.1, applied: -0.0123, remaining: 0)) == "+49 ppm")
         // Zero is 0, never +0 or -0.0.
-        #expect(text(.init(clockDriftPpm: -0.3, applied: -0.000_04, remaining: 0)) == "0 ppm (0 ms)")
+        #expect(text(.init(clockDriftPpm: -0.3, applied: -0.000_04, remaining: 0)) == "0 ppm")
     }
 
-    /// The audio delay of the file being written follows the clock drift, uncoloured: synced, measured or
-    /// carried over, the anchor's own placement, not synced yet, or no clear sound, the mouse-over saying why (D80).
+    /// The audio delay of the file being written shows in Sync, uncoloured: in sync, measured or
+    /// carried over, the anchor's own placement, syncing, or no clear sound, the mouse-over saying why (D80).
     @Test func anAudioInputShowsItsAudioDelay() {
         var settings = Settings.defaults
         settings.auto = false
@@ -178,10 +178,8 @@ import Testing
                 "O.mov": .synced(0.5504, carriedOver: false), "B.mov": .synced(0.03, carriedOver: true), "C.mov": .notInTheGuideTrackYet,
                 "R.mov": .anchor(0.2),
             ])
-        #expect(rows.map(\.clockDrift) == [
-            "-116 ppm (+34.9 ms) · synced 550 ms", "measuring · synced 200 ms",
-            "measuring · synced 30 ms (carried)", "measuring · not synced yet",
-        ])
+        #expect(rows.map(\.clockDrift) == ["-116 ppm", "measuring", "measuring", "measuring"])
+        #expect(rows.map(\.sync) == ["in sync", "reference", "in sync", "syncing…"])
         #expect(rows.map { $0.audioDelay.map(RecordingStatusTable.audioDelayDetail) } == [
             "Placed 550 ms earlier in the guide track, in line with the earliest microphone; measured",
             "Placed 200 ms earlier in the guide track, in line with the earliest microphone",
@@ -189,9 +187,17 @@ import Testing
                 + "file until measured",
             "Not in the guide track until its audio delay is measured; its own audio track is recorded",
         ])
-        #expect(RecordingStatusTable.audioDelayText(.noClearSoundToSync) == "no clear sound")
+        let text = RecordingStatusTable.audioDelayText
+        #expect(text(.noClearSoundToSync) == "no clear sound")
+        #expect(text(.notInTheGuideTrack(apart: 0.9504)) == "out of sync by 950 ms")
+        #expect(text(.calibrated(0.04)) == "calibrated")
+        #expect(text(.calibrationNoLongerFits) == "calibrate again")
+        #expect(RecordingStatusTable.audioDelayDetail(.calibrationNoLongerFits)
+            == "Not in the guide track: its calibration no longer fits; calibrate it again; its own audio track is recorded")
         // The mix's zero shows its sync too (D86).
-        #expect(RecordingStatusTable.audioDelayText(.synced(-0.0001, carriedOver: false)) == "synced 0 ms")
+        #expect(text(.synced(-0.0001, carriedOver: false)) == "in sync")
+        #expect(RecordingStatusTable.audioDelayDetail(.calibrated(0.04))
+            == "Placed 40 ms earlier in the guide track, in line with the earliest microphone; its calibration's audio input delay applied")
         #expect(RecordingStatusTable.audioDelayDetail(.synced(0, carriedOver: false)) == "The guide track's zero: not moved; measured")
         #expect(RecordingStatusTable.audioDelayDetail(.synced(0.0004, carriedOver: true))
             == "The guide track's zero: not moved; carried over from its previous file until measured")
@@ -215,7 +221,7 @@ import Testing
             .input("R"): ClockDriftCorrection.Status(clockDriftPpm: -116.12, applied: 0.03494, remaining: 0.00004),
         ])
         #expect(rows.map(\.state) == ["no audio"])
-        #expect(rows.map(\.clockDrift) == ["-116 ppm (+34.9 ms)"])
+        #expect(rows.map(\.clockDrift) == ["-116 ppm"])
         #expect(rows.map(\.audioSource) == [.input("R")])
         let screens = RecordingStatusTable.rows(sources: [], files: [], bytes: [:])
         #expect(screens.isEmpty)

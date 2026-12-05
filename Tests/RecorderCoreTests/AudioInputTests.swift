@@ -47,6 +47,25 @@ import Testing
         #expect(listed.map(\.transport) == [.usb, .bluetooth])
     }
 
+    /// Only the internal microphone is behind the lid: a headset in the jack is also built in, and stays recorded.
+    @Test(arguments: [true, false]) func aClosedLidMarksTheInternalMicrophoneOnly(lidClosed: Bool) throws {
+        let uids: [AudioObjectID: String] = [1: RecorderValues.internalMicrophoneUID, 2: "BuiltInHeadphoneInputDevice", 3: "usb-mic"]
+        let listed = try audioInputs(
+            devices: [1, 2, 3], inputChannels: { _ in .count(1) }, name: { "Device \($0)" },
+            transport: { $0 == 3 ? .usb : .builtIn }, uid: { uids[$0] }, defaultInput: { 1 }, lidClosed: lidClosed)
+        #expect(listed.map(\.isLidClosed) == [lidClosed, false, false])
+    }
+
+    /// Core Audio's own private aggregate, such as the "CADefaultDeviceAggregate-<pid>-0" a process playing sound
+    /// while it captures the system audio gets, is no audio input of the person's; an aggregate they made is.
+    @Test func aPrivateAggregateIsNoAudioInput() throws {
+        let listed = try audioInputs(
+            devices: [1, 2, 3], inputChannels: { _ in .count(1) }, name: { "Device \($0)" },
+            transport: { $0 == 1 ? .builtIn : .aggregate }, uid: { _ in nil }, defaultInput: { 1 },
+            isPrivateAggregate: { $0 == 2 })
+        #expect(listed.map(\.name) == ["Device 1", "Device 3"])
+    }
+
     @Test func aDeviceWithoutInputChannelsIsNotAskedForItsTransport() throws {
         let listed = try inputs([.count(0), .count(1)], transport: { id in
             #expect(id == 2, "asked for the transport of a device without input channels")

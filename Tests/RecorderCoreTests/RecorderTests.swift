@@ -17,7 +17,9 @@ extension GlobalRecordingLog {
             var problems: [(problem: RecordingProblem, ofAnEvent: Bool)] = []
             var eventLines: [(line: String, isFailure: Bool)] = []
             var callsToAction: [RecordingProblem] = []
+            var commonStartsPassed = 0
 
+            func recorderPassedTheCommonStart(_ recorder: Recorder) { commonStartsPassed += 1 }
             func recorder(_ recorder: Recorder, lowDiskSpace: Bool) {}
             func recorder(_ recorder: Recorder, screenShowsAnotherScreensPicture screen: String) {}
             func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {
@@ -223,10 +225,14 @@ extension GlobalRecordingLog {
             try? FileManager.default.removeItem(at: home)
         }
 
+        /// The stand-in's lid watch for the next `start`; the real one without.
+        private var lidWatch: (@MainActor @Sendable (_ changed: @escaping @MainActor (_ isClosed: Bool) -> Void) throws(DeviceReadError) -> LidWatch)?
+
         private func start(
             readsScreens: Bool = false, cameraMode: CameraMode = .none, cameraFrameWatch: CameraFrameWatch = CameraFrameWatch(),
-            inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
-            unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter
+            inputs: [AudioInputInfo]? = nil, audioInputsFollowed: Bool = true, screensFollowed: Bool = true, audioDelayInterval: Duration = .seconds(3600),
+            unrecoveredAfter: Duration = RecorderValues.unrecoveredAfter, calibration: Calibration = Calibration(),
+            startGate: StartGate = .open, cameraFrameTap: (@Sendable (_ uniqueID: String, _ frame: CMSampleBuffer) -> Void)? = nil
         ) throws {
             var settings = Settings.defaults
             settings.auto = false
@@ -275,6 +281,10 @@ extension GlobalRecordingLog {
                     return answer == .granted
                 })
             var devicesUsed = devices
+            if let lidWatch { devicesUsed.watchLid = lidWatch }
+            if !screensFollowed {
+                devicesUsed.watchScreens = { _ throws(DeviceReadError) in throw DeviceReadError("the stand-in's registration failed") }
+            }
             if !audioInputsFollowed {
                 devicesUsed.watchAudioInputs = { _ throws(DeviceReadError) in throw DeviceReadError("the stand-in's listener failed") }
             }
@@ -283,9 +293,10 @@ extension GlobalRecordingLog {
                 outputFolder: .unusable("not probed by the tests"))
             recorder = try Recorder(
                 settings: settings, homeFolder: home, app: "Multi Screen Recorder (tests)", readyCheckFacts: facts, observer: observer,
+                calibration: calibration,
                 // By default measured only when a test calls `measureAudioDelays`, never by the timer mid-test.
                 devices: devicesUsed, cameraFrameWatch: cameraFrameWatch, audioDelayInterval: audioDelayInterval,
-                unrecoveredAfter: unrecoveredAfter)
+                unrecoveredAfter: unrecoveredAfter, startGate: startGate, cameraFrameTap: cameraFrameTap)
         }
 
         private var source: AudioCaptureTests.StandInSource { sources.last }
@@ -412,6 +423,48 @@ extension GlobalRecordingLog {
             }
         }
 
+        /// A closed lid leaves the built-in camera out as a suspended one: its file ends with the event `lid closed`
+        /// and no problem, and with the lid open a new file starts after the event `lid opened`.
+        @Test func aClosedLidEndsTheBuiltInCamerasFileWithoutAProblemAndTheOpenLidStartsANewOne() async throws {
+            var closed = Self.camera
+            closed.isLidClosed = true
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real)
+            let first = try #require(cameras.last)
+            try await sendFrames(first, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            cameras.connected.withLock { $0 = [closed] }
+            recorder.lidChanged(isClosed: true)
+            try await wait("the camera file's end") { first.isStopped }
+            cameras.connected.withLock { $0 = [Self.camera] }
+            recorder.lidChanged(isClosed: false)
+            try await wait("the camera again") { cameras.opened.withLock { $0.count } == 2 }
+            let summary = await stop()
+            #expect(summary.manifest.events.map(\.event) == [.lidClosed, .lidOpened])
+            #expect(summary.manifest.problems.isEmpty)
+            #expect(!summary.endedWithError && !summary.asksToReportIt)
+            #expect(summary.manifest.result == .ok)
+        }
+
+        /// The recorder follows the lid through its devices: the lid sensor's changes are events.
+        @Test func theLidWatchOfTheDevicesTellsTheRecorderWhenTheLidClosesAndOpens() async throws {
+            let lid = LidTests.StandInLid()
+            let watched = Mutex<LidWatch?>(nil)
+            lidWatch = { changed throws(DeviceReadError) in
+                let watch = try LidWatch(lid: lid, changed: changed)
+                watched.withLock { $0 = watch }
+                return watch
+            }
+            try start()
+            let watch = try #require(watched.withLock { $0 })
+            lid.isClosed = true
+            watch.powerStateMessage()
+            lid.isClosed = false
+            watch.powerStateMessage()
+            let summary = await stop()
+            #expect(summary.manifest.events.map(\.event) == [.lidClosed, .lidOpened])
+            #expect(!summary.endedWithError)
+        }
+
         @Test func aCameraThatAppearsAndVanishesStartsAndEndsItsCameraFileWithEvents() async throws {
             try start(cameraMode: .real)
             #expect(cameras.opened.withLock { $0.isEmpty })
@@ -428,6 +481,9 @@ extension GlobalRecordingLog {
             #expect(started.guideTracks == ["Audio inputs"])
             #expect(started.state == .recording)
             #expect(recorder.status().rows.contains { $0.source == .camera(1, name: "Stand-in camera") && $0.state == "recording" })
+            // A few ticks' worth of frames, so the file holds a frame when the camera vanishes (load only adds time).
+            let fileStarted = ContinuousClock.now
+            try await sendFrames(camera, until: "a few ticks of frames") { ContinuousClock.now - fileStarted > .milliseconds(150) }
 
             cameras.connected.withLock { $0 = [] }
             recorder.camerasChanged()
@@ -512,6 +568,30 @@ extension GlobalRecordingLog {
             #expect(summary.manifest.events.isEmpty)
         }
 
+        /// The camera frame tap, for the calibration wizard's camera preview (D94), gets each camera's frames as its capture delivers them, from
+        /// the first, before the file starts, and on after the capture turned to the other orientation (D76).
+        @Test func theCameraFrameTapGetsACamerasFramesAlsoAfterItsCaptureTurned() async throws {
+            let tapped = Mutex<[(uniqueID: String, width: Int, height: Int)]>([])
+            cameras.connected.withLock { $0 = [Self.osmo] }
+            try start(cameraMode: .real) { uniqueID, frame in
+                let picture = CMSampleBufferGetImageBuffer(frame)!
+                tapped.withLock { $0.append((uniqueID, CVPixelBufferGetWidth(picture), CVPixelBufferGetHeight(picture))) }
+            }
+            let landscape = try #require(cameras.last)
+            try landscape.sendFrame(pillarboxed: true)
+            #expect(tapped.withLock { $0.map(\.uniqueID) } == ["Osmo"])
+            try await wait("the turned camera") {
+                try? landscape.sendFrame(pillarboxed: true)
+                return cameras.opened.withLock { $0.count } == 2
+            }
+            try #require(cameras.last).sendFrame()
+            let sizes = tapped.withLock { $0.map { [$0.width, $0.height] } }
+            #expect(sizes.first == [320, 180])
+            #expect(sizes.last == [180, 320])
+            #expect(tapped.withLock { $0.allSatisfy { $0.uniqueID == "Osmo" } })
+            _ = await stop()
+        }
+
         /// The audio inputs' changes that cannot be followed: told, a line for the whole recording (D78, D91).
         @Test func audioInputChangesThatCannotBeFollowedAreALine() async throws {
             try start(audioInputsFollowed: false)
@@ -521,6 +601,15 @@ extension GlobalRecordingLog {
             // Its call to action includes "report it": the window names the files for a report (D91).
             #expect(recorder.problemsAskToReportIt)
             #expect(recorder.problemLines() == ["Changes of the audio inputs not followed since 0:00: the stand-in's listener failed"])
+            _ = await stop()
+        }
+
+        /// The screens' changes that cannot be followed: told like the audio inputs', so the person and the recording log know.
+        @Test func screenChangesThatCannotBeFollowedAreALine() async throws {
+            try start(readsScreens: true, screensFollowed: false)
+            #expect(observer.problems.map(\.problem.problem) == ["Changes of the screens cannot be followed"])
+            #expect(observer.callsToAction.map(\.problem) == ["Changes of the screens cannot be followed"])
+            #expect(recorder.problemLines() == ["Changes of the screens not followed since 0:00: the stand-in's registration failed"])
             _ = await stop()
         }
 
@@ -1145,9 +1234,9 @@ extension GlobalRecordingLog {
             let m = try #require(files.first { $0.audioSource == "Mic M" }?.delays.map(\.delay))
             #expect(abs((m.first ?? 0) + 0.558) < 0.002)
             #expect(abs((m.last ?? 0) + 0.470) < 0.002)
-            #expect(recorder.status().rows.dropLast().last?.clockDrift.hasSuffix("synced 470 ms") == true)
+            #expect(recorder.status().rows.dropLast().last?.details.contains("Placed 470 ms earlier") == true)
             // The earliest input, the mix's zero, shows its sync too (D86).
-            #expect(recorder.status().rows.filter { $0.clockDrift.hasSuffix("synced 0 ms") }.count == 1)
+            #expect(recorder.status().rows.filter { $0.sync == "in sync" && $0.details.contains("not moved") }.count == 1)
             _ = await stop()
         }
 
@@ -1179,8 +1268,8 @@ extension GlobalRecordingLog {
             _ = try await startTwoInputs()
             try feedDelayedNoise(["R": 0, "A": -0.5])
             await recorder.measureAudioDelays()
-            func referenceRow() -> String? { recorder.status().rows.dropLast().last?.clockDrift }
-            try await wait("R placed later") { referenceRow()?.hasSuffix("synced 500 ms") == true }
+            func referenceRow() -> String? { recorder.status().rows.dropLast().last?.details }
+            try await wait("R placed later") { referenceRow()?.contains("Placed 500 ms earlier") == true }
             // The anchor's audio delay is 0; its mouse-over tells the placement, nothing about how it came about.
             #expect(recorder.status().rows.dropLast().last?.details.hasSuffix(
                 "\nPlaced 500 ms earlier in the guide track, in line with the earliest microphone") == true)
@@ -1188,7 +1277,7 @@ extension GlobalRecordingLog {
                 / samplesPerBuffer
             try sendNext(0, buffers: buffersOfNoAudio + 10, to: sources.last(of: "A"))
             try await wait("A's file's end") { (try? manifestOnDisk().audioFiles.first { $0.audioSource == "Mic A" }?.end) != nil }
-            #expect(referenceRow()?.hasSuffix("synced 500 ms") == true)
+            #expect(referenceRow()?.contains("Placed 500 ms earlier") == true)
             _ = await stop()
         }
 
@@ -1235,7 +1324,7 @@ extension GlobalRecordingLog {
             try sendNext(0.1, buffers: 3, to: sources.last(of: "A"))
             try await Task.sleep(for: .milliseconds(50))
             #expect(!isInTheGuideTrack(a))
-            #expect(rowText(of: "A")?.hasSuffix("not in the guide track, 900 ms from the others") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "out of sync by 900 ms", "\(String(describing: rowText(of: "A")))")
             #expect(recorder.problemLines().isEmpty)
             _ = await stop()
         }
@@ -1246,14 +1335,14 @@ extension GlobalRecordingLog {
             let (r, a) = try await startTwoInputs()
             #expect(isInTheGuideTrack(r))
             #expect(!isInTheGuideTrack(a))
-            #expect(recorder.status().rows.map(\.clockDrift).last?.hasSuffix("not synced yet") == true)
+            #expect(recorder.status().rows.map(\.sync).last == "syncing…")
             try feedDelayedNoise(["R": 0, "A": 0.5])
             await recorder.measureAudioDelays()
             try await wait("A in the guide track") {
                 try? sendNext(0.1, buffers: 1, to: sources.last(of: "A"))
                 return isInTheGuideTrack(a)
             }
-            #expect(recorder.status().rows.map(\.clockDrift).last?.hasSuffix("synced 500 ms") == true)
+            #expect(recorder.status().rows.last?.details.contains("Placed 500 ms earlier") == true)
             let delays = try #require(try manifestOnDisk().audioFiles.first { $0.audioSource == "Mic A" }?.delays)
             #expect(delays.count == 1)
             #expect(abs((delays.first?.delay ?? 0) - 0.5) < 0.002)
@@ -1263,9 +1352,9 @@ extension GlobalRecordingLog {
 
         private func isInTheGuideTrack(_ label: String) -> Bool { recorder.guides.isMixed(source: label, in: .audioInputs) }
 
-        /// The status window's audio delay cell, after the clock drift, of the input `uid`.
+        /// The status window's Sync cell, of the input `uid`.
         private func rowText(of uid: String) -> String? {
-            recorder.status().rows.first { $0.audioSource == .input(uid) }?.clockDrift
+            recorder.status().rows.first { $0.audioSource == .input(uid) }?.sync
         }
 
         /// An input whose first counted window puts it 0.9 s after the reference is not mixed in the "Audio inputs"
@@ -1280,7 +1369,7 @@ extension GlobalRecordingLog {
             try await Task.sleep(for: .milliseconds(50))
             #expect(!isInTheGuideTrack(a))
             #expect(isInTheGuideTrack(r))
-            #expect(rowText(of: "A")?.hasSuffix("not in the guide track, 900 ms from the others") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "out of sync by 900 ms", "\(String(describing: rowText(of: "A")))")
             #expect(try manifestOnDisk().events.filter { $0.event == .audioInputLeftTheGuideTrack }.isEmpty)
             #expect(recorder.problemLines().isEmpty)
             #expect(try manifestOnDisk().problems.isEmpty)
@@ -1297,7 +1386,7 @@ extension GlobalRecordingLog {
             try sendNext(0.1, buffers: 3, to: sources.last(of: "A"))
             try await Task.sleep(for: .milliseconds(50))
             #expect(!isInTheGuideTrack(a))
-            #expect(rowText(of: "A")?.hasSuffix("not in the guide track, 900 ms from the others") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "out of sync by 900 ms", "\(String(describing: rowText(of: "A")))")
             #expect(recorder.problemLines().isEmpty)
             _ = await stop()
             let log = try recordingLog()
@@ -1316,7 +1405,7 @@ extension GlobalRecordingLog {
                 try? sendNext(0.1, buffers: 1, to: sources.last(of: "A"))
                 return isInTheGuideTrack(a)
             }
-            #expect(rowText(of: "A")?.hasSuffix("synced 0 ms") == true, "\(String(describing: rowText(of: "A")))")
+            #expect(rowText(of: "A") == "in sync", "\(String(describing: rowText(of: "A")))")
             try feedDelayedNoise(["R": 0, "A": 0.9])
             for _ in 0..<3 { await recorder.measureAudioDelays() }
             try await wait("A out of the guide track again") {
@@ -1459,6 +1548,159 @@ extension GlobalRecordingLog {
             let name = try #require(summary.manifest.cameraFiles.first?.name)
             let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
             #expect(log.contains("\(name): 1 frame arrived after its tick was decided and was placed late, the latest "))
+        }
+
+        /// A calibrated camera's frames are stamped earlier by its picture delay, so a frame captured 400 ms ago with a
+        /// 400 ms delay comes after its tick was decided; the delay applied is in `recording.json` (D94).
+        @Test func aCalibratedCamerasFramesAreStampedEarlierByItsPictureDelay() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            let measured = Calibration.Camera(
+                uniqueID: Self.camera.uniqueID, name: Self.camera.name, format: Self.camera.formats[0].description, pictureDelay: 0.4,
+                measured: "2026-12-02")
+            try start(cameraMode: .real, calibration: Calibration(cameras: [measured]))
+            let camera = try #require(cameras.last)
+            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            try await Task.sleep(for: .milliseconds(900))
+            try camera.sendFrame(capturedAgo: .milliseconds(400))
+            let summary = await stop()
+            let file = try #require(summary.manifest.cameraFiles.first)
+            #expect(file.pictureDelay == 0.4)
+            let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
+            #expect(log.contains("\(file.name): 1 frame arrived after its tick was decided and was placed late"))
+        }
+
+        /// A camera on full calibration has its capture run on at Stop until its frames stamped up to the stop moment
+        /// have arrived: a frame that comes during the run-on, stamped before the stop moment, is the file's only
+        /// one and gives it its ticks, and the file ends at the stop moment, not at the capture's stop (the stop
+        /// moment told to the feed keeps its late ticks out). Without the run-on the capture is stopped before
+        /// the frame comes and no file starts.
+        @Test func aCalibratedCamerasCaptureRunsOnAtStopAndItsFileEndsAtTheStopMoment() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            let measured = Calibration.Camera(
+                uniqueID: Self.camera.uniqueID, name: Self.camera.name, format: Self.camera.formats[0].description, pictureDelay: 0.3,
+                measured: "2026-12-02")
+            try start(cameraMode: .real, calibration: Calibration(cameras: [measured]))
+            let camera = try #require(cameras.last)
+            try await wait("1 s of recording") { recorder.elapsedSeconds > 1.0 }
+            let before = recorder.elapsedSeconds
+            let stopping = Task { await recorder.stop() }
+            try await wait("Stop") { recorder.isStopped }
+            #expect(!camera.isStopped, "the capture stopped before the frames up to the stop moment could arrive")
+            try camera.sendFrame()
+            let summary = await stopping.value
+            #expect(camera.isStopped)
+            let file = try #require(summary.manifest.cameraFiles.first, "the frame that came during the run-on started no file")
+            let end = try #require(file.end)
+            #expect(end > file.start, "the frame that came during the run-on gave the file no tick")
+            #expect(end > before - 0.1 && end < before + 0.1, "the file ends at \(end) s, the stop was at \(before) s")
+        }
+
+        /// The observer is told once that the common start has passed, by its maximum at the latest: the start cues
+        /// follow it.
+        @Test func theObserverIsToldOnceThatTheCommonStartHasPassed() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(200), maximum: .milliseconds(500)))
+            #expect(observer.commonStartsPassed == 0)
+            try await wait("the common start") { observer.commonStartsPassed > 0 }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(observer.commonStartsPassed == 1)
+            _ = await stop()
+            #expect(observer.commonStartsPassed == 1)
+        }
+
+        @Test func aRecordingStoppedBeforeTheCommonStartDoesNotTellIt() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(200), maximum: .milliseconds(500)))
+            _ = await stop()
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(observer.commonStartsPassed == 0)
+        }
+
+        /// The time shown to a person counts from the common start, never negative, 0 before it.
+        @Test func theStatusLineShowsZeroBeforeTheCommonStart() async throws {
+            try start(startGate: StartGate(minimum: .seconds(30), maximum: .seconds(60)))
+            try await Task.sleep(for: .milliseconds(1100))
+            #expect(recorder.status().line.hasPrefix("Recording 0:00:00 "))
+            _ = await stop()
+        }
+
+        @Test func aRecordingStoppedBeforeTheCommonStartSummarizesZeroSeconds() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(300), maximum: .milliseconds(600)))
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(await stop().seconds == 0)
+        }
+
+        @Test func theSummaryCountsFromTheCommonStart() async throws {
+            try start(startGate: StartGate(minimum: .milliseconds(300), maximum: .milliseconds(600)))
+            try await wait("the common start") { recorder.commonStartPassed }
+            try await Task.sleep(for: .milliseconds(200))
+            let summary = await stop()
+            #expect(summary.seconds > 0)
+            #expect(summary.seconds < recorder.elapsedSeconds - 0.3)
+        }
+
+        /// Every file starts together, once every source has delivered and the minimum has passed (D94).
+        @Test func aCameraAndAnAudioInputStartTheirFilesAtTheSameTick() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real, startGate: StartGate(minimum: .milliseconds(700), maximum: .seconds(3)))
+            let camera = try #require(cameras.last)
+            try await wait("both files") {
+                try? camera.sendFrame()
+                // As a microphone's: stamped when captured, shortly before it arrives.
+                try? send(0.5, buffers: 1, from: Int64(readClocks().host) - 20_000_000)
+                let manifest = try? manifestOnDisk()
+                return manifest?.cameraFiles.count == 1 && manifest?.audioFiles.count == 1
+            }
+            let summary = await stop()
+            let cameraStart = try #require(summary.manifest.cameraFiles.first?.start)
+            #expect(cameraStart >= 0.7)
+            #expect(summary.manifest.audioFiles.map(\.start) == [cameraStart])
+        }
+
+        /// An audio input without sound has delivered: it does not hold the camera's file back to the latest common start.
+        @Test func aSilentAudioInputDoesNotHoldBackTheCommonStart() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real, startGate: StartGate(minimum: .milliseconds(700), maximum: .seconds(3)))
+            let camera = try #require(cameras.last)
+            try await wait("the camera file") {
+                try? camera.sendFrame()
+                try? send(0, buffers: 1, from: Int64(readClocks().host) - 20_000_000)
+                return (try? manifestOnDisk())?.cameraFiles.count == 1
+            }
+            let summary = await stop()
+            let cameraStart = try #require(summary.manifest.cameraFiles.first?.start)
+            #expect(cameraStart < 2)
+        }
+
+        /// A source whose one frame came before the common start, as a screen whose picture does not change: its file
+        /// starts at the common start without a further frame (D94).
+        @Test func aSingleFrameBeforeTheCommonStartStartsItsFileThen() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real, startGate: StartGate(minimum: .milliseconds(500), maximum: .seconds(3)))
+            let camera = try #require(cameras.last)
+            try await wait("the camera's capture") { (try? camera.sendFrame()) != nil }
+            // The audio input delivers once too; after it nothing but the camera file's timer asks for the common start.
+            try send(0.5, buffers: 1, from: Int64(readClocks().host) - 20_000_000)
+            try await wait("the camera file") { (try? manifestOnDisk())?.cameraFiles.count == 1 }
+            let summary = await stop()
+            let cameraStart = try #require(summary.manifest.cameraFiles.first?.start)
+            #expect(cameraStart >= 0.5 && cameraStart < 1)
+            // The format a calibration run keys a camera file's value by is the one that file was recorded in.
+            let file = try #require(summary.manifest.cameraFiles.first)
+            let format = try #require(recorder.cameraFileFormats[file.name])
+            // Equal only because the stand-in's format fits the recording resolution's box, so it is recorded unscaled.
+            #expect([format.size.width, format.size.height] == file.frameSize)
+        }
+
+        @Test func anUncalibratedCameraIsRecordedAsCaptured() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            try start(cameraMode: .real)
+            let camera = try #require(cameras.last)
+            try await sendFrames(camera, until: "the camera file") { (try? manifestOnDisk().cameraFiles.count) == 1 }
+            try await Task.sleep(for: .milliseconds(900))
+            try camera.sendFrame(capturedAgo: .milliseconds(400))
+            let summary = await stop()
+            #expect(summary.manifest.cameraFiles.first?.pictureDelay == nil)
+            let log = try String(contentsOf: recorder.folder.appending(path: RecordingNames.recordingLog), encoding: .utf8)
+            #expect(!log.contains("arrived after its tick was decided"))
         }
 
         /// Limits short enough for a test.

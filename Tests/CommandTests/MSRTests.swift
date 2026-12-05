@@ -126,14 +126,16 @@ import Testing
         #expect(outcome.output.contains(#""resolution" : "720p""#))
     }
 
-    @Test func aBrokenSettingsFileGivesTheDefaultsAndIsLeftAsItIs() async throws {
+    @Test func aBrokenSettingsFileGivesTheDefaultsAndIsSetAside() async throws {
         defer { home.remove() }
         try writeSettings("garbage")
         let outcome = try await msr("settings")
+        let aside = try #require(FileManager.default.contentsOfDirectory(at: settingsFile.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("settings.json.set-aside-") })
         #expect(outcome.status == 0)
-        #expect(outcome.errors == "Settings file: ignored the whole file (not valid JSON); using defaults for those.\n")
+        #expect(outcome.errors == "Settings file: ignored the whole file (not valid JSON, was set aside as \(settingsFile.deletingLastPathComponent().appending(path: aside.lastPathComponent).path(percentEncoded: false))); using defaults for those.\n")
         #expect(outcome.output.contains(#""auto" : true"#))
-        #expect(try String(contentsOf: settingsFile, encoding: .utf8) == "garbage")
+        #expect(try String(contentsOf: aside, encoding: .utf8) == "garbage")
     }
 
     @Test func aSettingsFileWithAnInvalidValueIsNeverRefused() async throws {
@@ -178,6 +180,27 @@ import Testing
         #expect(outcome.status == 0)
         #expect(outcome.errors.isEmpty)
         #expect(outcome.output == "development build (not bundled)\n")
+    }
+
+    /// `--version` is a global option, as `--debug` is: both are listed in the help, and `msr --version` prints what
+    /// `msr version` prints.
+    @Test func versionAndDebugAreGlobalOptions() async throws {
+        defer { home.remove() }
+        let version = try await msr("--version")
+        #expect(version.status == 0)
+        #expect(version.output == (try await msr("version")).output)
+        let help = try await msr("--help")
+        // An option's line in OPTIONS, not only a word of the discussion.
+        #expect(help.output.contains("\n  --debug"), "\(help.output)")
+        #expect(help.output.contains("\n  --version"), "\(help.output)")
+    }
+
+    /// With a command that is safe to run should the check fail (D48); `EntryRouteTests` has the other commands.
+    @Test func debugAfterTheCommandSaysWhereItGoes() async throws {
+        defer { home.remove() }
+        let outcome = try await msr("version", "--debug")
+        #expect(outcome.status == 64)
+        #expect(outcome.errors.contains("--debug goes before the command: msr --debug version"), "\(outcome.errors)")
     }
 
     @Test func aUsageErrorExits64() async throws {

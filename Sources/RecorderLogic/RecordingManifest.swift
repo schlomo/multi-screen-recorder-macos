@@ -54,6 +54,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         public var state: State
         public var guideTracks: [String]
         public var framesRepeatedForLateness: Int
+        public var frameCaptureTimes: [Double]?
 
         public init(
             name: String, screen: String, screenUUID: String, frameSize: FrameSize, start: Double, timecode: String,
@@ -72,7 +73,8 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case name, screen, screenUUID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness
+            case name, screen, screenUUID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness,
+                frameCaptureTimes
         }
 
         /// `end` is written as null while the file is being written.
@@ -88,6 +90,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(state, forKey: .state)
             try container.encode(guideTracks, forKey: .guideTracks)
             try container.encode(framesRepeatedForLateness, forKey: .framesRepeatedForLateness)
+            try container.encodeIfPresent(frameCaptureTimes, forKey: .frameCaptureTimes)
         }
     }
 
@@ -106,10 +109,13 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         public var state: State
         public var guideTracks: [String]
         public var framesRepeatedForLateness: Int
+        public var frameCaptureTimes: [Double]?
+        /// Seconds its frames were stamped earlier by the camera's calibration (D94); nil when not calibrated.
+        public var pictureDelay: Double?
 
         public init(
             name: String, camera: String, cameraUniqueID: String, frameSize: FrameSize, start: Double, timecode: String,
-            guideTracks: [String] = []
+            guideTracks: [String] = [], pictureDelay: Double? = nil
         ) {
             self.name = name
             self.camera = camera
@@ -121,10 +127,12 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             state = .recording
             self.guideTracks = guideTracks
             framesRepeatedForLateness = 0
+            self.pictureDelay = pictureDelay
         }
 
         private enum CodingKeys: String, CodingKey {
-            case name, camera, cameraUniqueID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness
+            case name, camera, cameraUniqueID, frameSize, start, end, timecode, state, guideTracks, framesRepeatedForLateness,
+                pictureDelay, frameCaptureTimes
         }
 
         /// `end` is written as null while the file is being written.
@@ -140,6 +148,9 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(state, forKey: .state)
             try container.encode(guideTracks, forKey: .guideTracks)
             try container.encode(framesRepeatedForLateness, forKey: .framesRepeatedForLateness)
+            try container.encode(pictureDelay, forKey: .pictureDelay)
+            try container.encodeIfPresent(frameCaptureTimes, forKey: .frameCaptureTimes)
+            try encodeCalibration(isFull: pictureDelay != nil, to: encoder)
         }
     }
 
@@ -193,6 +204,12 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         /// An audio input's input volume at the file's start, 0 to 1; nil
         /// when it cannot be read, and for the system audio, which has none (D69).
         public var inputVolume: Double?
+        /// Seconds an audio input's sound was placed earlier by its calibration, its audio input delay (D94); nil when
+        /// not calibrated, and for the system audio.
+        public var audioInputDelay: Double?
+        /// Seconds the system audio's sound was placed earlier by its calibration, the system audio delay (D94); nil
+        /// when not calibrated, and for an audio input.
+        public var systemAudioDelay: Double?
         /// The file's audio delays (D80), one entry per change; empty when
         /// never set, as for the system audio.
         public var delays: [Delay]
@@ -223,6 +240,8 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             clockDriftPpm = nil
             clockDriftCorrection = nil
             inputVolume = nil
+            audioInputDelay = nil
+            systemAudioDelay = nil
             delays = []
         }
 
@@ -238,7 +257,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
 
         private enum CodingKeys: String, CodingKey {
             case name, audioSource, audioSourceUID, channels, start, end, timecode, state, clockDriftPpm, clockDriftCorrection,
-                 inputVolume, delays
+                 inputVolume, audioInputDelay, systemAudioDelay, delays
         }
 
         /// A file listed before `delays` existed reads with none: earlier recordings' delays are not read (D80).
@@ -255,11 +274,15 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             clockDriftPpm = try container.decodeIfPresent(Double.self, forKey: .clockDriftPpm)
             clockDriftCorrection = try container.decodeIfPresent(Double.self, forKey: .clockDriftCorrection)
             inputVolume = try container.decodeIfPresent(Double.self, forKey: .inputVolume)
+            audioInputDelay = try container.decodeIfPresent(Double.self, forKey: .audioInputDelay)
+            systemAudioDelay = try container.decodeIfPresent(Double.self, forKey: .systemAudioDelay)
             delays = try container.decodeIfPresent([Delay].self, forKey: .delays) ?? []
         }
 
         /// `end`, `clockDriftPpm` and `clockDriftCorrection` are written as null until known;
-        /// `audioSourceUID` and `inputVolume`, null when it cannot be read, only for an audio input.
+        /// `audioInputDelay` (an audio input's) and `systemAudioDelay` (the system audio's) are written as null when not
+        /// calibrated and `calibration` as basic then, else full; `audioSourceUID`, `inputVolume` (null when it cannot be read) and `audioInputDelay` only for an audio
+        /// input, `systemAudioDelay` only for the system audio.
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(name, forKey: .name)
@@ -273,6 +296,12 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
             try container.encode(clockDriftPpm, forKey: .clockDriftPpm)
             try container.encode(clockDriftCorrection, forKey: .clockDriftCorrection)
             if audioSourceUID != nil { try container.encode(inputVolume, forKey: .inputVolume) }
+            if audioSourceUID != nil {
+                try container.encode(audioInputDelay, forKey: .audioInputDelay)
+            } else {
+                try container.encode(systemAudioDelay, forKey: .systemAudioDelay)
+            }
+            try encodeCalibration(isFull: (audioSourceUID == nil ? systemAudioDelay : audioInputDelay) != nil, to: encoder)
             try container.encode(delays, forKey: .delays)
         }
     }
@@ -562,6 +591,8 @@ public struct RecordingEvent: Codable, Equatable, Sendable {
         case diskFull = "disk full"
         case sleep
         case wake
+        case lidClosed = "lid closed"
+        case lidOpened = "lid opened"
         case audioInputConnected = "audio input connected"
         case audioInputDisconnected = "audio input disconnected"
         case systemAudioStarted = "system audio started"
@@ -791,6 +822,8 @@ public protocol VideoFileEntry: Codable, Equatable, Sendable {
     var end: Double? { get set }
     var state: RecordingManifest.State { get set }
     var framesRepeatedForLateness: Int { get set }
+    /// Each frame's capture time, seconds on the shared clock, in the file's order: only a calibration run's files.
+    var frameCaptureTimes: [Double]? { get set }
 }
 
 extension RecordingManifest.ScreenFile {
@@ -805,4 +838,12 @@ extension RecordingManifest.CameraFile {
     public static let writerFailedEvent = RecordingEvent.Kind.cameraFileWriterFailed
     public static var eventSubject: WritableKeyPath<RecordingEvent, String?> { \.camera }
     public static var manifestFiles: WritableKeyPath<RecordingManifest, [Self]> { \.cameraFiles }
+}
+
+/// The key of a camera or audio file's level of calibration, which follows from its delay: written, never read.
+private enum CalibrationKey: String, CodingKey { case calibration }
+
+private func encodeCalibration(isFull: Bool, to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CalibrationKey.self)
+    try container.encode(Calibration.manifestText(isFull: isFull), forKey: .calibration)
 }

@@ -180,8 +180,8 @@ extension Driver {
                 }
                 try VirtualScreenHelper.disconnect(screen.process, uuid: screen.uuid)
                 try restorer.ended(screen.process)
-            case .switchScreenMode:
-                throw DriverError("the status window's screens switch no mode")
+            case .switchScreenMode, .camera:
+                throw DriverError("the status window's screens only connect and disconnect")
             }
         }
     }

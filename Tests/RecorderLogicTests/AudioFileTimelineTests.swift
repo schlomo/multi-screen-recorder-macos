@@ -19,6 +19,16 @@ import Testing
         #expect(RecorderValues.guideTrackDelay == .seconds(1))
     }
 
+    /// No file starts before the common start (D94): the buffers before it are trimmed.
+    @Test func theFileStartsNoEarlierThanTheRecordingsStart() {
+        let start = 3_000 * millisecond
+        var timeline = AudioFileTimeline(notBefore: start)
+        let origin = 2_990 * millisecond
+        #expect(timeline.place(bufferAt: origin, sampleCount: bufferSamples).action
+            == .write(silence: 0, firstSample: 480, position: 0))
+        #expect(timeline.firstTick == TickGrid.recording.firstTick(atOrAfter: start))
+    }
+
     @Test func theFileStartsAtTheFirstTickAfterItsFirstBufferAndTrimsTheSamplesBefore() {
         var timeline = AudioFileTimeline()
         let origin = 10 * millisecond

@@ -26,13 +26,14 @@ image 20261102, lists Python 3.15.2); each stops on an older one with
 an error naming that minimum. The minimum follows the runner image
 when it moves.
 
-The scripts that take arguments (`scripts/test`, `scripts/version`,
+The scripts that take arguments (`scripts/test`, `scripts/test-with-snapshots`, `scripts/version`,
 `scripts/unpack-app`, `scripts/install-app`, `scripts/end-to-end-setup`,
 `scripts/end-to-end-test`, `scripts/update-homepage-screenshots`) print how to use them with `--help` or `-h`.
 
 | Script | Does |
 |---|---|
 | `scripts/test` | Compiles the Python scripts (`python3 -I -m py_compile`), then runs the unit tests and the tests that run `msr` and the scripts as commands; passes its arguments to `swift test`; needs `cc` too, which builds the stand-in program of the `scripts/install-app` tests |
+| `scripts/test-with-snapshots` | Runs `scripts/test` with the arguments after its folder and writes into the folder memory and the processes using the most processor time every 20 seconds and, from 9 minutes on, a stack sample of each test process every 2 minutes, so a hang or a timeout names its cause; CI runs the tests through it |
 | `scripts/version` | Prints the version of the current checkout, or with `--build-date` its date as `YYYY-MM-DD`; stops on a shallow clone |
 | `scripts/build-app` | Compiles `msr`, assembles the app bundle in `build/` (with `Contents/Resources/AppIcon.icns`, built at build time from the committed `assets/icon/app-icon.png` by `sips` and `iconutil`, both required up front; it stops if the PNG is missing or the iconset is not the ten expected files; the `.icns` is never committed), signs it ad hoc with the real signing's options, and archives it as `build/msr-app.tar` |
 | `scripts/render-app-icon` | Renders the derived images in `assets/icon/`: `app-icon.png` (1024 x 1024, transparent outside the tile) from `app-icon.svg` with `rsvg-convert` (librsvg), the 256 px `app-icon-fancy-256.jpeg` for the README with `sips`, and `app-icon-fancy-tile.png` (the artwork's tile, transparent outside it) for the homepage's header with `magick` (ImageMagick); all three tools required up front. Run by hand after changing a source and commit the images; CI never renders (no `rsvg-convert` on the runner) and uses the committed PNG |
@@ -56,7 +57,7 @@ compiled code (D29); the end-to-end tests are not in it (D67):
 
 | Job | Holds | Does |
 |---|---|---|
-| `test-and-build` | the checkout, read access; no secret, no token | `scripts/test` writing JUnit XML (`--xunit-output`), `scripts/build-app`, `scripts/smoke-test`; uploads `build/msr-app.tar` as a workflow artifact (kept 1 day) and, passed or failed, the JUnit XML as `unit-tests-junit` (kept 14 days) |
+| `test-and-build` | the checkout, read access; no secret, no token | `scripts/test` through `scripts/test-with-snapshots` writing JUnit XML (`--xunit-output`), `scripts/build-app`, `scripts/smoke-test`; uploads `build/msr-app.tar` as a workflow artifact (kept 1 day) and, passed or failed, the JUnit XML and the snapshots as `unit-tests-junit` (kept 14 days) |
 | `snapshot-release`, `release` (the signing jobs) | the checkout, write access, the signing secret in the import step only, the token in the publish step only | downloads the artifact, `scripts/unpack-app`, `scripts/ci-import-signing-certificate`, `scripts/sign-app`, then `scripts/publish-snapshot-release` or `scripts/publish-release` |
 
 | When | What runs |

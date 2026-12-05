@@ -42,7 +42,7 @@ public struct ReadyCheckProbes: Sendable {
         screens: { Result { () throws(DeviceReadError) in try currentScreens() } },
         audioInputs: { Result { () throws(DeviceReadError) in try currentAudioInputs() } },
         outputFolder: probeOutputFolder,
-        cameras: currentCameras,
+        cameras: { currentCameras() },
         cameraPermission: askForCameraPermission)
 }
 

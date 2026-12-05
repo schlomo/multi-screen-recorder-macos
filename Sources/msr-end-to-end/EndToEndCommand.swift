@@ -12,7 +12,10 @@ struct EndToEndCommand: ParsableCommand {
             used meanwhile. It needs ffmpeg and ffprobe on the PATH, BlackHole 2ch, and both permissions for \
             the program running it. See docs/design/end-to-end-tests.md.
             """,
-        subcommands: [Run.self, AppWindowsCommand.self, Restore.self, State.self, VirtualScreenCommand.self, SwitchMode.self],
+        subcommands: [
+            Run.self, AppWindowsCommand.self, Restore.self, State.self, VirtualScreenCommand.self, SwitchMode.self,
+            InstallTestCamera.self, TestCameraCommand.self, FlashHelper.self, RelayMarks.self, QuietHost.self,
+        ],
         defaultSubcommand: Run.self)
 
     static func scratchFolder(_ given: String?) throws -> URL {
@@ -53,6 +56,9 @@ struct Run: ParsableCommand {
     @Option(name: .customLong("scenario"), help: "A scenario to run; repeat for several. One of: \(Scenario.named.map(\.name).joined(separator: ", ")).")
     var scenarioNames: [String] = []
 
+    @Option(help: "The seed every random draw of the run comes from (the test camera's feed delay, the audio relay's delay, the scene effects and the microphone effects); the run log gives it, and the same seed replays a run exactly. Drawn at random when not given.")
+    var seed: UInt64?
+
     @Flag(help: "Told by scripts/end-to-end-test: this runs in the throwaway VM, where the driver may switch the system appearance to dark and drives the status and Finder windows. Without it, the start window in light only.")
     var throwawayVM = false
 
@@ -73,12 +79,13 @@ struct Run: ParsableCommand {
         let media = try Media(scratch: scratchFolder)
         try Driver.requirePreconditions()
         let restorer = Restorer(scratch: scratchFolder)
+        let seed = seed ?? UInt64.random(in: 0...UInt64(UInt32.max))
         let driver = try Driver(
             app: URL(filePath: app), scratch: scratchFolder, restorer: restorer, media: media,
-            inThrowawayVM: throwawayVM)
+            inThrowawayVM: throwawayVM, seed: seed)
         _ = try restorer.save()
         Interruption.shared.watch()
-        RunLog.out("msr-end-to-end: \(driver.version), \(scenarios.count) scenarios; the Mac cannot be used until they end")
+        RunLog.out("msr-end-to-end: \(driver.version), \(scenarios.count) scenarios, seed \(seed) (replay: --seed \(seed)); the Mac cannot be used until they end")
         Review.clear(scratch: scratchFolder)
         var tally = RunTally(total: scenarios.count)
         let captures: [(name: String, take: () throws -> Void)] = [
@@ -103,15 +110,20 @@ struct Run: ParsableCommand {
             }
             let began = Date()
             do {
+                if let busy = try driver.audioBusy(before: scenario) {
+                    tally.notRun()
+                    RunLog.out("NOT RUN  \(scenario.name) (seed \(seed)): host busy: \(busy)")
+                    continue
+                }
                 let failures = try driver.run(scenario)
                 let seconds = Int(Date().timeIntervalSince(began).rounded())
                 let folder = scratchFolder.appending(path: scenario.name)
                 if failures.isEmpty {
                     tally.passed()
-                    RunLog.out("ok    \(scenario.name) (\(seconds) s): \(scenario.summary)")
+                    RunLog.out("ok    \(scenario.name) (\(seconds) s, seed \(seed)): \(scenario.summary)")
                 } else {
                     tally.failed()
-                    RunLog.error("FAIL  \(scenario.name) (\(seconds) s): \(scenario.summary)")
+                    RunLog.error("FAIL  \(scenario.name) (\(seconds) s, seed \(seed)): \(scenario.summary)")
                     for failure in failures { RunLog.error("      \(failure)") }
                     RunLog.error("      kept: \(folder.path)")
                 }
@@ -119,6 +131,7 @@ struct Run: ParsableCommand {
                 for window in driver.eventWindows { RunLog.out("      window: \(window)") }
                 if let count = driver.playbackBreakCount { RunLog.out("      playback breaks: \(count)") }
                 for pardon in driver.pardons { RunLog.out("      \(pardon)") }
+                for detail in driver.details { RunLog.out("      \(detail)") }
             } catch {
                 tally.stopped("\(scenario.name): \(error)")
                 RunLog.error("STOP  \(scenario.name): \(error); kept: \(scratchFolder.appending(path: scenario.name).path)")
@@ -142,6 +155,9 @@ struct Run: ParsableCommand {
         case .failed(let lines):
             for line in lines { RunLog.error(line) }
             throw ExitCode.failure
+        case .notRun(let lines):
+            for line in lines { RunLog.out(line) }
+            throw ExitCode(QuietHost.busyExit)
         }
     }
 
@@ -276,5 +292,24 @@ struct SwitchMode: ParsableCommand {
 
     func run() throws {
         try VirtualScreenHelper.switchMode(uuid: screenUUID, to: size)
+    }
+}
+
+struct TestCameraCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "test-camera",
+        abstract: "Lists the test camera's two devices with their protocol; fails when one is missing or older than the checkout.")
+
+    @Option(help: "Also feeds the test camera with this screen for this many seconds, at a feed delay of 0.1 s, for a look at it in another app.")
+    var feed: Double?
+
+    func run() throws {
+        for line in try TestCameraDevice.listed() { print(line) }
+        guard let feed else { return }
+        let feeder = try TestCameraFeed(feedDelay: 0.1)
+        feeder.start()
+        RunLoop.main.run(until: Date().addingTimeInterval(feed))
+        feeder.stop()
+        print("fed \(feeder.sent) of \(feeder.feedFrames) feed frames from \(feeder.captures) screen frames; flashes seen at \(feeder.flashesSeen.map(Driver.clock))")
     }
 }

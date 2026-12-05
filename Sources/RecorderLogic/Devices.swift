@@ -73,10 +73,12 @@ public struct AudioInputInfo: Equatable, Sendable {
     public var sampleRate: Double?
     /// Its own input volume, nil for an input that has none.
     public var inputVolume: InputVolumeReading?
+    /// The internal microphone of a laptop whose lid is closed: left out, as nobody speaks into it.
+    public var isLidClosed: Bool
 
     public init(
         name: String, channelCount: Result<Int, DeviceReadError>, isDefault: Bool, transport: DeviceTransport = .builtIn,
-        uid: String? = nil, sampleRate: Double? = nil, inputVolume: InputVolumeReading? = nil
+        uid: String? = nil, sampleRate: Double? = nil, inputVolume: InputVolumeReading? = nil, isLidClosed: Bool = false
     ) {
         self.name = name
         self.channelCount = channelCount
@@ -85,6 +87,7 @@ public struct AudioInputInfo: Equatable, Sendable {
         self.uid = uid
         self.sampleRate = sampleRate
         self.inputVolume = inputVolume
+        self.isLidClosed = isLidClosed
     }
 
     public init(name: String, channelCount: Int, isDefault: Bool, transport: DeviceTransport = .builtIn, uid: String? = nil) {
@@ -92,7 +95,7 @@ public struct AudioInputInfo: Equatable, Sendable {
     }
 
     /// "MacBook Pro Microphone (default)" or just the name.
-    public var shownName: String { isDefault ? "\(name) (default)" : name }
+    public var shownName: String { isDefault ? name + defaultMarker : name }
 
     public var channelsText: String {
         switch channelCount {
@@ -192,7 +195,7 @@ public struct CameraFormat: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// Whether it delivers the tick grid's frame rate, a rate rounded to whole frames per second.
-    var deliversTheTickRate: Bool { maxFramesPerSecond.rounded() >= Double(TickGrid.recording.framesPerSecond) }
+    public var deliversTheTickRate: Bool { maxFramesPerSecond.rounded() >= Double(TickGrid.recording.framesPerSecond) }
 
     /// One format per frame size, smallest first (of equal pixel counts the
     /// narrower, then the lower), of a camera's formats as listed: the
@@ -262,12 +265,14 @@ public struct CameraInfo: Equatable, Sendable {
     public var activeFrameRates: ClosedRange<Double>?
     /// The speed of a USB camera's link, nil for another camera or where it cannot be read.
     public var usbSpeed: USBSpeed?
+    /// A built-in camera of a laptop whose lid is closed: it sees nothing, so it is left out.
+    public var isLidClosed: Bool
 
     public init(
         uniqueID: String, name: String, isDefault: Bool, isVirtual: Bool, isContinuity: Bool = false, formats: [CameraFormat],
         isSuspended: Bool = false, activeFormat: CameraFormat? = nil, isRunningElsewhere: Bool = false,
         transport: DeviceTransport = .unknown, offeredFormats: [CameraFormat] = [], activeFrameRates: ClosedRange<Double>? = nil,
-        usbSpeed: USBSpeed? = nil
+        usbSpeed: USBSpeed? = nil, isLidClosed: Bool = false
     ) {
         self.uniqueID = uniqueID
         self.name = name
@@ -282,6 +287,7 @@ public struct CameraInfo: Equatable, Sendable {
         self.offeredFormats = offeredFormats
         self.activeFrameRates = activeFrameRates
         self.usbSpeed = usbSpeed
+        self.isLidClosed = isLidClosed
     }
 
     /// The format a recording at `resolution` records the camera in (D74).
@@ -332,7 +338,7 @@ public struct CameraInfo: Equatable, Sendable {
     static func orientation(of size: FrameSize) -> Int { (size.width - size.height).signum() }
 
     /// "FaceTime HD Camera (default)" or just the name.
-    public var shownName: String { isDefault ? "\(name) (default)" : name }
+    public var shownName: String { isDefault ? name + defaultMarker : name }
 }
 
 /// An audio input's own input volume: its value, 0 to 1 (nil where it
@@ -373,3 +379,6 @@ public enum USBSpeed: Int, Equatable, Sendable {
         return UInt32(uniqueID.dropFirst(2).prefix(8), radix: 16)
     }
 }
+
+/// What a device's shown name says after the name when it is the Mac's default.
+public let defaultMarker = " (default)"

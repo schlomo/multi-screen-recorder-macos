@@ -16,7 +16,9 @@ audio file, guide track, clock drift; D45, D49), labels (D55), the
 banner, the recording log and the error detail (D64), the timeline file
 (D68), the level meter, the input volume and no audio (D69), cameras,
 camera files and the camera mode (D74), the orientation (D76), the audio
-delay and the lag (D77, D80), recovered (D78), and the end-to-end
+delay and the lag (D77, D80), recovered (D78), the picture delay, the
+audio input delay, the system audio delay, the calibration run, the
+region, the following delay, the quiet rise, the calibration file and the start gate (D94), the start cues, and the end-to-end
 tests' first named scenarios, with the restore file, virtual screens and
 the test tone (D63).
 
@@ -178,6 +180,9 @@ the app remembers between starts, written by the app and, at Stop, by
 the last recording's folder, whether its problems are to be told and
 whether they were, D64, D84), kept
 apart from the settings file because the person never edits it (D40).
+Read per entry; one with a damaged entry or one that cannot be read at
+all is set aside (a set-aside file), and the cleaned or a fresh one
+takes its place (D95).
 
 ## Restore file
 
@@ -288,6 +293,49 @@ even number (D11, D25, D30, D44).
 
 One of the instants, 1/30 s apart from the recording's start, at which
 every screen file and every camera file gets a frame (D11, D21, D74).
+
+## Common start
+
+The moment from which a recording's screen files, camera files and
+audio files start, each at its first tick at or after it, so that they
+start together: the first moment every source expected before it has
+delivered (an audio input's silence counts) or ended, and 3 s have
+passed, at the latest 10 s after t0. Until then video keeps its newest
+frame and audio its last second, so a screen file starts with the frame
+held; a source that delivers only later starts its file at
+its own first tick, and an audio input without sound starts its file
+with its sound (D69). Not the recording's start, t0 (D94).
+
+## Shown time
+
+The length of a recording as a person sees it: the status line's time,
+`msr record`'s `Recorded` time and `--duration` count from the common
+start, 0 before it, and so does a recording stopped before it. Not the
+times in `recording.json`, the recording log's `+N.Ns` offsets and the
+timeline file, which count from t0.
+
+## Start gate
+
+What decides the common start and holds every file back until it (D94).
+
+## Start cues
+
+What a recording started with Start or `msr record` shows on the
+recorded screens, a calibration run not: the starting sign, then the
+green dot (`StartCues`).
+
+## Starting sign
+
+"Starting the recording…" centred on every recorded screen from Start
+until the common start; a screen file holds it for up to about 0.2 s,
+as it starts with the frame held from before the common start. Not the banner, which `msr
+check` and `msr record` print.
+
+## Green dot
+
+A green dot centred on every screen recorded at the common start, for
+2 s; the screen files hold it on purpose, as the sign that the screen
+is included. A screen added later shows none.
 
 ## Decision delay
 
@@ -414,6 +462,18 @@ file's end as `clockDriftPpm` (D57; under D49 it was measured over the
 whole file) and the sound the correction added as
 `clockDriftCorrection`.
 
+## Sync
+
+The status window's column for an audio input's audio delay (the system
+audio has none): `reference` for the anchor's file, `in sync` for one
+whose audio delay is measured or carried over, `calibrated` for an input
+with a calibration in the guide track, `syncing…` before it has one, `no
+clear sound`, `calibrate again` for a calibrated input whose calibration
+no longer fits the mix (not in the guide track), or `out of sync by 950
+ms` for a synced input beyond the limit (not in the guide track). The placement in ms is in the row's mouse-over. Clock drift is
+its own column: the drift, with the clock drift correction so far in the
+mouse-over.
+
 ## Audio delay
 
 How much later an audio input's sound arrives than the anchor's,
@@ -490,6 +550,257 @@ A window of an audio delay measurement whose match is clear enough to
 count, its peak of |correlation| at least 12 times its median (D77):
 only counted windows give a lag.
 
+## Basic sync
+
+What every recording does on its own, with no calibration run: every
+file starts at the common start and ends at the stop moment, the audio
+inputs are lined up live in the guide track by their audio delays, and
+cameras and microphones are recorded as they come. A camera or audio
+file of `recording.json` says `"calibration": "basic"` (D94).
+
+## Full calibration
+
+Basic sync plus the delays a calibration run measured (the
+picture delay, the audio input delay and the system audio delay),
+applied in the files: an optional, recommended upgrade, with no
+regression for a person who never runs it. It is per source: a source is
+on full calibration when its value is in the calibration file and
+applied, else on basic sync. "Calibrated" always means on full
+calibration; the file entry says `"calibration": "full"`, and the start
+window's "Full calibration…" button runs it (D94).
+
+## Calibration level
+
+A recorded source's state of calibration, one of four: full calibration
+(its value is in the calibration file and applied), setup changed (a
+camera calibrated in another format: basic sync, the earlier value not
+applied), basic sync (never calibrated), or heard nothing (an audio
+input the last calibration run heard no calibration tone from: basic
+sync, not measurable). Per source; the button's and the summary line's
+state over all sources is the calibration summary. Not the loudness
+level.
+
+## Calibration summary
+
+What the start window's "Full calibration…" button's tint and the first
+line of the "Calibration" section of `msr list` and `msr check` say about
+all recorded sources: full when every source a run can measure is on full
+calibration, partly full or basic when one never was, setup changed when a
+camera was calibrated in another format and every other source is on full
+calibration. An audio input that heard no calibration tone at the last run
+is not measurable (`"measurable": false` in the calibration file, with no
+delay) and is not counted; a later run that measures it replaces that. A run
+writes that only when another audio input of the same run was calibrated,
+which proves the tones were audible; a not-measurable entry never replaces
+one with a delay.
+
+## Lid closed
+
+A laptop's lid closed, read from IOKit's `IOPMrootDomain` property
+`AppleClamshellState` (a Mac without a lid reads open): the built-in
+camera (transport type built in) and the internal microphone (Core Audio
+UID `BuiltInMicrophoneDevice`, `RecorderValues.internalMicrophoneUID`; the
+headset jack's input is built in too and stays) are then
+left out of the recording like a suspended camera, shown `(lid closed)`,
+with no problem; they join when the lid opens, as a plugged-in device
+would. The lid closing or opening during a recording is the event
+`lid closed` or `lid opened`, informational: not a problem and not a
+failure.
+
+## Picture delay
+
+How much later a camera's picture arrives than the host clock says it
+was captured, in seconds, measured by a calibration run for a camera in
+the format it is recorded in, against the screen files' flashes: the
+screens, whose frames the host clock stamps, show a flash a frame or two
+after its aimed time, unevenly, and the camera sees what they show. A
+screen file's flash counts only up to 0.1 s after its aimed time; with
+fewer than 6 flashes in the screen files, or the earliest and the latest
+screen file showing them more than 1.25 frames apart (the median over
+the flashes), no camera is calibrated. A
+calibrated camera's frames are stamped earlier by it; it is the camera
+file's `pictureDelay` in the recording manifest, null when the camera
+is not calibrated (D94). Not the audio delay.
+
+## Audio input delay
+
+How much later a microphone's sound arrives than the host clock says,
+in seconds, measured against the host clock by a calibration run. It
+puts a calibrated microphone's audio on the host clock: it is placed
+earlier by it as it comes, so its file starts with the sound of the
+common start; the shift applied is the audio file's `audioInputDelay`
+in `recording.json`. Not the audio delay, which is between audio inputs, measured while recording (D94).
+
+## System audio delay
+
+How much later the system audio's sound arrives than the screens'
+pictures of the same moment, in seconds, negative when earlier:
+measured by a calibration run as the median of each calibration tone's
+time in the system audio file less the time its flash appears in the
+screen files (the earliest showing it, up to 0.1 s after its aimed
+time; with fewer than 6 flashes there, none is kept), kept at -100 to
+200 ms. A calibrated system audio is
+placed earlier by it as an audio input is by its audio input delay; the
+shift applied is the system audio file's `systemAudioDelay` in
+`recording.json` (D94). Not the audio delay.
+
+## Calibration run
+
+`msr calibrate`, or the start window's "Full calibration…" button and
+its wizard: the recorder records the settings' sources into a throwaway
+folder while every screen flashes white 10 times, with a countdown to
+the run's end, and the default output plays a calibration tone with each
+flash, then the picture delay of each camera, the audio input delay of
+each microphone and the system audio delay are measured and merged into
+the calibration file. A value needs at least 6 of the 10 signals (flashes and calibration tones) agreeing
+either way of their group's center, or, for a camera's flashes, within a span of at most 1.25 frames
+(both its frames and the screen files' timed at their capture times): within one frame of the recording, 1/30 s, for the system audio's
+calibration tones against the screen files' flashes, within half
+a frame, 1/60 s, for a microphone's calibration tones, timed to the sample; the result, a table with a row
+per source, says how many agreed. A source not
+measured keeps its earlier value (D94). The run's recording starts before
+the signals, with the wizard's opening or before `msr calibrate`'s prompt,
+and keeps rolling into them; its files are measured from the moment the
+screens went black on.
+
+## Camera preview
+
+The calibration wizard's live picture of a recorded camera: the frames
+that camera's capture in the calibration run's recording delivers, so a
+camera the recorder turns (D76) or restarts shows on; black until its
+first frame, shaped like the frames it shows (D94). The recorder hands it
+each camera's frames through its camera frame tap (`Recorder.CameraFrameTap`),
+until Calibrate.
+
+## Wait limit
+
+How long a calibration run's recording may run before its signals, at
+`msr calibrate`'s prompt or in the wizard's camera preview: 10 minutes
+(`calibrationWaitLimit`), as about 6 GB an hour go to the boot volume's
+temporary folder; then the run stops by itself and its folder is
+deleted (D94).
+
+## Flash
+
+One of the 10 white screen flashes of a calibration run, as a camera
+file's or a screen file's frames show it: the first rise of the mean
+brightness (0 to 1) within the aimed time's search window of at least
+the rise needed within 3 frames, measured from the frame in it that
+climbs the furthest within 3 frames, to a top at least the rise needed
+above the brightness just before the search window (a camera's auto-
+exposure can dip after a flash and rebound as far, later, but only
+climbs back to where it was); its time is the first frame at least
+halfway up the whole rise, on the frames' capture times, in a camera
+file placed between that frame and the one before where it crossed
+halfway up (a single-frame jump halfway between them); a slower drift
+is no flash (D94). A screen file's brightness is the whole
+picture's; a camera file's is that of the regions it sees the flashes in
+(see region). The rise needed is 0.04 for a screen file; for a camera, 4
+times its quiet rise, at least 0.01.
+
+## Quiet rise
+
+How far a camera's brightness rises between a calibration run's flashes:
+the 95th percentile of its rises within 3 frames over the frames after
+one flash's search window and before the next one's, never before the
+first flash or after the last, where the screens go black and come back.
+A camera needs a flash to rise 4 times its quiet rise, at least 0.01: a
+still picture shows a flash of a few brightness levels, a restless one
+(a BRIO's auto-exposure, a moving page) needs more (D94).
+
+## Following delay
+
+The delay at which a camera's brightness (a region's, the whole
+picture's) follows a calibration run's flashes, used to choose the
+regions its flashes are timed in, never kept itself: the earliest delay
+at which at least 6 of the 10 rise at least the rise needed (see flash)
+within 3 frames, halfway up within 2, to a top as far above the
+brightness just before the search window, with no frame between more
+than a quarter of the rise needed below it, and fall at least halfway
+back after their top within 4 frames of the halfway frame, as a flash of
+0.1 s does (the owner's Osmo is at that limit: of its single regions'
+flashes, 23 of 790 took 5 to 7 frames at 20:54 and 21 of 561 took 5 to
+6 at 21:25, and a camera falling back later sees no flash), while at no
+delay more than 3 frames away a rise passing these same rules reaches a
+quarter of their median rise: where someone moves or a lamp flickers,
+the brightness rises at other delays too, an auto-exposure's rebound
+climbs out of a dip, and a person reacting stays brighter longer. The
+delay kept, the picture delay, is the one the flashes found in the
+chosen brightness agree on against the screen files' flashes. The
+camera is refused when, against the aimed times as the following delay
+is, at least 6 of those flashes agree on a delay more than 1.25 frames
+from it; with fewer than 6 agreeing no delay is kept anyway (D94).
+
+## Region
+
+One of the 16 by 9 parts a calibration run reads a camera file's picture
+in, numbered row by row from the top left; its brightness is the mean of
+every 8th pixel of every 8th row within it. A camera facing a person
+sees a screen in a few regions only, so its flashes rise far there but
+little in the whole picture. A region follows the flashes at its
+following delay. Of the regions following first, within a frame of the
+earliest, the camera's flashes are found in the mean brightness of those
+whose strength, their median rise at the flashes over their own rise
+needed, is at least half the strongest one's, or in the whole picture
+when it follows them as early and shows them at least as strongly. The
+camera is refused when no part of the picture follows the flashes (it
+saw no flash), when the mean of the regions kept does not follow them
+(it saw them unevenly; the chosen brightness is then the strongest of
+those regions), or when a fainter follower, a part following them with
+half its rise needed, follows them more than half a frame earlier, regions
+following later show them more strongly, or the chosen brightness's
+flashes agree on a delay more than a frame from its following delay (it
+saw them at two delays): a reaction, a blink or a rebound may be what
+follows first. "A frame at most" is 1.25 frames and "more than half a
+frame" 0.75: safe against float rounding, and the lead limit catches a
+blink starting about a frame after the flash; as the aimed times are off
+the ticks, two such delays differ by any amount, and a small residual
+of such blinks passes, a frame late (2 of 60 in the review's lab). A
+camera refused is never calibrated;
+its row shows how many flashes of the chosen brightness agree (D94).
+
+## Calibration tone
+
+The sound a calibration run plays with each flash: a sweep rising from
+600 to 2400 Hz over 120 ms at 0.3 of full scale, with raised-cosine
+edges of 5 ms. A microphone's sound is searched for it by its shape
+(normalized cross-correlation, a match of at least 0.3), so a cough, a
+key press or an echo is not taken for it; its onset is what the audio
+input delay is measured by. One definition is both played and matched;
+played only on a built-in or wired output (D94).
+
+## Run-on
+
+After the stop moment, a calibrated source's capture runs on until its
+signal of that moment has come in, plus a margin of 200 ms: an audio
+input by its audio input delay, a camera on full calibration by its
+picture delay. Its file still ends at the stop moment; the run-on only
+lets the last stretch be real sound and pictures, not silence or a
+repeated frame.
+
+## Calibration file
+
+`calibration.json`, beside the settings file: the picture delay of each
+camera per format, the audio input delay of each microphone and the
+system audio delay, each with its day; an entry that does not decode or
+has a value outside what a calibration run keeps is dropped and named
+once; a file with a dropped entry, or one that cannot be read, is set aside (see
+"Set-aside file"). A recording reads it at its start (D94, D95).
+
+## Set-aside file
+
+A file of ours (settings, state, calibration) that cannot be read, or
+holds an entry that cannot, renamed beside itself to
+`<name>.set-aside-<yyyy-MM-dd-HHmmss>` (`-2`, `-3`… when that name is
+taken), never deleted: for a file with a dropped entry its bytes are written
+aside and the cleaned file replaces it; an unreadable file is renamed aside
+and a fresh start takes its place (the settings file: renamed, nothing
+written until a person saves). The program says once where the old file is
+(D95). A settings key or value not understood is only named and stays in the
+file until the next save, which writes only what this version understands;
+the file is not set aside for it (D44). A save of the state or calibration
+file likewise writes only the entries it understands.
+
 ## Recording resolution
 
 The maximum box a screen's looks-like size is shrunk to fit: 4K,
@@ -536,7 +847,9 @@ The check before Start: the permissions the recording needs, the
 screens (at least one, each readable; at the recording resolution None
 only with the system audio, which needs a main screen), the chosen audio sources, that something is recorded at all,
 the output folder (created if missing, and written to), and free disk
-space there for the required recording hours (D14, D28, D62).
+space there for the required recording hours (D14, D28, D62). `msr
+calibrate`'s ready check adds the screen being unlocked, as no window
+shows over the lock screen (D94).
 
 ## Required recording hours
 
@@ -603,6 +916,126 @@ an audio input.
 The known sound of the end-to-end tests: a 1 kHz tone at −20 dBFS peak
 with a click at the start of every second, played into the loopback
 device.
+
+## Test camera
+
+The end-to-end tests' camera, a camera extension installed only in the
+end-to-end VM: "MSR Test Camera" (USB, so auto mode records it), "MSR
+Test Camera Virtual" (virtual) and the feed device. The driver feeds it
+the VM's own screen in feed frames, at a feed delay drawn from the seed
+([design/vm-test-devices.md](design/vm-test-devices.md), the authority
+on the test devices).
+
+## Feed frame
+
+A frame the driver writes into the test camera's feed device, one
+every 1/30 s, numbered from the feed's start by its frame counter; not
+a tick, which is the recording's.
+
+## Feed delay
+
+How far in the past the screen a feed frame shows is: the feed frame
+stamped t shows the screen as it was at t − the feed delay, drawn from
+the seed. Not the picture delay, which is what a camera's calibration
+measures; the test camera's picture delay is the feed delay plus the
+feed's own capture lag.
+
+## Feed device
+
+The test camera's device the driver writes frames into, "MSR Test
+Camera Feed": an input stream only, not listed by AVFoundation, a
+device of its own so the test camera does not count as in use by
+another app.
+
+## Frame counter
+
+The feed frame's number in 16 black and white blocks the driver stamps into
+each frame it feeds the test camera, read back from the camera's file
+to find a repeated or missing frame.
+
+## Audio relay
+
+What makes the test microphone: the end-to-end driver takes the VM's
+system audio through a Core Audio tap and plays it into the loopback
+device after the relay delay, with a microphone effect.
+
+## Test microphone
+
+The end-to-end VM's microphone with a known audio input delay: the
+loopback device BlackHole 2ch as the recorder records it, fed by the
+audio relay; its true audio input delay is the relay delay plus the
+tap offset ([design/vm-test-devices.md](design/vm-test-devices.md)).
+
+## Relay delay
+
+How long after the tap heard a sound the audio relay plays it, by the
+devices' time stamps, drawn from the seed; the loopback device's audio
+input delay is it plus the tap offset.
+
+## Seed
+
+The number every random draw of an end-to-end run comes from (the
+feed delay, the relay delay, the scene and microphone effects);
+`--seed <n>` replays a run. Each scenario draws from its own stream of
+it.
+
+## Scene effect
+
+What a calibration scenario does to the test camera's picture so a
+calibration rule latched on to a clean picture is caught: motion,
+flicker, a reaction after each flash, a lagging picture, an exposure
+dip, a dark or a lit room.
+
+## Microphone effect
+
+What the audio relay does to the sound it plays: clean, noise, a low
+level or silence.
+
+## Tap offset
+
+How much later the audio relay's tap stamps a sound than the default
+output plays it, measured each calibration run from the relay's marks:
+a few clicks another process plays at known output time stamps. The
+audio input delay's truth is the relay delay plus it.
+
+## Flash helper
+
+A process of the end-to-end driver that flashes the main screen white
+and plays the test tone's clicks on the default output while
+`calibration` records, so a flash and a click can be lined up across
+the recording's files.
+
+## Rig
+
+The end-to-end VM's test devices (the test camera, its feed device, the
+loopback device, the audio relay, the flash helper) and the driver's
+own checks of them, as opposed to the recorder under test. A problem is
+"the rig's" when the evidence of these, not the recorder's files alone,
+shows it ([design/vm-test-devices.md](design/vm-test-devices.md)).
+
+## Slip
+
+A block of the audio relay's time stamps that starts more than 1 ms
+from where the block before it ended; the relay counts them and keeps
+the largest step. One beyond half a frame (1/60 s) may move the relay's
+copies, so the run's microphone is not judged.
+
+## Extra run
+
+A calibration run `calibration` makes before its recording, beyond its
+two, when the last run's microphone was skipped on the rig's evidence
+(the slip rule, `rigMoved` or a varied relay delay) and nothing has
+failed; at most 2, each judged like any run
+([design/vm-test-devices.md](design/vm-test-devices.md)).
+
+## Not run
+
+A scenario the end-to-end driver did not run because the host was busy
+(`not run: host busy`): nothing was judged, so it is neither a pass nor
+a fail. A run exits 3 when no scenario failed and at least one was not
+run; other scenarios of it may have passed. The host gate before the VM
+is cloned (`msr-end-to-end wait-for-quiet-host`) waits up to 600 s and
+says the same for the whole run.
 
 ## Error class
 

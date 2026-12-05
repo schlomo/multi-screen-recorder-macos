@@ -37,9 +37,9 @@ import Testing
 
     final class StandInWriter: AudioFileWriting, @unchecked Sendable {
         private let state = Mutex<(
-            isReady: Bool, refusalsLeft: Int?, samples: Int64, silence: Int64, endPosition: Int64??, appends: Int, failsAtAppend: Int?,
+            isReady: Bool, refusalsLeft: Int?, samples: Int64, silence: Int64, silences: [Int64], endPosition: Int64??, appends: Int, failsAtAppend: Int?,
             taken: [Int]
-        )>((true, nil, 0, 0, nil, 0, nil, []))
+        )>((true, nil, 0, 0, [], nil, 0, nil, []))
         private let sound = Mutex<Int64?>(nil)
         /// The first tick of the first file made.
         let firstTick = Mutex<Int64?>(nil)
@@ -66,6 +66,9 @@ import Testing
         var refusalsLeft: Int? { state.withLock { $0.refusalsLeft } }
         var appends: Int { state.withLock { $0.appends } }
         var samples: Int64 { state.withLock { $0.samples } }
+        var silence: Int64 { state.withLock { $0.silence } }
+        /// The samples of each silence append the writer took, in order.
+        var silences: [Int64] { state.withLock { $0.silences } }
         /// The samples of each append the writer took, in order.
         var taken: [Int] { state.withLock { $0.taken } }
         var endPosition: Int64?? { state.withLock { $0.endPosition } }
@@ -96,6 +99,7 @@ import Testing
             state.withLock { state in
                 guard state.isReady else { return false }
                 state.silence += count
+                state.silences.append(count)
                 return true
             }
         }
@@ -166,17 +170,17 @@ import Testing
 
     private func capture(
         _ id: AudioTracker.SourceID = .input("Razer"), drainTimeout: Duration = .seconds(2),
-        inputVolume: (@Sendable () -> Double?)? = nil
+        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, calibratedDelay: Double? = nil
     ) -> AudioCapture {
         let context = RecordingContext(
             folder: FileManager.default.temporaryDirectory, started: Date(), timeZone: TimeZone(identifier: "Europe/Berlin")!,
-            clock: SharedClock(reading: reading), app: "Multi Screen Recorder (tests)")
+            clock: SharedClock(reading: reading), app: "Multi Screen Recorder (tests)", startGate: startGate)
         let writer = writer
         let arrival = arrival
         let capture = AudioCapture(
             id: id, number: id == .systemAudio ? 0 : 2, name: id == .systemAudio ? "System audio" : "Razer Seiren V3 Mini", source: source, context: context,
             guides: GuideTrackFeed(tracks: [], now: { 0 }), reports: reported.reports, drainTimeout: drainTimeout,
-            now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume,
+            now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume, calibratedDelay: calibratedDelay,
             makeWriter: { _, _, firstTick in
                 writer.firstTick.withLock { $0 = $0 ?? firstTick }
                 return writer
@@ -655,6 +659,212 @@ import Testing
         #expect(reported.ended.count == 1)
     }
 
+    /// A pause of exact zeros in the audio held until the common start is no gap: the file starts at the common start
+    /// with nothing missing (D94).
+    @Test func aPauseInTheAudioHeldUntilTheCommonStartIsNoGap() async throws {
+        let capture = capture(startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)))
+        try send(0.25, buffers: 0..<25)
+        try send(0, buffers: 25..<29)
+        try send(0.25, buffers: 29..<60)
+        await capture.stop()
+        #expect(reported.events.isEmpty)
+        #expect(reported.started.count == 1)
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+    }
+
+    /// Sound up to 0.9 s, a pause until 1.5 s, sound up to 3 s; the common start at 1 s.
+    private func soundWithAPauseAtTheCommonStart(audioInputDelay: Double) throws -> AudioCapture {
+        let capture = capture(startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), calibratedDelay: audioInputDelay)
+        try send(0.25, buffers: 0..<27)
+        try send(0, buffers: 27..<45)
+        try send(0.25, buffers: 45..<90)
+        return capture
+    }
+
+    @Test func anInputsFileStartsAtTheCommonStartWithItsSoundThen() async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: 0)
+        await capture.stop()
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+        let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
+        #expect(abs(firstSound - 0.5) < 0.04)
+    }
+
+    /// A calibrated input's sound comes its audio input delay late: its file starts with the sound that came then (D94).
+    @Test func aCalibratedInputsFileStartsWithTheSoundOfTheCommonStart() async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: 0.5)
+        await capture.stop()
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+        #expect(file.audioInputDelay == 0.5)
+        let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
+        #expect(firstSound < 0.01)
+    }
+
+    /// The system audio, calibrated, is placed earlier by its delay as an audio input is, and lists it (D94).
+    @Test func aCalibratedSystemAudiosFileStartsWithTheSoundOfTheCommonStart() async throws {
+        let capture = capture(.systemAudio, startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), calibratedDelay: 0.5)
+        try send(0.25, buffers: 0..<27, channels: 2)
+        try send(0, buffers: 27..<45, channels: 2)
+        try send(0.25, buffers: 45..<90, channels: 2)
+        await capture.stop()
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+        #expect(file.systemAudioDelay == 0.5)
+        #expect(file.audioInputDelay == nil)
+        let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
+        #expect(firstSound < 0.01)
+    }
+
+    /// Every file ends at the moment the recording stopped: a calibrated input's with the sound that came its delay later (D94).
+    @Test(arguments: [0, 0.5]) func aStopEndsTheFileAtTheStopMoment(delay: Double) async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: delay)
+        await capture.stop(endAt: 2_000_000_000)
+        let file = try #require(reported.ended.first?.file)
+        let end = try #require(file.end)
+        #expect(abs(end - 2) < 0.001)
+        #expect(writer.endPosition == .some(Int64(RecorderValues.audioSampleRate)))
+    }
+
+    /// Sound after the stop moment starts no file (D94), even one buffer after it, where a file would start with the
+    /// zeros before the sound, from before the stop moment.
+    @Test(arguments: [1, 5]) func soundAfterTheStopMomentStartsNoFile(buffersBefore: Int) async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<10)
+        try send(0, buffers: 10..<(10 + buffersOfNoAudio + 10))
+        try await reported.waitForFileEnds(1)
+        let restart = 10 + buffersOfNoAudio + 10
+        capture.stopping(at: time(ofBuffer: restart - buffersBefore))
+        try send(0.25, buffers: restart..<(restart + 10))
+        await capture.stop()
+        #expect(reported.started.count == 1)
+        #expect(reported.ended.count == 1)
+    }
+
+    /// A file that ends by itself after the stop moment, before its capture stops, ends at the stop moment (D94).
+    @Test func aFileEndingByItselfAfterTheStopMomentEndsThere() async throws {
+        let capture = capture()
+        capture.stopping(at: time(ofBuffer: 5) + time(ofBuffer: 1) / 2)
+        try send(0.25, buffers: 0..<10)
+        try send(0, buffers: 10..<(10 + buffersOfNoAudio + 10))
+        try await reported.waitForFileEnds(1)
+        let file = try #require(reported.ended.first?.file)
+        let end = try #require(file.end)
+        #expect(abs(end - Double(time(ofBuffer: 5) + time(ofBuffer: 1) / 2) / 1e9) < 0.001, "\(end)")
+        await capture.stop()
+    }
+
+    /// Lets the stop moment pass for the capture at once, so Stop does not wait for it in real time.
+    private func stop(_ capture: AudioCapture, endAt: Int64) async {
+        arrival.time.withLock { $0 = endAt + Int64(RecorderValues.audioEndMargin.nanoseconds) + 1_000_000_000 }
+        await capture.stop(endAt: endAt)
+    }
+
+    private var gapsAtStop: [RecordingEvent] { reported.events.filter { $0.event == .audioInputGap } }
+
+    /// A file still being written at Stop whose sound ends before the stop moment is padded with silence up to it, so
+    /// every such file ends at the stop moment (D94); a shortfall beyond the gap tolerance is told as an `audio input gap`
+    /// at the stop moment, its `length` the shortfall, as a gap in the middle of a recording is.
+    @Test(arguments: [AudioTracker.SourceID.input("Razer"), .systemAudio]) func aFileWhoseSoundEndsBeforeTheStopMomentIsPaddedToItAndTold(
+        id: AudioTracker.SourceID
+    ) async throws {
+        let channels = id == .systemAudio ? 2 : 1
+        let capture = capture(id)
+        try send(0.25, buffers: 0..<30, channels: channels)
+        await stop(capture, endAt: 2_000_000_000)
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(try #require(file.end) - 2) < 0.001, "\(String(describing: file.end))")
+        #expect(writer.endPosition == .some(Int64(2 * RecorderValues.audioSampleRate)))
+        #expect(writer.samples + writer.silence == Int64(2 * RecorderValues.audioSampleRate))
+        let gap = try #require(gapsAtStop.first)
+        #expect(gapsAtStop.count == 1)
+        #expect(abs(gap.at - 2) < 0.0005)
+        #expect(abs(try #require(gap.length) - (2 - Double(30 * samplesPerBuffer) / Double(RecorderValues.audioSampleRate))) < 0.002)
+    }
+
+    /// A calibrated input's file ends at the stop moment too, its sound shifted earlier by its delay.
+    @Test func aCalibratedInputsShortfallIsPaddedAndToldAtTheStopMoment() async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: 0.5)
+        await stop(capture, endAt: 4_000_000_000)
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(try #require(file.end) - 4) < 0.001, "\(String(describing: file.end))")
+        let gap = try #require(gapsAtStop.first)
+        #expect(gapsAtStop.count == 1)
+        #expect(abs(gap.at - 4) < 0.0005)
+        #expect(abs(try #require(gap.length) - 1.5) < 0.05, "\(String(describing: gap.length))")
+    }
+
+    /// A shortfall just above the gap tolerance is told as a gap and padded.
+    @Test func aShortfallJustAboveTheGapToleranceIsPaddedAndTold() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        let endAt = time(ofBuffer: 30) + 40_000_000
+        await stop(capture, endAt: endAt)
+        #expect(writer.silence > 0)
+        #expect(gapsAtStop.count == 1)
+        #expect(abs(try #require(gapsAtStop.first?.length) - 0.04) < 0.002)
+    }
+
+    /// A shortfall within the gap tolerance is padded and not told: no mid-recording gap that small is either.
+    @Test func aShortfallWithinTheGapToleranceIsPaddedAndNotTold() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        let endAt = time(ofBuffer: 30) + 20_000_000
+        await stop(capture, endAt: endAt)
+        #expect(writer.silence > 0)
+        #expect(writer.endPosition == .some(writer.samples + writer.silence))
+        #expect(gapsAtStop.isEmpty, "\(gapsAtStop)")
+    }
+
+    /// The padding is silence in chunks of at most `stopPaddingChunk`, so no allocation holds the whole gap.
+    @Test func thePaddingToTheStopMomentComesInBoundedChunks() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        await stop(capture, endAt: 5_000_000_000)
+        let chunk = Int64(RecorderValues.audioSampleRate) * RecorderValues.stopPaddingChunk.nanoseconds / 1_000_000_000
+        #expect(writer.silences.count > 1)
+        #expect(writer.silences.allSatisfy { $0 <= chunk }, "\(writer.silences)")
+        #expect(writer.samples + writer.silence == Int64(5 * RecorderValues.audioSampleRate))
+    }
+
+    /// A file whose capture delivered nothing for longer than the no audio time before the stop moment is not padded; the
+    /// file ends at its last sound and an `audio input gap` event at Stop tells how long the sound was missing.
+    @Test func aGapLongerThanTheNoAudioTimeIsNotPaddedToTheStopMoment() async throws {
+        let capture = capture()
+        try send(0.25, buffers: 0..<30)
+        let gap = RecorderValues.noAudioTime.nanoseconds + 1_000_000_000
+        await stop(capture, endAt: time(ofBuffer: 30) + gap)
+        #expect(writer.silence == 0)
+        #expect(writer.samples == Int64(30 * samplesPerBuffer))
+        let gaps = reported.events.filter { $0.event == .audioInputGap }
+        #expect(gaps.count == 1)
+        #expect(abs(try #require(gaps.first?.at) - Double(time(ofBuffer: 30) + gap) / 1e9) < 0.0005)
+        let told = try #require(gaps.first?.length)
+        #expect(abs(told - (Double(gap) / 1e9)) < 0.05, "\(told)")
+    }
+
+    /// No audio found at or after the stop moment, nor its end, is told: the recording ended before it (D94).
+    @Test func noAudioAtOrAfterTheStopMomentIsNotTold() async throws {
+        let capture = capture()
+        capture.stopping(at: time(ofBuffer: 5))
+        try send(0.25, buffers: 0..<10)
+        let quiet = 10 + buffersOfNoAudio + 10
+        try send(0, buffers: 10..<quiet)
+        try send(0.25, buffers: quiet..<(quiet + 10))
+        await capture.stop()
+        #expect(reported.events.isEmpty, "\(reported.events)")
+        #expect(reported.noAudio.isEmpty)
+    }
+
+    /// A microphone calibrated at exactly 0 is listed as calibrated (D94).
+    @Test func anInputCalibratedAtZeroListsItsAudioInputDelay() async throws {
+        let capture = capture(calibratedDelay: 0)
+        try send(0.25, buffers: 0..<10)
+        await capture.stop()
+        #expect(try #require(reported.ended.first?.file).audioInputDelay == 0)
+    }
+
     @Test func noAudioEndsTheFileAndTheSoundStartsTheNext() async throws {
         let capture = capture()
         try send(0.25, buffers: 0..<10)
@@ -719,6 +929,21 @@ import Testing
         #expect(!kinds(reported.events).contains(.noAudioStarted))
         let second = try #require(reported.ended.map(\.file).max { $0.start < $1.start })
         expectStart(second.start, forSoundAt: restart, after: afterGap)
+    }
+
+    /// Sound before the stop moment whose file's first tick would come after it starts no file (D94): the system
+    /// audio after a gap starts its next file at the tick after its first sample.
+    @Test func soundBeforeTheStopMomentWithItsFirstTickAfterItStartsNoFile() async throws {
+        let capture = capture(.systemAudio)
+        try send(0.25, buffers: 0..<10, channels: 2)
+        let afterGap = 10 + buffersOfALongGap
+        let soundAt = time(ofBuffer: afterGap) + 5_000_000
+        capture.stopping(at: soundAt + 10_000_000)
+        arrival.time.withLock { $0 = soundAt + 1_000_000 }
+        source.send(try buffer(at: soundAt, channels: 2, value: 0.25))
+        await capture.stop()
+        #expect(reported.started.count == 1)
+        #expect(reported.ended.count == 1)
     }
 
     @Test func zerosAfterAGapThatEndedTheFileStartNone() async throws {

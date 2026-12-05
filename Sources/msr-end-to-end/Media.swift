@@ -51,6 +51,24 @@ struct Media {
         return data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 
+    /// A strip of every frame of a video file's first video track, scaled to `samples` grey samples across, one array per
+    /// frame: the frame counter's blocks.
+    func strip(_ file: URL, crop: PixelRect, samples: Int) throws -> [[UInt8]] {
+        let raw = scratch.appending(path: "strip.gray")
+        _ = try run(ffmpeg, ["-nostdin", "-v", "error", "-y", "-i", file.path, "-map", "0:v:0",
+                             "-vf", "crop=\(crop.width):\(crop.height):\(crop.x):\(crop.y),scale=\(samples):1:flags=area",
+                             "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", raw.path])
+        let data = try Data(contentsOf: raw)
+        try? FileManager.default.removeItem(at: raw)
+        return stride(from: 0, to: data.count - samples + 1, by: samples).map { Array(data[$0..<($0 + samples)]) }
+    }
+
+    /// Each frame's time in a video file's first video track, in seconds of its own timeline.
+    func frameTimes(_ file: URL) throws -> [Double] {
+        let output = try run(ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", file.path])
+        return FfprobeFrames.times(csv: String(decoding: output.output, as: UTF8.self))
+    }
+
     /// One frame of a video file at `seconds`, as a PNG.
     func still(_ file: URL, at seconds: Double, to png: URL) throws {
         _ = try run(ffmpeg, ["-nostdin", "-v", "error", "-y", "-ss", String(format: "%.3f", seconds), "-i", file.path,

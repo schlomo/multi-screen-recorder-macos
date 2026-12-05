@@ -5,7 +5,7 @@ import Foundation
 /// a person to read when the recorder's own logs do not say why.
 public enum SystemLog {
     /// Subsystems whose name contains one of these, any case.
-    static let subsystems = ["videotoolbox", "coremedia", "avfoundation", "screencapturekit", "display"]
+    static let subsystems = ["videotoolbox", "coremedia", "avfoundation", "screencapturekit", "display", TestCameraProtocol.logSubsystem]
     /// Processes that log about the screens, their capture and the audio devices.
     static let processes = ["WindowServer", "replayd", "coreaudiod"]
 

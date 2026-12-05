@@ -98,7 +98,11 @@ it becomes a mechanical check (lint, CI gate) once one exists.
 ### Engineering
 
 - Stop on any missing precondition with an explicit error; never skip,
-  default or swallow. **hard** [Fail early and loudly](docs/principles/engineering.md#fail-early-and-loudly)
+  default or swallow, except our own files (below). **hard** [Fail early and loudly](docs/principles/engineering.md#fail-early-and-loudly)
+- Our own files (settings, state, calibration) keep what we
+  understand; a damaged one is set aside and told once (a settings key
+  or value not understood is only named); nothing asks a
+  person to edit or delete a file. [Our own files](docs/principles/engineering.md#our-own-files-never-stop-a-person)
 - Call tools by bare name, require them up front, never probe or fall
   back. **hard** [Trust the PATH](docs/principles/engineering.md#trust-the-path)
 - No test-only code paths; re-running is the upgrade path.
@@ -260,15 +264,18 @@ Full text: [docs/working-on-this-mac.md](docs/working-on-this-mac.md).
   Say UNVERIFIED for any change not built and run on a Mac or by CI.
 - Six scripts are Python, standard library only, `python3` 3.15 or
   later on the `PATH`.
-- `msr` without arguments, `msr check` and `msr record` prompt for
+- `msr` without arguments (alone or with `--debug`: the same app start), `msr check` and `msr record` prompt for
   permissions, capture a frame, write the output folder and, at Stop,
-  `state.json`; `msr list` reads the devices. An agent runs these on
+  `state.json`; `msr calibrate` prompts, captures and writes the output
+  folder too, records into a throwaway folder, flashes every screen,
+  plays calibration tones and writes `calibration.json`; `msr list` reads the devices (and, like `msr check`, may keep a damaged calibration or settings file under `<name>.set-aside-<stamp>`, D95: still safe to run). An agent runs these on
   the owner's Mac only to test the roadmap's work or through
   `scripts/update-homepage-screenshots --this-mac`, the owner told
   before each such run (D56, D82); on anyone else's Mac never unasked.
   Tests run into a scratch folder with a scratch `HOME`, never touching
   the owner's settings or permissions (D48). `msr version`,
-  `msr timeline`, `msr settings` and the tests are safe.
+  `msr timeline`, `msr settings` and the tests are safe (`msr settings` may
+  set aside an unreadable settings file, D95).
 - `scripts/install-app` replaces the installed app in `/Applications`:
   only with the owner's go-ahead, never while the owner records.
 - Real capture needs permissions granted by a person; capture behaviour

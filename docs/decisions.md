@@ -3497,3 +3497,489 @@ architect's reading.
   keep the system audio's file through a change of the main screen or
   the output device where it can.
 - **Evidence:** PR #35; backlog item 56.
+
+## D94: Every source on the host clock by measured delays; one calibration run; every file starts together (2026-12-02)
+
+- **Status:** in force; the owner's ruling. Revives deferred item 22
+  (A/V sync of cameras) with a new design. It first amended D80's mix
+  zero where a calibrated microphone is in the mix; since the clap test
+  amendment below, D80's zero holds again, as a calibrated microphone's
+  own audio is shifted instead.
+- **Context:** The owner, 2026-12-02: lip-synced camera files for
+  people without technical skills, "raw footage works for simple cases"
+  is very valuable, the timeline only matters for editors; "we are not
+  on snapchat", the first seconds of an hour-long recording don't
+  matter; "maybe ... the current choice of 'first mic' is just plain
+  wrong?". Measured on the owner's Mac (two runs, flashes on the DELL at
+  display-link times and beeps on a USB speaker, against the host clock):
+  Razer microphone +0..5 ms, BRIO microphone about +20 ms, Osmo
+  microphone about +560 ms, Osmo picture about +185 ms, BRIO picture
+  about +40 ms, repeatable within about 10 ms; the guide track's zero
+  jumped by hundreds of ms in the first 20 to 60 s (the Osmo microphone
+  was the zero first) and by 30 to 50 ms at each audio delay update.
+  Research (OBS, Ecamm, vMix, Riverside, Panopto, broadcast practice): a
+  delay measured once per device and stored is the norm, nobody
+  calibrates automatically, webcam timestamps are not capture times.
+- **Decision:** the architect's design (a Fable analysis), signed off
+  by the owner as text on 2026-12-02 ("1 yes 2 yes 3 record as is 4 yes,
+  but not possible with laptop camera of course"):
+  - The reference is the host clock, which every source is already
+    stamped on; screens are taken as stamped.
+  - **Calibration run** (`msr calibrate`, `msr calibrate --unattended`
+    for a fixed setup, not `--auto`, which is auto mode; the
+    start window's calibration button and its wizard with a preview of
+    every selected camera): about 10 s of flashes on every screen, about
+    one a second, each with a short click on the default output, while
+    the recorder records into a throwaway folder. A camera's **picture
+    delay** is its flashes' place in its file against the times they
+    were shown; a microphone's **audio input delay** is its clicks'
+    place in its file against the times they were played. A value needs
+    at least 3 events agreeing within a frame, otherwise that source is
+    "not measured" and its earlier value stays. With a Bluetooth or
+    AirPlay output, microphones are not measured. Values are stored per
+    camera setup (device, format, frame rate, orientation) and per
+    microphone, in `calibration.json` beside the settings; their age is
+    ignored. The wizard asks to point the cameras at a screen for the
+    run; a camera that can't (a laptop's own camera) stays "not
+    calibrated" and is recorded unshifted.
+  - **Applied:** a camera's frames are stamped earlier by its picture
+    delay in the file, so the raw file, its guide tracks and the
+    timeline agree; the value applied is in `recording.json`. A
+    calibrated microphone in the "Audio inputs" mix places the mix on
+    the host clock (its audio delay less its stored audio input delay
+    is the zero) instead of at the earliest input; without one, D80's
+    rule stays.
+  - **Start together:** the countdown at Start is silent: no file
+    starts before the first tick at which every expected source has
+    delivered and at least 3 s have passed, at most 10 s (*data*);
+    a source not up by then joins as a late source does. Audio input
+    files start at that tick too.
+  - **Shown:** the start window's button "Calibrate cameras", coloured
+    green, yellow (a camera's setup changed) or red (a camera never
+    calibrated), the details on hover; `msr list` and `msr check` show
+    each camera's picture delay or "not calibrated".
+  - Postponed: claps, signals in every recording's countdown, noticing
+    a stale value, shifting the system audio.
+- **Consequences:** item 22 is in flight again; the deferred "picture
+  delay from content without claps" stays deferred.
+- **Evidence:** the session's measurements above; the research and the
+  Fable analysis are session documents.
+- **Amended after review (2026-12-02):**
+  - The calibrated zero is kept at or before the earliest mixed input
+    and at most 0.8 s before the latest, so a calibration that no
+    longer fits keeps the inputs in line with each other.
+  - The click is named the calibration tone, as "click" already means
+    the end-to-end test tone's impulse. It plays only on a built-in or
+    wired output, not also on a virtual or aggregate one or one whose
+    transport can't be read, and is a 60 ms 1 kHz tone, not noise,
+    which sounded like a broken speaker.
+  - The moment of the common start is the term "common start", not
+    "the recording's start" (t0). An input's silence counts as
+    delivered. A capture that ends before it delivered is no longer
+    waited for, and the common start is then not before that moment.
+  - A camera's value is keyed by the format its measured file was
+    recorded in.
+  - Not done here, for the owner: the timeline file's audio still
+    follows D80's earliest-input zero.
+- **Amended after the clap test (2026-12-02):** with the Osmo at 208 ms
+  and the BRIO at 81 ms, the frame where the hands meet was the nearest
+  frame to the clap sound for 7 of 7 Osmo claps (-16 to +8 ms) and 6 of
+  6 BRIO claps; the camera files' guide tracks hear the clap 7 to 27 ms
+  after that frame. The owner decided, after the clap test and a review
+  of two open-source sync tools:
+  - The calibration tone is a sweep, 120 ms rising from 600 to 2400 Hz at
+    0.3 of full scale with raised-cosine edges of 5 ms, in place of the
+    60 ms 1 kHz tone, and a microphone's sound is searched for it by its
+    shape (normalized cross-correlation, a match of at least 0.3; a
+    microphone hearing it matches about 0.5 to 0.7, silence below 0.1),
+    so a cough, a key press or an echo is not taken for it. One
+    definition (`CalibrationAnalysis.tone`) is both played and matched.
+  - A value needs at least 6 of the 10 signals agreeing within one frame
+    of the recording, 1/30 s, not 3, as an Osmo's microphone wanders by
+    tens of ms within a run and a camera file's frames are on its 30 fps
+    ticks. A picture
+    delay is kept only at 0 to 400 ms, an audio input delay only at -20
+    to 800 ms (a little below 0 is the speaker's reported delay being
+    slightly off). The result says how many agreed, and a source refused
+    is listed with its best group, so a person can tell a near miss from
+    nothing heard.
+  - A calibrated microphone's audio is placed earlier by its audio input
+    delay as it comes, after the clock drift correction, so its file
+    starts with the sound of the common start and raw files stack in an
+    editor without timecode. The guide track and the audio delay
+    measurement get the same shifted sound; the recorder gives
+    `AudioDelays` which inputs are calibrated. As their sound is already
+    on the host clock, the mix's zero is again the earliest input, as in
+    D80: the zero pinned to a calibrated input ("Applied" above) is
+    dropped, as it took the delay off twice. The shift applied is the
+    audio file's `audioInputDelay` in `recording.json`, so a wrong
+    calibration baked into a raw file can be undone.
+  - Every audio file still being written at Stop ends at the stop moment
+    (`stoppedAt`); a calibrated input records on until its sound of that
+    moment came, plus a margin of 200 ms (`RecorderValues.audioEndMargin`).
+    Measured on the owner's Mac: all files start at 3.0 s, audio ends at
+    35.108 s, video at 35.133 s (video ends at its next tick). The stop
+    moment is told to every audio capture as Stop is pressed: no audio
+    at or after it is placed (a review fix). A file with less sound than the stop
+    moment is not padded to it (known limit).
+  - A review fix, not the owner's ruling: the calibration screens go up
+    once the common start has passed, not after a fixed 4 s, and the
+    first flash comes 2 s later, so a slow camera's late start loses no
+    flash and the cameras' exposure settles on the black screens first.
+  - A review fix, not the owner's ruling: a calibration file with a
+    value outside these ranges cannot be read, like a damaged one,
+    rather than its value being applied or skipped silently: a recording
+    applies each value as read, and none can make Stop wait long. The
+    error says to delete the file, as a calibration run stops on a file
+    it cannot read. One such value leaves every source of a recording
+    uncalibrated, told in the recording log.
+  - A review fix, not the owner's ruling: no audio file starts for sound
+    at or after the stop moment, nor at a first tick at or after it,
+    though a file starts with the zeros before its sound.
+  - Between two calibrated inputs (the input and the reference) a lag
+    measured live is taken as 0 and logged: a repeating test beep fooled
+    the window measurement by about 120 ms on the owner's Mac, and two
+    calibrated inputs are both on the host clock, so the calibration
+    decides.
+  - The calibration screens show a large countdown of whole seconds to
+    the run's end (the last flash plus 1 s) with "Please stay quiet." and
+    "Keep the cameras pointed at the screens." below it, from the moment
+    they go up; the wizard and the prompt of `msr calibrate` say it in plainer words.
+
+- **Amended after the owner's try-out (2026-12-03):** the owner, trying
+  the calibration on their Mac: the result was hard to read, the
+  calibration button stayed red, the wizard excluded the laptop camera
+  though it can see the screen's reflection, the system audio stayed
+  unshifted under the common start and the stop moment, and the Clock
+  drift column mixed two things. Signed off as text ("yes, 1-8 now as
+  discussed"):
+  - The result of `msr calibrate` and of the wizard is a table, like
+    the start and status windows: Source, Delay, Agree, Result, a row
+    per recorded camera, the system audio, each audio input. A camera
+    that saw no flash is told "point it at a screen, or let the screen
+    reflect back into the camera".
+  - A laptop's own camera is calibrated like any other, by the screen's
+    reflection: the instructions say "brightness up, a sheet of paper in
+    front of you". Only recorded cameras count for the button's colour;
+    a disabled camera does not.
+  - The system audio is shifted like an audio input, by its system
+    audio delay: its calibration tones' place against the screens'
+    flashes in the screen files, kept at -100 to 200 ms (-100 ms is
+    where the search for a calibration tone starts). This replaces
+    "Postponed: shifting the system audio" above.
+  - Recorder sync: two calibrated inputs are in the guide track from
+    the start (their lag is 0 by their calibration), and a calibrated
+    input is preferred as the audio reference while nothing is synced
+    yet. Every audio file is padded with silence to the stop moment,
+    which replaces the known limit above. An input whose audio input
+    delay, plus where the mix places it, exceeds what the mix waits for
+    (`guideTrackSyncLimit`) is not mixed: its calibration no longer
+    fits, and the log says to calibrate again. `msr record --duration`
+    counts from the common start. No "no audio" event is raised at or
+    after the stop moment.
+  - The status window's Clock drift column shows only the clock drift;
+    a new Sync column shows the audio delay's state (reference,
+    calibrated, in sync, syncing…, no clear sound, out of sync by N ms),
+    the correction and the placement in the mouse-over; the window does
+    not grow wider.
+  - Start cues: between Start and the common start every recorded
+    screen shows the starting sign ("Starting the recording…"); at the
+    common start a green dot shows for 2 s on every screen recorded
+    then, not on a screen added later, confirming it is recorded. Our
+    own windows are recorded as they are: "maximum coverage wins".
+  - Postponed by the owner: end-to-end tests with cameras (no VM
+    framework offers a camera; a camera extension inside the VM is the
+    likely route).
+- **Amended after review (2026-12-03), the architect's rulings, not
+  the owner's:**
+  - A screen file starts with the frame held from before the common
+    start, so its first frames, up to about 0.2 s, show the starting sign: recorded
+    as is, by the owner's "maximum coverage wins".
+  - An audio file's shortfall at Stop (its sound ending before the stop
+    moment) is treated like a gap while recording: above the gap
+    tolerance (32 ms) it is told by an `audio input gap` event whose
+    `at` is the stop moment and `length` the shortfall; within the
+    no audio time (10 s) it is padded with silence, in pieces of at most
+    `RecorderValues.stopPaddingChunk` (1 s); beyond it the file ends at
+    its last sound, so a capture stalled for an hour cannot cost
+    gigabytes at Stop. A longer shortfall means the capture delivered
+    nothing, as 10 s of delivered silence already ends the file by a
+    "no audio" event. Nobody is told while recording (backlog item 57).
+    The end-to-end checks fail on a gap of the system audio.
+  - An input left out of the mix because its calibration no longer fits
+    has its own Sync state, "calibrate again", not "out of sync".
+  - A calibrated input taking over the reference leaves an uncalibrated
+    anchor out of the guide track until it is measured against the new
+    one (about 20 s): keeping it in would assume its delay. Its own
+    file is not affected.
+  - The system audio file's `recording.json` entry carries its delay as
+    `systemAudioDelay`, audio inputs as `audioInputDelay`: one word per
+    concept.
+  - A calibration run prints failure lines and the error of a file it
+    cannot read below the table; a recorded camera with no file gets a
+    row and the run exits 3; a screen file that cannot be read affects
+    only the system audio row ("a screen file could not be read:
+    calibrate again").
+  - An audio file a calibration run cannot read gives its row "no sound
+    recorded: calibrate again" and the other rows are kept; camera rows
+    and audio input rows are in number order; a recorded camera,
+    microphone or system audio without a file gets a row (an audio
+    source's says "no sound came: is it on?", as it delivered only
+    silence); a source no longer wanted is left out. The system audio delay's names in code
+    are neutral (`Calibration.delay(of:)`, `calibratedDelay`).
+- **Found in the live check (2026-12-03):** the system audio capture
+  left out our own process's sound, so it never heard the calibration
+  tones (0 of 10). It now records our own sound too, by the owner's
+  "maximum coverage wins"; the next run measured the system audio at
+  -30 ms, 10 of 10. A live calibration run is the only test of this
+  setting.
+
+## D95: Our own files never stop a person (2026-12-03)
+
+- **Status:** in force; the owner's yes to a principle change.
+- **Context:** the owner, 2026-12-03, trying the calibration: "for a
+  noob-friendly software resilience means never stumbling over a bad
+  config or internal data. Either we gracefully read what we understand
+  or move it aside and start over." Then, each file had its own
+  handling: `settings.json` kept what it understood but left a file
+  that is not JSON in place; `calibration.json` became unreadable on one
+  bad value, recordings ran uncalibrated and calibrating was refused
+  until someone deleted the file (D94); a damaged `state.json` showed an
+  alert at every start, for good.
+- **Decision:** a new engineering principle, "Our own files never stop
+  a person": a file we wrote and read back keeps every part it
+  understands, a bad entry is dropped and named once, a file that cannot
+  be read is renamed aside and we start fresh, told once in plain words.
+  The owner's answer to the check question (a hand-edited calibration
+  value, the one-time note not read: that camera recorded uncalibrated,
+  the others calibrated): "yes, our own files never stop a person".
+- **Consequences:** D94's "a calibration file with a value outside
+  these ranges cannot be read" is replaced: such an entry is dropped and
+  named once, and the next calibration run replaces it. `state.json`
+  and a `settings.json` that is not JSON are renamed aside. "Fail early
+  and loudly" stays for what a person gives us and for the system.
+- **Built (2026-12-03):** the three files are read per entry; a
+  settings or state file that is JSON but not an object is set aside
+  too; a dropped state entry is rewritten out of the file, so it is told
+  once; the aside name's timestamp is in local time. D44's "no repair
+  on read" for the settings file holds except for renaming aside a file
+  that is not a JSON object.
+- **Tightened after review (2026-12-03), the architect's, within the
+  owner's yes:** the rule covers the three files beside the settings,
+  not a recording's files; "Fail early and loudly" names it as its one
+  exception. Every damage sets the original aside, also a dropped entry,
+  before the cleaned file is written, so it is told once and its raw
+  entries are kept; the aside name is `<name>.set-aside-<stamp>` for
+  every case. Any read failure of an existing file sets it aside, the
+  settings file's too; a settings key not understood stays as D44 has
+  it (named, the file not rewritten on read). The notes are told on
+  screen (an alert at the app's start, standard error for a command)
+  and in the log (the recording log during a recording).
+- **Settled in review (2026-12-03), the architect's:** the original
+  is written aside, not renamed, when a cleaned file replaces it, so a
+  live file always exists (a full disk once left none); it is renamed
+  aside only when it cannot be read; if it cannot be set aside, nothing
+  is written over it. The app's start alert tells only set-aside files;
+  a settings key or value not understood is named on standard error and
+  in the log and left in the file until a person's next save. Unknown
+  top-level entries of the state or calibration file are named only when
+  the file is cleaned for another reason, and a save writes only what
+  this version understands.
+- **The shown time (2026-12-03), the owner's ruling** ("yes, time from
+  common start"): the recording time shown to a person (the status
+  line, the status window, "Recorded N s")
+  counts from the common start, 0 before it, taken at the stop request
+  for the summary, as `--duration` does. `recording.json`, the
+  recording log's offsets and the timeline file stay on the clock from
+  Start; the timeline marker's recording length too, as the timeline
+  places the files on that clock. The starting sign is on a solid dark
+  panel: the translucent one was nearly invisible on the owner's
+  screens.
+- **Basic and full calibration (2026-12-03), the owner's design**
+  ("IMHO we have 2 levels: basic and full ... treat full calibration as
+  an upgrade ... without a regression ... when people don't use full
+  calibration"; signed off: "yes, build the basic/full mode"):
+  - Basic calibration is what every recording does on its own (the
+    common start, the stop moment, the audio inputs lined up live in
+    the guide track); full calibration adds a calibration run's
+    measured delays, applied in the files, per source. "Calibrated"
+    means on full calibration.
+  - The start window's button is "Full calibration…", shown whenever a
+    camera, an audio input or the system audio is recorded: green when
+    every measurable source is on full calibration, yellow when a
+    camera's setup changed, otherwise untinted, never red; its
+    mouse-over opens with the owner's "Basic sync is on. Full
+    calibration lines up audio and video for optimum lip sync."
+  - `msr check` and `msr list` give the level per source and a summary;
+    `recording.json` gives each camera and audio file `"calibration":
+    "basic"` or `"full"`; the recording log names each source's level
+    at the start.
+  - With the laptop's lid closed (`AppleClamshellState`) the built-in
+    camera and microphone are left out without a problem shown, and
+    join when it opens (the owner: "This is normal usage and shouldn't
+    look like a problem").
+  - `msr calibrate` exits 0 once the run completed and saved, whatever
+    was measured, 1 when not ready, 3 when the run failed (the owner:
+    "strongly against encoding stuff in exit codes"); the calibration
+    file is the machine-readable result. `--debug` works with every
+    command; `msr calibrate --debug` keeps the run's recording and
+    prints what it found per source.
+  - Found by the owner in Resolve: video files ended a frame apart, as
+    each took its own stop time. The stop moment is now told to every
+    capture at Stop, and every video file's last frame is the last tick
+    before it.
+- **Flash detection (2026-12-03), found in the owner's try-out:** the
+  Logitech BRIO, a sheet of paper held in front of it, saw every flash
+  but none was found: its auto-exposure spreads a flash's rise of about
+  0.1 over 2 to 3 frames, and the rule needed a one-frame jump of half
+  the brightness range. A flash is now the largest rise of at least
+  0.04 within 3 frames in its search window, timed at the first frame
+  at least halfway up. Replayed on the owner's `msr --debug calibrate`
+  run of 2026-12-03 14:52 (Europe/Berlin), whose files the run kept:
+  BRIO 10 of 10 at 47 to 74 ms, Osmo 10 of 10 at 165 to 214 ms, with
+  the window below too (the old rule, live: 0 and 4 found). The committed
+  BRIO fixture, a run at 14:39 with flashes rising as little as 0.02,
+  gives 8 of 10 found, 7 agreeing, 70 ms.
+  The flash search window opens at most a frame before the aimed time,
+  as no camera sees a flash before a screen shows it (a page moving
+  just before a flash outbid it once); a rise is no proof of a flash,
+  the 6-of-10 agreement is what protects the value.
+- **Review rulings (2026-12-03), the architect's:**
+  - "Basic sync" is the one term for what every recording does on its
+    own; `recording.json` keeps `"calibration": "basic"`. A source's
+    state is its calibration level, the button's and summary line's
+    the calibration summary.
+  - With the lid closed only the internal microphone (by its UID) and
+    the built-in camera are left out; a headset on the jack stays
+    recorded. The lid closing and opening are events in
+    `recording.json` and the log, neither a problem.
+  - Every video file ends at the last tick before the stop moment,
+    never before its own start; a calibrated camera's capture runs on
+    at Stop for its picture delay and a margin, as the audio inputs do,
+    so its last picture is not a repeat.
+  - An audio input that hears no calibration tone while another input
+    of the same run is calibrated is kept in the calibration file as
+    not measurable (a dock's line-in hears no speaker), and no longer
+    keeps the button from green. A run that hears nothing anywhere (a
+    muted output, headphones) writes nothing for the microphones, and a
+    not-measurable entry never replaces a measured delay.
+  - A save never writes over a damaged original that could not be set
+    aside (D95).
+  - The wizard's camera preview opens each camera as the recording
+    does, in its format only when the recording sets it, and takes its
+    shape from the camera (the owner: "better would be to accept what
+    the camera reports"); the button's mouse-over is one short line per
+    source, as a tooltip wraps.
+- **The calibration keeps rolling (2026-12-03), the owner's design**
+  (signed off: "yes"), after the wizard's own camera preview showed
+  the DJI Osmo, reporting itself in portrait, as a small boxed picture
+  and the calibration's restart of it then failed: "why not use the
+  same orientation detection that the recorder has for the wizard? ...
+  best probably to just keep rolling between wizard and calibration.
+  IMHO the wizard should reuse as much as makes sense from the recorder
+  instead of reinventing wheels". Opening the wizard starts the
+  calibration run's recording, and its previews show the recorder's own
+  camera captures, the orientation check (D76) included; Calibrate
+  starts the countdown and flashes on the running recording; the
+  analysis reads only from the countdown on; Cancel stops and deletes
+  it. `msr calibrate` does the same: recording first, then the prompt,
+  then the flashes. Debug is a global flag only, `msr --debug
+  <command>`, as `--version` ("debug is debug whatever"), and in the app
+  covers the wizard too: the run's folder kept and its detail printed.
+  The instructions tell anyone whose camera faces them to hold a sheet
+  of white paper in front of it (the owner's BRIO saw no flash without
+  one, and calibrated with one).
+- **Rulings on the rolling calibration (2026-12-03), the architect's,
+  after review and the owner's try-out:**
+  - Signals agree within one frame either way of the group's center,
+    the delay still the group's median and 6 of 10 still needed: a
+    camera file's frames are on the recording's 1/30 s ticks while the
+    flashes come at any moment, so one camera's delays spread over a
+    whole frame plus its own wobble, and the half-frame rule split the
+    owner's BRIO 5 to 5 between two neighbouring frames (run 19:09,
+    flashes found at +0, +33 and +67 ms around one delay).
+  - The preview part of a calibration run ends after 10 minutes (about
+    6 GB an hour of throwaway recording otherwise), and on low disk
+    space; quitting the app ends a run and deletes its folder.
+  - A run cancelled after its last flash writes nothing; Ctrl-C in
+    `msr calibrate` exits 130 (SIGTERM and SIGHUP too) and prints only
+    "Stopping the recording and finalizing the files…", as `msr record`
+    does.
+  - `--version` is a global flag beside `--debug` (the owner expected
+    it); a flag after the command says it goes before it. With debug on,
+    the wizard's kept folder is a link that opens Finder (the owner).
+- **A flash is the first rise far enough (2026-12-03), the architect's,
+  from a live run:** the owner's BRIO facing the room (19:41) showed
+  every flash rising about 0.05 some 0.07 s after its aimed time, then
+  its auto-exposure dipping below where it started and rebounding as
+  far about 0.25 s after; the largest rise picked the rebound for half
+  the flashes, and the votes split. A flash is now the first rise of at
+  least 0.04 within 3 frames in its search window (else, for the debug
+  line, the largest); the run's luma series is a test fixture. The
+  same 10 flashes now agree on 73 ms (pinned to 1 ms by the fixture's
+  test; 9 of 10 with the guard below).
+- **Tightened after review (2026-12-03), the architect's:**
+  - The one-frame-either-way agreement holds only for measurements on
+    the recording's frame grid: camera flashes, and the system audio,
+    whose tones are measured against the screen files' flashes. A
+    microphone's calibration tones are found to the sample and keep half
+    a frame either way, so a microphone spread over 60 ms is refused.
+  - A rise is a flash only if its top is at least 0.04 above the
+    brightness just before the search window: a camera's auto-exposure
+    rebound only climbs back and never counts (a flash whose own rise
+    is 30% weaker than its rebound was otherwise timed at the rebound,
+    190 ms wrong). On the 19:41 fixture one marginal flash is now
+    refused (its top 0.039 above): 9 of 10 at 73 ms. A rise is taken as
+    far as it climbs within 3 frames from its start.
+  - The 10-minute limit is the wait limit: in the wizard the preview
+    stops; at `msr calibrate`'s prompt it says "Stopped after 10 minutes
+    at the prompt." A quit sent to `msr calibrate` (at logout) ends its
+    run as Ctrl-C does.
+  - Correction: with all 10 flashes the 19:41 fixture agrees on 74 ms;
+    73 ms is the median of the 9 the guard keeps.
+- **A camera's flash is measured on the regions that see it (2026-12-03, the architect's, on the owner's "keep refining till it is truly noob friendly"):**
+  - With the cameras facing a person in a lamp-lit room, the whole picture's brightness rose 0.02 to 0.04 per flash and every flash was refused, though the part of the picture facing the screens rose 0.12 to 0.29 (the owner's 20:54 run).
+  - Each camera frame is read as a 16×9 grid of regions. Regions are chosen by their median flash rise over their own rise needed, keeping those at half the best or more, the whole picture when it does better; the flash rules then run on the chosen regions' mean. The median over all flashes keeps movement at one or two flashes from choosing a region; the 6-of-10 agreement within a frame stays the guard.
+  - The rise needed follows the camera signal's quiet rise (the 99th percentile of its 3-frame rises outside every flash's search window): 4 times it, at least 0.01 and at most 0.04. The cap is deliberate: the BRIO's auto-exposure and a moving page make its "quiet" frames anything but quiet, and an uncapped rule refused every earlier BRIO fixture. So the rule is never stricter than before; only a still camera's clean small step now counts.
+  - Paper is now the fallback the result names, not the first instruction. Raising the screens' brightness for the flashes was considered and left out: macOS has no public way to set an external screen's brightness, and a crash would leave it raised.
+  - Live, 21:13 to 21:34 Europe/Berlin, cameras facing the lamp-lit room without paper: the BRIO 10 of 10 in all six runs (75 to 96 ms); the Osmo 10 of 10 in two of three runs on the final rule (186, 196 ms). In the third it saw only 2 clear flashes (a rise of about 3 grey levels, as large as its noise) and was refused, which is the intended outcome there; its text now says "saw too few clear flashes".
+- **The calibration texts, signed off by the owner (2026-12-03, "yes, OK like this"):** the wizard: "Point the cameras at you or at a screen, as you would for a recording. … If a camera saw no flash, hold a sheet of white paper in front of it and calibrate again."; the countdown: "Please stay quiet. Keep still, and keep the cameras still." (movement in the picture is the main cause of a refused camera); a camera that saw no flash: "turn it so it sees a screen, or hold a sheet of white paper in front of it"; a camera with too few clear flashes: "saw too few clear flashes: hold a sheet of white paper in front of it and calibrate again". They replace the texts of the earlier sign-off.
+- **A region counts only when it follows the flashes (2026-12-03, the architect's; supersedes the region choice two entries above):**
+  - A review showed that choosing regions by their rise near each flash measured how restless a region is: with continuous movement in the picture and no flash at all, about 1 run in 7 was saved as calibrated at about 17 ms. A wrong delay saved as calibrated is the worst outcome, worse than a refusal.
+  - Now a region counts only when, at one common delay tried frame by frame over the search window, at least 6 of the 10 flashes make it rise at least its own quiet rise within 3 frames, to a top that far above the frame before the window with no dip that far below it on the way (an auto-exposure rebound is no flash). Movement, flicker and another screen do not follow the irregular flash train at one delay. Of the regions that follow, those at least half as clear as the clearest are used, or the whole picture when it follows and is as clear; when nothing follows, the camera is refused ("saw no flash"). Timing is unchanged: halfway up, 6 of 10 agreeing within a frame, the rise needed 4 times the quiet rise between 0.01 and 0.04.
+  - Chosen against a simpler rise-over-noise choice and a plain match with the flash train, by simulated scenarios (noise, restless and drifting regions, flicker, another screen, auto-exposure overshoot, a person stepping, 500 runs each) and the five real fixtures: it alone gave no wrong delay in any scenario while keeping every fixture's value. The old whole-picture rule gave 7 wrong in 500 where most of the picture moves together.
+  - Live, 22:12 Europe/Berlin, cameras facing the lamp-lit room without paper: the BRIO 66 to 75 ms in all three runs, the Osmo 183 and 186 ms in two, refused in one (1 of 10).
+- **A test camera and a delayed test microphone in the end-to-end VM (2026-12-03), the owner's sign-off ("the VM design is sound … Of course I'd want you to setup a 'good' test VM!") and the architect's rulings on the owner's questions:**
+  - Why: without ground truth the calibration's quality cannot be proven. Fixtures and live runs know no true delay, simulations skip the real path (capture, timestamps, reader, files, applying the delay), and every rule tuned against a few recordings latches on to them. The same scenarios, judged only from outside (files, `calibration.json`, `recording.json`, exit codes), are the first quality gate for later simplification: the same seeds must give equal results before and after.
+  - A CoreMediaIO camera extension, "MSR Test Camera" (USB, so auto mode records it) and "MSR Test Camera Virtual" (virtual, to prove it is left out), installed only in the VM image; its frames come from the end-to-end driver: the VM's screen delayed by a known picture delay, plus scene effects. The image build approves the extension itself by editing the VM's system-extension database (the owner: approved).
+  - A microphone with a known audio input delay: the driver relays the VM's sound output, delayed, into a second loopback input.
+  - Delays and scene effects are drawn at random per run from a logged seed (the owner: "vary the camera and microphone delays to prevent tests latching on to fixed test data"); `--seed` replays a run.
+  - The property every calibration scenario checks: each source's saved value is within a frame (camera) or half a frame (microphone) of its true value, or refused; a wrong value saved fails, whatever else passes. A fuzz scenario runs several calibrations per boot with motion, flicker, a reaction after each flash, a lagging second picture, exposure overshoot, dark and lit scenes, noise, low level and silence.
+  - The existing auto-mode scenarios record the test camera too. Built in this PR, on its own branch merged in once reviewed.
+- **A locked screen is not ready (2026-12-04, the architect's):** `msr calibrate` on a locked screen, refused before the recording or as the flashes are to start, exits 1 (not ready), not 3: 3 means the run failed (it could not record or save), and a locked screen is a missing precondition. Found when a night-time live run met the screen locked.
+- **The camera flash rule as it stands after three review rounds (2026-12-04, the architect's; supersedes the details of the two region entries above):**
+  - The quiet rise is measured between the flashes only (the lead before the first and the screens' return after the last are left out; they had set the old threshold), at the 95th percentile, with no cap: the rise needed is 4 times it, at least 0.01. The 0.04 cap recorded above is gone: its evidence was that run-end artefact. So the faint Osmo run of 21:25 calibrates at 198 ms, 10 of 10, and its refusal recorded above as intended was not.
+  - A region follows the flashes at the earliest delay where at least 6 of the 10 rise the rise needed within 3 frames, halfway within 2, to a top that far above the frame before, without dipping more than a quarter of the rise needed, and fall at least halfway back within 4 frames (a flash lasts 0.1 s; a person reacting stays changed); and no flash rises a quarter as far as the flashes' own at any delay more than 3 frames away. The earliest following parts are used, not the clearest: screen light is the earliest thing that follows a flash. The camera is refused when a later part follows more strongly or a fainter part follows earlier, and the timing must agree with the following delay.
+  - Each refusal says what happened: no flash seen, the flashes at two delays, the flashes uneven, too few flashes at one delay; the wording is the owner's to rule (asked 2026-12-04). "saw too few clear flashes", signed off above, became "saw too few flashes at one delay", as the flashes can be clear yet spread in time.
+  - Known limits, recorded rather than closed: a reaction shaped exactly like a flash (rising and falling within 0.13 s at a fixed delay) by a camera that sees no screen light at all, and a camera seeing only a display that lags its screen file (a TV not in game mode): the display's lag is then measured as picture delay. Wrong rows in the reviewers' simulations fell from 2,633 (round 1) to 877 (round 3), nearly all in the first of these.
+- **The test devices as built (2026-12-04, the architect's, amending the test-device entry above):** the driver writes the test camera's frames through a third device, "MSR Test Camera Feed" (writing into the camera's own device made the recorder see it as used by another app). The delayed test microphone is the VM's system audio, read by a tap and played into BlackHole 2ch after a known relay delay, not a second loopback device: the VM's only output counts as built in, so the calibration tones play. A microphone's true value is its reference run's saved value plus the change in relay delay (only the recorder knows when it aimed its tones); the recording after the calibration checks the absolute line-up. In the `calibration` scenario a refusal fails too, as the recording needs both values; in the fuzz only a wrong value fails. First results: microphones within 0.1 ms of the truth every time; it found a recorder bug at a camera file's start (repeated, then skipped frames) and one wrong camera value under a reaction effect.
+- **Correction (2026-12-04, the architect's):** the entry above says the timing must agree with the following delay; at 08b6dea no check does (round 3 removed the `near` restriction, which carried it). It is restored in round 5 as a check of its own: a camera whose agreed delay is more than a frame from its following delay is refused. Every frame-count threshold that compares frame-time differences is placed between whole frames, as a comparison at exactly one frame was decided by float rounding (a fainter follower one frame earlier: 277 calibrated, 123 refused of 400, by the file's start alone). The test-device entry above records work on the `vm-test-devices` branch, merged into this PR once reviewed; until then it describes that branch.
+- **Picture delay against the screen files (2026-12-04, the architect's, on evidence; rounds 5 and 6):** a camera's picture delay is the median of each flash's time in its picture less the time the earliest screen file shows that flash, as the system audio's delay already was, not less the flash's aimed time. The screen files show a flash 16 to 65 ms after its aimed time, unevenly from flash to flash (the owner's DELL and Wacom, 2026-12-03 20:54 and 21:25), and the VM's test camera, judged picture against picture, showed the saved delays too long by that lag. Against the screens the owner's two runs agree: BRIO 66.7 ms, Osmo 166.7 ms in both (against the aimed times 86/92.3 and 186/198 ms). Search windows, the quiet rise and the following delay stay on the aimed times. A camera with no screen file, or an unreadable one, is not calibrated. Also: a camera whose agreed delay is more than 1.25 frames from its following delay is refused (`flashesAtTwoDelays`); the first followers are those within 1.25 frames of the earliest; a fainter follower may lead the chosen brightness by at most 0.75 frames (was 1: blinks leading by exactly one frame were saved wrong, 40 of 300 in the blink lab, now 0; the owner's recordings lead by at most 7.5 ms). Every such limit sits between the values two frame-timed medians can differ by. Known limit, accepted as quality over coverage: a camera whose rolling shutter reads out over half a frame or more can be refused as `saw the flashes at two delays` (lab: 2,027 of 3,600); none of the owner's cameras shows it. `msr calibrate`'s ready check gains the line "Screen unlocked".
+- **Correction (2026-12-04, the architect's):** the entry above says two following delays differ by whole or half frames and every limit sits between such values. That holds only for aimed times on the recording's ticks; real aimed times are off them, so two brightnesses following different subsets of the flashes differ by any amount (review of 590e83d: 2 of 60 lab runs kept a reaction's delay with a lead of 0.57 to 0.73 frames). The 1.25 and 0.75 frame limits stay, safe against float rounding at any file start; what they are claimed to sit between is reworded, and a test with aimed times off the ticks pins them. Also ruled from that review: a screen file's flash counts only within 0.15 s after its aimed time (a late screen file otherwise shifted a camera's delay unrefused); a camera is refused when the screens' flashes are more than 1.25 frames apart at their median, as which screen it sees is not known; the test devices' truth is additionally bounded by the feed's own delay. The VM branch's recorder fixes, recorded in recorder.md, are: a camera keeps its late frames (`alwaysDiscardsLateVideoFrames` off, reversing the earlier setting: frames waiting while the file's writer was made were lost and ticks repeated), a private aggregate (Core Audio's own, made when `msr` plays a tone) is no audio input, and a held frame is timed no later than its arrival (a screen file otherwise started a tick late).
+- **Correction (2026-12-04, the architect's): the test devices as merged.** The `vm-test-devices` branch is merged into this PR. Its truths differ from the "test devices as built" entry above: a camera's true picture delay is read picture against picture (the camera file's frame showing each feed frame's flash less the screen file's flash), bounded independently by the feed's own frame stamps and by the feed's screenshots; a microphone's truth is the relay delay plus the tap offset measured in each run (the process tap hears the output about 21 ms after it plays, varying per device start), with no reference run; a run whose VM audio shifted mid-run is not judged; and lip sync is checked against macOS's presented flash time (the display link's target time where none is reported, as in the VM), never against the recorder's own files. A screen file's flash counts up to 0.1 s after its aimed time (ruled after the review found 0.15 s let a screen file 0.1 s late calibrate a camera wrong); a screen file late by less than about 0.1 s less its real lag remains a known limit. The rig also found two use-after-free crashes, fixed: the lid watch and the screen-change callback handed macOS an unretained pointer.
+- **The owner's sign-off on the result texts (2026-12-04):** "the texts are OK" for `saw too few flashes at one delay: hold a sheet of white paper in front of it and calibrate again`, `saw the flashes at two delays: keep still, keep a second screen out of view and calibrate again`, `saw the flashes unevenly: keep still and calibrate again`, the slow-camera addition (`; at 24 frames per second it may not calibrate`, the camera's rate to a tenth), `the screens flashed too far apart: calibrate again` and `the screen files show too few flashes: calibrate again`.
+- **Design docs for a new invention (2026-12-04, the owner's):** a design that is a new invention (the calibration rule, the VM test devices) is documented as a brief, human-friendly text of at most 300 lines, then, below a horizontal rule, an appendix with the full technical detail, including the hypotheses put up and how each was proved or disproved and the approaches tried and ruled out, "as a warning to not waste time on them again". This amends `docs/design/README.md`'s "not a narrated history" for such docs: the appendix is the one place they carry history. Written as `docs/design/calibration.md` and `docs/design/vm-test-devices.md`; `vm-test-devices.md` is the authority on the test devices, `end-to-end-tests.md` points to it.
+- **A camera with no screen file (2026-12-04, the owner's):** says `the screen recording failed: calibrate again`, not `no screen recorded to compare with`: a camera is recorded only with a screen (the recording resolution None records neither), so for it no screen file means every screen recording failed. The system audio keeps `no screen recorded to compare with`, true for an audio-only recording. The owner: "OK, better".
+- **The clap test on the screen-file reference (2026-12-04, 15:13 Europe/Berlin, the owner's Mac):** after a calibration in a lit room without paper (BRIO 33 ms, Osmo 167 ms, system audio -33 ms, Osmo microphone 590 ms, Razer 19 ms, BRIO microphone 33 ms; the CalDigit input heard nothing, nothing plugged in), the owner clapped 4 times in a normal recording. The three microphones agree on each clap within 5 to 15 ms. In both camera files the frame-to-frame picture change, measured over the whole picture, peaks in the frame before the hands meet, for the BRIO about a frame before the sound, for the Osmo about half a frame before, at all 4 claps: both cameras are within a frame of the sound. Camera-to-microphone lip sync on the screen-file reference is verified within a frame on the owner's hardware; finer than a frame this method cannot tell. Also from it: the wizard's camera preview is shown from its first frame on, no longer in the format's shape first (the owner saw the Osmo as a tall black box around a wide picture).
+- **The VM rig's eighth round (2026-12-04, the architect's, merged at 87d00bc):** lip sync in the VM is judged against the test camera feed's first screenshot showing the flash (back to back, 68 to 78 ms apart, from 50 ms before to 150 ms after each flashing click), less the sound's played time, with a tolerance of the camera tolerance plus that spacing; the display link's time, 45 to 65 ms earlier than the pixels in the VM, is only logged. A calibration run whose relay stamps slipped more than half a frame does not judge its microphone: accepted, as the evidence is the relay's own stamps, independent of the recorder (every wrong microphone value outside a fault run had slips of 24.6 to 104.6 ms; fault c's 0 to 12.3 ms, still caught). Every planted fault a to g goes red, f and g judged. The host-load gate's busy path fired for real (load about 93, exit 3 after 607 s). Ruled: a fault-free run that is red because the VM's audio failed (silent recording audio, or "too few judged" after a mid-run shift) stays red; it is not counted as "not run", since the rig cannot yet tell a VM audio failure from a recorder losing sound (the recording now logs how many sounds the relay heard and copied, to settle it). Open, the owner's to rule as it loosens a check: camera against screen fails some fault-free runs by about a frame (−100 ms with the camera placement at 0), from the frame tick's placement, the screen file's lag moving between calibration and recording, and the saved delay rounded to frames; proposed: correct by the lag change and allow 2 frames, the strict per-frame placement bound guarding the recorder.
+- **The final review's fixes (2026-12-04, the architect's, on PR #37's top-tier review of 590e83d..b625fd5):** a camera's flashes against the screen files agree within 1.25 frames (`agreementOfCameraFrameTimes`), not one: both sides are on frame ticks, so two delays a frame apart differed by a frame give or take float rounding, and whether they agreed depended on the file's start (a 5/5 split over adjacent frames was refused in about 4 % of starts; no value was wrong). The system audio and the following delay keep one frame, as they compare against times off the ticks. The known limit of a screen file late by under 0.1 s is pinned by a test stating the short value it saves. In the VM: a microphone is skipped for "the VM's audio shifted" only with the rig's own evidence (the relay's stamps slipped, or the tap offset moved or went unheard), else judged; a shifted click in the recording is judged, not skipped (fail closed: the relay does not run during the recording, so nothing there can corroborate); lip sync's window is one-sided (the feed sees the flash late by up to its screenshot spacing, never early) and not judged when that spacing exceeds 0.1 s; a refusal in the fuzz's clean run 0 fails. A screen-change watch that cannot register and an audio relay that cannot find its own process now report it instead of carrying on.
+- **Correction (2026-12-04, the architect's), to "The final review's fixes" above, after the delta review of b625fd5..40cd6a7:** the audio relay does run through the recording after `calibration`, so the reason given for judging a shifted click there was false. The recording now gets the calibration runs' rule: the driver keeps the recording relay's slips and its tap offset after the recording, and a shifted click is skipped as the rig's only on that evidence, else judged (a wrong line-up fails). The rig's evidence for a shift is a slip over 1/60 s or a tap offset moved by more than 1/60 s (or unheard), not by 0.5 ms. The camera's agreement against the screen files is no longer "within 1.25 frames of a member", which chained delays over three adjacent frames (2, 3 and 4 frames agreed 10 of 10): an agreeing group spans at most 1.25 frames from its lowest to its highest member (`spanOfCameraFrameTimes`), so at most two adjacent frames. Ruled for quality over coverage. The owner's Osmo, lamp-lit, faint recording (delays 5, 6, 5, 5, 5, 4, 5, 5, 5, 5 frames) now agrees 9 of 10, its delay unchanged at 166.7 ms. The system audio, the microphones and the following delay keep their windows. A screen watch that cannot register is told as a problem, "Changes of the screens not followed", and the recording goes on.
+- **Rulings on the delta review of 40cd6a7..c19cb47 (2026-12-04, the architect's):** a camera whose two largest agreeing groups are equally large at different delays is not calibrated (`Agreement.ambiguous`; the row reads "saw too few flashes at one delay"): before, sort order kept the lower group, an arbitrary edge. The system audio and the microphones keep their rule. A screen watch that cannot register is told with the audio inputs' call to action: start again and report it, the red line, and the report offer at Stop, as losing screen changes breaks a main use case. In the VM: a relay slip over 1/60 s during the recording alone also skips the recording's click line-up and lip sync as the rig's (the recording now gets the calibration runs' rule fully, counting only the recording's own slips); and when the last calibration run's microphone is skipped on the rig's own evidence, the `calibration` scenario makes up to 2 more calibration runs before the recording, each judged like any other, so a VM audio slip does not leave the recording with nothing to judge. The 1.25-frame and span rules postdate the owner's 15:13 live calibration; live agree counts on them are not yet measured.
+- **Correction (2026-12-04, the architect's), to the rulings above, after the delta review of c19cb47..8c4308b:** two equally large largest camera groups are ambiguous only when their medians lie more than half a frame apart; compared exactly, float rounding at some file starts refused right values of the owner's Osmo shape (one flash a frame early, one a frame late: 9 of 10 at the middle frame). The extra calibration runs are made only when the last run's microphone was skipped for the relay's slips, a shift with the rig's evidence, or a varied relay delay with its sounds heard, and never once the scenario has failed; a relay that copied nothing or a tap that heard nothing still fails as before, as that can be `msr calibrate` playing no tone. This amends the eighth round's "a fault-free run red because the VM's audio failed stays red": such a run still never counts as not run, but no check is dropped and every extra run is judged, so a scenario red only for a rig-skipped last microphone can now go green on an extra run. A marks helper failing after the recording is a failure of the rig's, not a detail line.
+- **The VM rig, after the delta review of 8c4308b..fdec113 (2026-12-04, the architect's):** a calibration run whose relay copied no sound fails the scenario instead of being skipped, as with the marks heard just before it, it can be `msr calibrate` playing no tone. In the `camera` scenario, a repeated or skipped frame fully explained by feed frames the feed's own record says it did not send is the rig's, a detail line, not a failure (the end-to-end run on fdec113 failed on one such frame, 375 of 377 sent, the recorder having done exactly the right thing); anything else stays a failure, and a feed that left more than 2 % of its frames unsent fails as "too few frames sent". The extra calibration runs are one term, "extra run", in the glossary.
+- **Correction (2026-12-04, the architect's), to the entry above, after the delta review of fdec113..691f39d and the end-to-end run on 691f39d:** the 2 % guard on unsent feed frames counts every frame the excuse relies on, those the feed skipped when it fell behind included (it counted only frames sent and missed them); the nth repeat of a frame is the rig's only if the n feed frames after it all went unsent, and a repeat followed by the very frame the feed calls unsent fails. A calibration run whose relay copied no sound is the rig's (a skip, never an extra run) only when that run's system audio file shows the calibration tones, i.e. `msr calibrate` played them and the VM's tap missed them; otherwise it fails (the run on 691f39d: run 5's tap heard nothing).
+- **Correction (2026-12-04, the architect's, final), to the entry above:** a calibration run whose relay copied no sound is always a failure, never the rig's: the only evidence that `msr calibrate` played its tones would be the recorder's own system audio file, and "the rig's" needs the rig's own evidence (the glossary); the rig cannot yet tell a deaf VM tap from a recorder playing no tone, so such a run is red. This rule changed three times on 2026-12-04; it is not reopened without new rig-side evidence. A frame in the camera file showing a feed frame the feed's record says it did not send fails (the file contradicts the record).
+- **CI on a 3-core runner (2026-12-05, the architect's, PR #37):** a calibration run's files are read on a dispatch thread, never on Swift's cooperative pool: reads blocking every pool thread never finished, and CI hung at its 20-minute limit (`msr calibrate` reads one file at a time and never met it). The five simulation suites run serialized together in `Simulations`, holding one pool thread, which revises the PR #34 choice not to serialize the audio delay invariants: on its evidence then they took 294.6 s on CI in parallel; PR #35's FFT fix brought that to 82.0 s, which made serializing affordable; serialized they take 139.9 s on CI, and yielding after each case, that choice's remedy, failed for the new flash signal suite. The cost: the serialized chain sets the CI test run's length (295.9 to 389.7 s). Where tests go: `docs/working-on-this-mac.md`, "Running the tests"; evidence: `docs/troubleshooting.md`.
+- **Each file against the truth (2026-12-05, the owner's, PR #37):** the recording after `calibration` in the VM judges the test camera's file by every flash's feed frame against the feed's stamp less the picture delay (1 ms early to one frame late; a flash whose feed frame the file never shows fails), no longer by the median, and the screen file by its lag behind the feed's screenshots (two frames); the camera's flashes against the screen file's are only reported. Two live calibrations on the owner's Mac showed the screen files lag the aimed flashes by +17 to +57 ms, changing per flash, so comparing two measured files carries a frame of screen capture's noise; against the truth nothing is loosened and the camera check is stricter. Supersedes the open proposal of appendix C, 25 in `docs/design/vm-test-devices.md` (correct by the lag change and allow 2 frames).
+- **Correction (2026-12-05, the architect's, after the delta review of 855bda9), to "Each file against the truth":** only the flashes whose feed frame lies within the camera file's frame counters are judged (the feed runs before and after the recording), at least 3 of them; the screen file's lag counts only the flashes the feed saw while it recorded, and fewer than half of those in it fails, which the removed camera-against-screen line-up used to catch. "Stricter" is nominal: per flash and the median differ only when a repeated or missing frame lands on a flash.
+- **A camera's delay measured on capture times, between frames (2026-12-05, the architect's, on the owner's sign-off of the capture-time and sub-frame designs, PR #37):** a calibration run's recording keeps each video frame's capture time in its manifest (`frameCaptureTimes`, calibration runs only), and calibration measures the cameras and the screen files on those times, not on the ticks that show the frames; a camera's flash is timed where its brightness crossed halfway up, between the frame before and the first frame at least halfway up (`halfwayCrossing`), a screen file's at its first frame halfway up, as its frames jump. Why: a frame waits 0 to 33 ms for its tick, a different wait each run, and it went into the saved delay. Evidence, the owner's Mac, 8 unattended runs each (2026-12-05, 18:19 to 18:29 and 20:55 to 21:06 Europe/Berlin): on ticks the BRIO's saved value flipped between 33 and 67 ms and the Osmo's between 133 and 200 ms, 3 of 16 values refused as "two delays"; the bar set before measuring was the per-run median repeating within 10 ms across runs. On capture times at whole frames it spread 16 ms (BRIO) and 19 ms (Osmo), missing it; between frames (measured offline on the same 8 recordings, a region choice of its own) 5.0 ms (BRIO, 24.5 to 29.5 ms) and 12.5 ms (Osmo, 140.1 to 152.7 ms). The app's own rule is proven by a new live batch against the same bar before ready. Values drop by about half a frame against the tick-timed ones (a frame that jumps all the way up is timed halfway from the frame before): the owner's room fixtures 13 to 23 ms lower, the Osmo of the 20:54 run (`RoomFlashSeries`) now 9 of 10 agreeing, as its delays between frames span more than 1.25 frames. The agreement rules are kept as they are. Known limit, unmeasured: how a frame's exposure time shifts its halfway crossing (estimated at up to about half a frame between a short and a full-frame exposure, not measured).

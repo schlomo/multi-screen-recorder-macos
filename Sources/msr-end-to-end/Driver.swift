@@ -30,6 +30,15 @@ final class Driver {
     private(set) var playbackBreakCount: Int?
     /// The last scenario's failing click spacings pardoned because the player broke (D67).
     private(set) var pardons: [String] = []
+    /// The last scenario's lines about the test camera and the draws it used, for the run log.
+    var details: [String] = []
+    /// The audio relay's tap offset while the recording on full calibration runs (`TapOffset`).
+    var calibratedTapOffset: Double?
+    /// What the recording's relay shows of the VM's audio moving during the recording: its largest slip and its tap
+    /// offset measured after the recording (nil: not heard alike), as a calibration run's (`AudioShift.rigMoved`).
+    var recordingRelay: (slipLargest: Double, tapOffsetAfter: Double?)?
+    /// The run's seed: every draw comes from it (`SeededDraws`).
+    let seed: UInt64
     /// The last scenario's recording, for its review files.
     private var lastRecording: (folder: URL, files: [ListedFile], probed: [String: ProbedFile])?
 
@@ -41,7 +50,8 @@ final class Driver {
     let onThisMac: Bool
     var appearances: [Appearance] { Appearance.taken(inThrowawayVM: inThrowawayVM) }
 
-    init(app: URL, scratch: URL, restorer: Restorer, media: Media, inThrowawayVM: Bool, onThisMac: Bool = false) throws {
+    init(app: URL, scratch: URL, restorer: Restorer, media: Media, inThrowawayVM: Bool, onThisMac: Bool = false, seed: UInt64 = 0) throws {
+        self.seed = seed
         self.inThrowawayVM = inThrowawayVM
         self.onThisMac = onThisMac
         msr = app.appending(path: "Contents/MacOS/msr")
@@ -123,6 +133,7 @@ final class Driver {
         playbackBreaks = nil
         playbackBreakCount = nil
         pardons = []
+        details = []
         lastRecording = nil
         let folder = scratch.appending(path: scenario.name)
         try? FileManager.default.removeItem(at: folder)
@@ -142,6 +153,54 @@ final class Driver {
             try CoreAudioDevices.setDefaultDevice(input: true, uid: Machine.loopbackUID)
             tone = try TonePlayer(deviceUID: Machine.loopbackUID)
             try tone?.start()
+        }
+
+        var draws = SeededDraws(seed: seed, stream: scenario.name)
+        var calibrated: Calibrated?
+        if let calibrates = scenario.calibrates {
+            let outcome = try calibrationRuns(scenario, calibrates, home: home, logs: logs, draws: &draws)
+            details += outcome.details
+            if case .fuzz = calibrates { return outcome.failures }
+            guard outcome.failures.isEmpty, let measured = outcome.calibrated else { return outcome.failures }
+            calibrated = measured
+        }
+        var feed: TestCameraFeed?
+        var takeover: CameraTakeover?
+        var relay: AudioRelay?
+        var soundsBeforeRecording = (heard: 0, copied: 0)
+        var marksAfterFailure: String?
+        var flashes: ChildProcess?
+        defer {
+            flashes.map { $0.signal(SIGTERM); _ = $0.wait(seconds: 5); try? restorer.ended($0) }
+            relay?.stop()
+            takeover?.stop()
+            feed?.stop()
+        }
+        if let held = scenario.feedsCameraHeld {
+            feed = try TestCameraFeed(feedDelay: calibrated?.run.feedDelay ?? draws.rounded(in: EndToEndValues.feedDelays), holding: held)
+            feed?.start()
+        }
+        if let calibrated {
+            relay = try AudioRelay(delay: calibrated.run.relayDelay, effect: calibrated.run.microphone, seed: seed)
+            try relay?.start()
+            recordingRelay = nil
+            self.calibratedTapOffset = try relay.flatMap { try relayTapOffset($0, logs: logs, name: "marks-recording") }
+            soundsBeforeRecording = (relay?.onsets.count ?? 0, relay?.copies.count ?? 0)
+            relay?.resetSlips()
+            let helper = try ChildProcess(executable: ownExecutable, arguments: ["flash"], environment: ProcessInfo.processInfo.environment,
+                                          standardOutput: logs.appending(path: "flash.out"), standardError: logs.appending(path: "flash.err"))
+            try restorer.started(helper, stopSignal: SIGTERM)
+            flashes = helper
+            // The feed's screenshots back to back around each flash's click, so lip sync's physical offset is precise;
+            // only those, as back to back starves the VM's audio.
+            let toneDeadline = Date().addingTimeInterval(10)
+            var toneStart: Double?
+            while toneStart == nil {
+                toneStart = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "").toneStart
+                guard toneStart != nil || Date() < toneDeadline else { throw DriverError("the flash helper told no tone start within 10 s (flash.out)") }
+                if toneStart == nil { try interruption.sleep(until: Date().addingTimeInterval(0.05)) }
+            }
+            feed?.screenshotsDense(around: (0..<300).map { toneStart! + Double($0) * EndToEndValues.flashPeriod })
         }
 
         var environment = ProcessInfo.processInfo.environment
@@ -169,8 +228,22 @@ final class Driver {
         }
         let begun = Date()
         var happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)] = []
+        var cameraActions: [(asked: Date, done: Date, action: CameraAction)] = []
         for (at, event) in scenario.events {
             try interruption.sleep(until: begun.addingTimeInterval(at))
+            if case .camera(let action) = event {
+                guard let feed else { throw DriverError("\(scenario.name): a camera action, but the driver does not feed the test camera") }
+                let asked = Date()
+                switch action {
+                case .stall(let seconds): feed.stall(for: seconds)
+                case .holdBack(let seconds): feed.holdBack(for: seconds)
+                case .vanish(let request): try feed.vanish(request)
+                case .turn(let holding): feed.hold(holding)
+                case .takeOver: takeover = try CameraTakeover()
+                }
+                cameraActions.append((asked, Date(), action))
+                continue
+            }
             let watch = ScreenWatch()
             defer { watch.stop() }
             let asked = Date()
@@ -190,6 +263,8 @@ final class Driver {
                 uuid = screen.uuid
                 try VirtualScreenHelper.requestModeSwitch(screen.process, to: size)
                 done = Date()
+            case .camera:
+                continue
             case .disconnectScreen(let serialNumber):
                 guard let screen = screens.removeValue(forKey: serialNumber) else {
                     throw DriverError("\(scenario.name): no virtual screen \(serialNumber) to disconnect")
@@ -219,13 +294,55 @@ final class Driver {
             return ["msr record did not end within 60 s of its stop"]
         }
         disconnectAllScreens()
+        takeover?.stop()
+        takeover = nil
+        if let helper = flashes {
+            helper.signal(SIGTERM)
+            _ = helper.wait(seconds: 5)
+            try? restorer.ended(helper)
+            flashes = nil
+        }
+        if let relay {
+            // Tells a VM that played nothing apart from a recording that lost what was played.
+            details.append("the audio relay heard \(relay.onsets.count - soundsBeforeRecording.heard) sounds and copied \(relay.copies.count - soundsBeforeRecording.copied) during the recording")
+            // Only the recording's own slips, read before the marks that follow it play.
+            let slips = relay.slips
+            var tapOffsetAfter: Double?
+            do {
+                tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-recording-after")
+            } catch {
+                try interruption.check()
+                // No rig evidence, but a failure told, and the run goes on to its assertions: the tap offset counts as unmoved.
+                tapOffsetAfter = calibratedTapOffset
+                marksAfterFailure = "the rig's: the marks after the recording failed: \(error)"
+            }
+            recordingRelay = (slips.largest, tapOffsetAfter)
+            let sounds = relay.onsets.dropFirst(soundsBeforeRecording.heard)
+            let measured = RelayDelay.measure(onsets: Array(sounds), copies: Array(relay.copies.dropFirst(soundsBeforeRecording.heard).prefix(sounds.count)))
+            details.append(String(format: "the audio relay's time stamps slipped %d times during the recording, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
+                                  slips.count, slips.largest * 1000, measured.spread * 1000,
+                                  marksAfterFailure.map { _ in "unmeasured (the marks failed), counted as no evidence" }
+                                      ?? tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"))
+        }
+        relay?.stop()
+        relay = nil
+        var unsent: Set<Int> = []
+        let stoppedFeed = feed
+        if let fed = feed {
+            fed.stop()
+            unsent = fed.unsent
+            details.append(String(format: "test camera: feed delay %.3f s (seed %llu), %d of %d feed frames sent", fed.feedDelay, seed, fed.sent, fed.feedFrameNumbers))
+            feed = nil
+        }
         tone?.stop()
         playbackBreaks = tone?.breaks()
         playbackBreakCount = tone?.breakCount
         tone = nil
 
         var failures = try assertions(scenario, recorder: recorder, output: output, logs: logs, ownScreenCount: ownScreenCount,
-                                      happened: happened, stoppedAt: stoppedAt)
+                                      happened: happened, cameraActions: cameraActions, stoppedAt: stoppedAt, calibrated: calibrated,
+                                      unsent: unsent, feed: stoppedFeed)
+        if let marksAfterFailure { failures.append(marksAfterFailure) }
         if let recording = lastRecording {
             do {
                 try Review(scratch: scratch, scenario: scenario.name, media: media)
@@ -308,7 +425,9 @@ final class Driver {
 
     private func assertions(
         _ scenario: Scenario, recorder: ChildProcess, output: URL, logs: URL, ownScreenCount: Int,
-        happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)], stoppedAt: Date
+        happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)],
+        cameraActions: [(asked: Date, done: Date, action: CameraAction)], stoppedAt: Date, calibrated: Calibrated?,
+        unsent: Set<Int>, feed: TestCameraFeed?
     ) throws -> [String] {
         var failures: [String] = []
         let expectedExit: ChildProcess.ExitStatus = scenario.stop == .kill ? .signalled(SIGKILL) : .exited(0)
@@ -339,7 +458,29 @@ final class Driver {
                           event: $0.event, screenUUID: $0.uuid)
         }
         let virtual = Scenario.virtualScreenExpectation(changes)
-        let stopped = scenario.stop == .duration ? scenario.stopAt : seconds(stoppedAt)
+        let latestStart = EndToEndValues.latestCommonStart + EndToEndValues.timeTolerance
+        var cameras: [CameraExpectation] = []
+        if scenario.settings.cameraMode != "none" {
+            if let held = scenario.feedsCameraHeld {
+                var fed = CameraExpectation.fed(
+                    startsHeld: held, actions: cameraActions.map { (ChangeTimes(asked: seconds($0.asked), done: seconds($0.done)), $0.action) },
+                    latestStart: latestStart, tolerance: EndToEndValues.timeTolerance)
+                fed.pictureDelay = calibrated?.pictureDelay
+                cameras.append(fed)
+            } else {
+                cameras.append(.whole(TestCameraProtocol.camera, latestStart: latestStart))
+            }
+            if scenario.settings.cameraMode == "all-cameras" { cameras.append(.whole(TestCameraProtocol.virtualCamera, latestStart: latestStart)) }
+        }
+        let stopped: Double
+        if scenario.stop == .duration {
+            guard let byItsDuration = scenario.stoppedByItsDuration(manifest: manifest) else {
+                return failures + ["recording.json lists no file, so the stop by the duration is not known"]
+            }
+            stopped = byItsDuration
+        } else {
+            stopped = seconds(stoppedAt)
+        }
         let expectation = ManifestExpectation(
             app: "Multi Screen Recorder \(version)", settings: scenario.settings,
             ending: scenario.stop == .kill ? .killed(at: stopped) : .finalized, stoppedAt: stopped,
@@ -349,8 +490,10 @@ final class Driver {
             virtualScreenFiles: virtual.files, virtualScreenEvents: virtual.events,
             playedAudioInputs: scenario.playsTone
                 ? [.init(name: Machine.loopbackName, uid: Machine.loopbackUID, channels: 2)] : [],
+            cameras: cameras,
             timeTolerance: EndToEndValues.timeTolerance, finalizeAllowance: EndToEndValues.finalizeAllowance,
-            settleTime: EndToEndValues.settleTime, firstFrameLimit: EndToEndValues.firstFrameLimit)
+            settleTime: EndToEndValues.settleTime, firstFrameLimit: EndToEndValues.firstFrameLimit,
+            latestCommonStart: EndToEndValues.latestCommonStart)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         let check = ManifestCheck(manifest: manifest, folder: names, expectation: expectation)
         eventWindows = changes.enumerated().map { index, change in
@@ -394,8 +537,22 @@ final class Driver {
             }
         }
         lastRecording = (folder, check.files, probed)
+        if scenario.checksCameraCounter {
+            for file in check.files {
+                guard case .camera(TestCameraProtocol.camera.uniqueID, _, let size, _) = file.source, size.count == 2 else { continue }
+                let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: size[0], height: size[1]))
+                let blocks = try media.strip(folder.appending(path: file.name), crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
+                let found = FrameCounter.check(blocks.map(FrameCounter.read), file: file.name, unsent: unsent)
+                failures += found.failures
+                details += found.rig
+            }
+            if let feed, let tooFew = FrameCounter.tooFewSent(unsent: unsent.count, of: feed.feedFrameNumbers) { failures.append(tooFew) }
+        }
         if scenario.playsTone {
             failures += try toneFailures(check.files, probed: probed, folder: folder)
+        }
+        if let calibrated {
+            failures += try lineUpFailures(check.files, folder: folder, logs: logs, calibrated: calibrated, feed: feed)
         }
         return failures
     }
@@ -436,6 +593,7 @@ final class Driver {
         case .connectScreen(let spec): "the connect of \(spec.name) (virtual screen \(spec.serialNumber))"
         case .switchScreenMode(let serialNumber, let size): "the mode switch of virtual screen \(serialNumber) to \(size)"
         case .disconnectScreen(let serialNumber): "the disconnect of virtual screen \(serialNumber)"
+        case .camera(let action): "the test camera's \(action)"
         }
     }
 

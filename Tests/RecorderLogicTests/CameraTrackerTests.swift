@@ -494,6 +494,24 @@ import Testing
         #expect(starts(cameras.due(at: 21 * second)) == ["A"])
     }
 
+    /// The built-in camera of a laptop whose lid is closed is left out as a suspended one is: its file ends with no
+    /// event and no problem; with the lid open it starts again after the settle time.
+    @Test func aLidClosedLeavesTheBuiltInCameraOutAndTheOpenLidBringsItBack() {
+        var closed = Self.builtIn
+        closed.isLidClosed = true
+        #expect(!CameraTracker.records(closed, settings: .defaults))
+        var cameras = tracker()
+        _ = cameras.begin([Self.builtIn], at: 0)
+        let off = cameras.observe([closed], at: 10 * second)
+        #expect(off.actions == [.stop(uniqueID: "A")])
+        #expect(off.events.isEmpty)
+        #expect(cameras.sources.first?.state == .notRecorded)
+        #expect(cameras.observe([Self.builtIn], at: 20 * second) == CameraTracker.Step())
+        #expect(starts(cameras.due(at: 21 * second)) == ["A"])
+        var closedAtStart = tracker()
+        #expect(closedAtStart.begin([closed], at: 0) == CameraTracker.Step())
+    }
+
     /// A camera another app uses keeps its active format, fitted into the camera's box (D74).
     @Test func aCameraRunningElsewhereIsRecordedInItsActiveFormatUnchanged() {
         var cameras = tracker()

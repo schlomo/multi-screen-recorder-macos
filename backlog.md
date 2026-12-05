@@ -2,14 +2,52 @@
 
 ## Next session starts here
 
+**PR #37 (item 22, branch `camera-calibration`), state on 2026-12-05
+(Europe/Berlin):** built and reviewed (one top-tier review of
+590e83d..b625fd5, seven delta rounds, their rulings in the decisions
+log; then seven delta reviews of the CI fixes and their docs,
+16f97ec..535936d), marked ready for the owner. Read
+[docs/design/calibration.md](docs/design/calibration.md) and
+[docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first.
+CI hung on GitHub's 3-core runner from 016ae1f on: calibration file
+reads blocked every thread of the cooperative pool, now on a dispatch
+thread (`docs/troubleshooting.md`, "Calibration file reads hold the
+cooperative pool on CI"), and the simulation suites run serialized in
+`Simulations` (decisions log, "CI on a 3-core runner"); CI green on
+577afd5 and 2e765b4 (runs 47460931065, 47464109483); the full
+end-to-end suite 15 of 15 on 2e765b4. At f735932 it was 14 of 15,
+`calibration` red because run 0's relay copied no sound (the system
+audio file shows all 10 tones where aimed, but the VM's BlackHole ran
+neither way: the relay copied nothing into it and the recorder's
+BlackHole input delivered no buffer, "no audio started"; fail closed
+by ruling). On 2026-12-05 the owner ruled "each file against the
+truth" (decisions log): the recording's camera file judged by every
+flash's feed frame against its stamp, the camera against the screen
+only reported; with it `scripts/test-with-snapshots` keeps CI's hang
+diagnostic for good. Two live `msr --debug calibrate --unattended`
+runs on the owner's Mac (17:19 and 17:21 Europe/Berlin, build
+8c63e33): Osmo camera 167 ms both, BRIO camera 67 then 33 ms (its
+delay near half a frame between the two), Razer 19 ms, BRIO mic
+33 ms, system audio −32/−34 ms; the Osmo mic 579 ms, then refused: its
+tones slid 659 → 576 ms over 12 s (the recorder's drift correction
+−0.5 ms, so the device's own settling [CONJECTURE]). Next: three more
+live runs a few minutes apart to see whether such settling repeats,
+then a design for the owner (no device-specific code, the owner: "the
+app should be flexible for this kind of problems"): a source whose
+tones slide steadily gets more flashes and tones, up to a limit, and
+only its settled last ten are judged; and whether recordings need the
+same. Then the end-to-end suite on the new head. Also open: why the
+VM's BlackHole sometimes stalls both ways (rig, not recorder: a VM
+audio engine issue to chase with the relay's heard and copied counts).
+
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are
 starting to hurt the main and regular use cases"). PR #35, the first
 simplification PR, is merged (see "Done (recent)"). Next: the cuts
 the owner picks from the main use cases (below); item 4's rest folds
 in. The owner's lid close slept the Mac on 2026-11-27, also without
-recording, unlike before (see "In flight"). Item 22 is
-deferred; item 51 follows the simplification unless GitHub's outages
+recording, unlike before (see "In flight"). Item 22 is in
+flight again (D94); item 51 follows the simplification unless GitHub's outages
 block PRs again.
 
 Main use cases (the owner, 2026-11-26), to stay simple and always work:
@@ -57,6 +95,22 @@ Still open from D34: what AGC does and whether it is on in auto mode;
 2026-11-15).
 
 ## In flight
+
+- **Item 22, A/V sync by measured delays** (D94, revived by the owner
+  2026-12-02, branch `camera-calibration`): a calibration run measures
+  each camera's picture delay against the screen files' flashes (16
+  to 65 ms after the aimed times on the owner's screens), each
+  microphone's audio input delay against the calibration tones' aimed
+  times, and the system audio's delay against the screen files'
+  flashes; a calibrated camera's frames and a calibrated
+  input's or the system audio's sound are shifted in their files, the
+  guide track's zero stays the earliest input (D80), every file starts
+  at the common start and ends at the stop moment, and start cues
+  confirm each recorded screen (D94, amended 2026-12-03). A laptop's
+  own camera is calibrated by the screen's reflection. What is left on
+  the PR: see "Next session starts here". The end-to-end tests with a
+  camera are built (the VM test devices: a camera extension and an
+  audio relay in the tart VM).
 
 - **The lid close sleeps the Mac** (the owner, 2026-11-27): closing
   the lid with external screens now sleeps it briefly and locks it,
@@ -603,37 +657,14 @@ Still open from D34: what AGC does and whether it is on in auto mode;
    screen, so an undock starts a new system audio file.
    The probe and its stacks were in the session's scratchpad (`probe/`).
 
+57. **Audio stall detection while recording** (found in PR #37's
+   review, 2026-12-03): a microphone or the system audio whose capture
+   stops delivering, without ending, is noticed only at Stop (an
+   `audio input gap` event); nobody is told while recording, and the
+   recording still ends `ok`. Cameras have this (`camera stalled`).
+   Wanted: the same for audio, told as a problem while recording.
+
 ## Deliberately deferred
-
-- **Item 22, A/V sync of cameras from claps** (deferred by the owner,
-  2026-11-26, for the simplification). Revive when picture sync is the
-  top complaint. The item as it stood:
-
-  22. **A/V sync, cameras** (the owner, 2026-11-23: "Noticeable lip
-     sync is my goal"; claps "something we encourage without requiring
-     them"; a Calibrate button "highlight[ed] if recommended and ...
-     muted if we think it's not needed"). The architect's design, agreed
-     in general by the owner, to be signed off as text before building:
-     a camera's picture delay is measured from claps (the sound's onset
-     in the reference microphone, then the frame where each camera's
-     motion burst stops), watched all the time at about 0.03 % of a core
-     per camera; a value is stored per camera and format with its date
-     only once 3 claps agree within a frame; it is applied as a fixed
-     shift per camera file at its start (never inside a running file),
-     a value measured mid-file applies to the next file and to this
-     file's clip in the timeline file; a camera without a value is "not
-     measured" and not shifted. A Calibrate button guides "clap 3 times
-     where all cameras see you", highlighted when a recorded camera has
-     no value or an uncertain one (format, orientation, frame rate
-     changed, or old). Later in it: a flash on the screen plus a sound
-     (measured 2026-11-23, 10 of 10 events seen by every camera in an
-     empty room; a button, never automatic: calls, audiences).
-     Evidence 2026-11-23: picture later than the Razer's sound by about
-     +25 ms (BRIO) and +125 ms (Osmo) by a clap, +31 and +164 ms by the
-     flash; content without claps (motion against sound) fails, chance
-     level; lip analysis with Vision promising but fragile and 14 % of a
-     core, deferred. Tolerance: ITU-R BT.1359, sound at most 45 ms early
-     or 125 ms late. With item 39 if both touch the source rows.
 
 - **A true-peak guide limiter** (low-pass plus lookahead; the
   analysis of 2026-11-23): the AAC encoder overshoots the soft limiter
@@ -681,7 +712,15 @@ Still open from D34: what AGC does and whether it is on in auto mode;
   polls every 10 ms and offers no event to deliver on, so the fix is a
   change to the feed itself. Revisit the first time it fails on CI, or
   with any change to the guide track feed: signal on arrival instead
-  of polling.
+  of polling. That trigger fired twice: in PR #34 (run 45784134449,
+  after 264 s) and in PR #37 (runs 47455961578 and 47458521231, after
+  156.6 s and 104.5 s), each time while simulation suites held the
+  cooperative pool. Re-deferred on 2026-12-05 (the architect's): with
+  the simulation suites serialized in `Simulations` it passed after
+  38.1 s, while tests outside the serialized suites took a median of
+  37.1 s in that run (run 47460931065). New trigger: revisit when it fails on CI while
+  `Simulations` holds one thread at most (as on every run since
+  577afd5), or with any change to the guide track feed.
 
 - **A new app name.** With audio only (queued item 1a) "Multi Screen
   Recorder" can be a misnomer; the owner accepts that (2026-11-16):
@@ -954,10 +993,6 @@ Still open from D34: what AGC does and whether it is on in auto mode;
   the problem report form, the contributor clause. Reviews: one top
   tier, three delta rounds. Leftovers, kept here until they land:
   - `Recorder.stopping` is never emptied (harmless; item 4).
-  - Test harness: on GitHub's runner a 150 ms delayed task ran 13 s
-    late, likely `Process.waitUntilExit()` in `CommandTests` holding
-    the cooperative pool [CONJECTURE]; move those waits off the pool
-    (item 4).
   - The live telling of display and audio failures in `Recorder` has
     no unit test (`Recorder` is not built in any test); verified only
     live (item 4's `DisplayCapture` stand-in).

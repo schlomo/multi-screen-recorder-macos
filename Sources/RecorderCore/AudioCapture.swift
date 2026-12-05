@@ -194,6 +194,12 @@ final class AudioCapture: @unchecked Sendable {
         /// Everything not taken by the writer yet, gathered samples included.
         var waitingSamples: Int64 { waiting.reduce(gatheredSamples) { $0 + $1.chunk.count } }
 
+        /// The end of everything given to the file, written or waiting, in samples from its first tick.
+        var end: Int64 {
+            if !gathered.isEmpty { return gatheredPosition + gatheredSamples }
+            return waiting.last.map { $0.position + $0.chunk.count } ?? written
+        }
+
         /// Samples join the gathered ones, which they follow without a gap.
         mutating func gather(_ channels: [[Float]], at position: Int64) {
             if gathered.isEmpty {
@@ -208,6 +214,20 @@ final class AudioCapture: @unchecked Sendable {
         mutating func addSilence(_ count: Int64, at position: Int64) {
             closeGathered()
             waiting.append((.silence(count), position))
+        }
+
+        /// How many samples the file's audio ends before `endsAt`; 0 when it does not.
+        func shortfall(to endsAt: Int64) -> Int64 { max(0, endsAt - end) }
+
+        /// Pads with silence up to `endsAt` in chunks of at most `stopPaddingChunk`, when the file's audio ends within
+        /// `noAudioTime` of it. Beyond that its capture delivered nothing for that long while running (a delivered
+        /// silence of that length would have ended the file): it is not padded.
+        mutating func padSilence(to endsAt: Int64) {
+            let rate = Int64(RecorderValues.audioSampleRate)
+            let longest = RecorderValues.noAudioTime.nanoseconds * rate / 1_000_000_000
+            let chunk = RecorderValues.stopPaddingChunk.nanoseconds * rate / 1_000_000_000
+            guard shortfall(to: endsAt) <= longest else { return }
+            while endsAt > end { addSilence(min(chunk, endsAt - end), at: end) }
         }
 
         /// The gathered samples wait for the writer as one append.
@@ -237,12 +257,28 @@ final class AudioCapture: @unchecked Sendable {
         }
     }
 
+    /// This capture as a source the common start waits for (D94), and the start once decided.
+    private let gateSource: Int?
+    private var commonStart: Int64?
+    /// How late its sound comes by its calibration (D94), in nanoseconds: its audio is placed that much earlier, so its
+    /// file starts with the sound of the common start; 0 when not calibrated.
+    private let calibratedDelayNanoseconds: Int64
+    /// Its calibration's delay in seconds, listed in `recording.json` as `audioInputDelay` or, for the system audio,
+    /// `systemAudioDelay`; nil when not calibrated.
+    private let calibratedDelay: Double?
+    /// Where its files end once the recording stops: the stop moment, on the shared clock.
+    private var endAt: Int64?
+    /// The audio to place, as it came while the common start was not decided, its latest second.
+    private var held: [(channels: [[Float]], time: Int64, appliedBefore: Double, applied: Double)] = []
+    private static let heldBeforeStart = RecorderValues.audioHeldBeforeTheCommonStart.nanoseconds
+
     init(
         id: AudioTracker.SourceID, number: Int, name: String, source: any AudioBufferSource, context: RecordingContext,
         guides: GuideTrackFeed, reports: AudioCaptureReports,
         drainTimeout: Duration = .seconds(RecorderValues.audioWaitBoundSeconds),
         now: (@Sendable () -> Int64)? = nil,
         inputVolume: (@Sendable () -> Double?)? = nil,
+        calibratedDelay: Double? = nil,
         delays: AudioDelayFeed? = nil,
         makeWriter: MakeWriter? = nil
     ) {
@@ -262,6 +298,9 @@ final class AudioCapture: @unchecked Sendable {
         noAudio = id == .systemAudio ? nil : .recording()
         self.makeWriter = makeWriter ?? Self.audioFileWriter(timecode: context.timecode)
         queue = DispatchQueue(label: "msr.audio.\(number)", qos: .userInteractive)
+        gateSource = context.startGate.expect()
+        self.calibratedDelay = calibratedDelay
+        calibratedDelayNanoseconds = Int64(((calibratedDelay ?? 0) * 1_000_000_000).rounded())
     }
 
     /// The writer of a recording: an `AudioFileWriter`. A function, not a
@@ -283,9 +322,21 @@ final class AudioCapture: @unchecked Sendable {
             })
     }
 
+    /// The recording's stop moment, told as Stop is pressed: no audio at or after it is placed, and a file ending
+    /// before the capture stops ends there too (D94).
+    func stopping(at endAt: Int64) {
+        queue.sync { self.endAt = endAt }
+    }
+
     /// Stops the capture at the recorder's request and finalizes its file;
-    /// returns once every file's end was reported.
-    func stop() async {
+    /// returns once every file's end was reported. With `endAt`, the recording's stop moment, its file ends there: a
+    /// calibrated input runs on until its sound of that moment came (D94).
+    func stop(endAt: Int64? = nil) async {
+        if let endAt {
+            stopping(at: endAt)
+            let waiting = endAt + calibratedDelayNanoseconds + RecorderValues.audioEndMargin.nanoseconds - now()
+            if waiting > 0 { try? await Task.sleep(for: .nanoseconds(waiting)) }
+        }
         await source.stop()
         let tasks = queue.sync { () -> [Task<Void, Never>] in
             // A capture that ended by itself already kept or dropped its tail.
@@ -293,8 +344,9 @@ final class AudioCapture: @unchecked Sendable {
                 isEnding = true
                 flushCorrection()
             }
-            finishFile()
+            finishFile(isPaddedToTheStopMoment: true)
             leaveGuide()
+            context.startGate.withdraw(gateSource, at: now())
             return finishing
         }
         for task in tasks { await task.value }
@@ -309,6 +361,7 @@ final class AudioCapture: @unchecked Sendable {
         if keepTail { flushCorrection() }
         finishFile(endedByFailedCapture: reason.isFailure)
         leaveGuide()
+        context.startGate.withdraw(gateSource, at: now())
         let tasks = finishing
         let reports = reports
         Task {
@@ -370,14 +423,17 @@ final class AudioCapture: @unchecked Sendable {
     /// an audio input's only from its sound on, and its no audio ends the file.
     private func take(_ corrected: ClockDriftCorrection.CorrectedAudio) {
         let channels = corrected.channels
+        let soundTime = corrected.time - calibratedDelayNanoseconds
         joinGuide(channelCount: channels.count)
-        guides.receive(channels, from: label, to: guide, at: corrected.time)
-        if case .input(let uid) = id { delays?.receive(channels, from: uid, at: corrected.time) }
+        guides.receive(channels, from: label, to: guide, at: soundTime)
+        if case .input(let uid) = id { delays?.receive(channels, from: uid, at: soundTime) }
+        // Silence counts as delivered: an input without audio does not hold back the common start.
+        _ = context.startGate.start(delivered: gateSource, at: now())
         guard var detector = noAudio else {
-            _ = place(channels, at: corrected.time, appliedBefore: corrected.appliedAtStart, applied: corrected.applied)
+            _ = place(channels, at: soundTime, appliedBefore: corrected.appliedAtStart, applied: corrected.applied)
             return
         }
-        let time = { (frame: Int) in corrected.time + Int64(frame) * 1_000_000_000 / Int64(RecorderValues.audioSampleRate) }
+        let time = { (frame: Int) in soundTime + Int64(frame) * 1_000_000_000 / Int64(RecorderValues.audioSampleRate) }
         // The correction's tail comes through here while the capture ends.
         let wasEnding = isEnding
         // A file that ended for another reason than no audio sends the rest of the chunk through the detector again.
@@ -386,7 +442,8 @@ final class AudioCapture: @unchecked Sendable {
             let rest = offset == 0 ? channels : channels.map { Array($0[offset...]) }
             // A step that ended the file is the first of its pass: the detector starts the pass again from here.
             let beforePass = detector
-            for step in detector.steps(for: rest, isPlacing: timeline != nil) {
+            // Audio held until the common start is placed, so its pauses are kept as in a file.
+            for step in detector.steps(for: rest, isPlacing: timeline != nil || !held.isEmpty) {
                 // A failure while placing ended the capture.
                 guard isEnding == wasEnding else { break chunk }
                 switch step {
@@ -405,9 +462,12 @@ final class AudioCapture: @unchecked Sendable {
                     }
                 case .noAudioStarted(let frame):
                     finishFile()
+                    // The recording ended before it (D94).
+                    guard endAt.map({ time(offset + frame) < $0 }) ?? true else { continue }
                     reports.event(RecordingEvent(at: time(offset + frame), event: .noAudioStarted, audioSource: name))
                     reports.noAudio(true)
                 case .noAudioStopped(let frame):
+                    guard endAt.map({ time(offset + frame) < $0 }) ?? true else { continue }
                     reports.event(RecordingEvent(at: time(offset + frame), event: .noAudioStopped, audioSource: name))
                     reports.noAudio(false)
                 }
@@ -422,6 +482,23 @@ final class AudioCapture: @unchecked Sendable {
     /// was not placed: an audio input starts its next file only with sound,
     /// which its detector decides (D69); the system audio starts it here.
     private func place(_ channels: [[Float]], at time: Int64, appliedBefore: Double, applied: Double) -> Bool {
+        if let endAt, time >= endAt { return true }
+        guard let start = context.startGate.start(delivered: gateSource, at: now()) else {
+            held.append((channels, time, appliedBefore, applied))
+            held.removeAll { $0.time < time - Self.heldBeforeStart }
+            return true
+        }
+        if commonStart == nil {
+            // Nothing is placed before the common start (D94): the audio held so far is placed from it on.
+            commonStart = start
+            let replay = held
+            held = []
+            for audio in replay { _ = placeFromStart(audio.channels, at: audio.time, appliedBefore: audio.appliedBefore, applied: audio.applied) }
+        }
+        return placeFromStart(channels, at: time, appliedBefore: appliedBefore, applied: applied)
+    }
+
+    private func placeFromStart(_ channels: [[Float]], at time: Int64, appliedBefore: Double, applied: Double) -> Bool {
         let count = channels[0].count
         let startsNextHere = noAudio == nil
         // A file starting here counts the correction from this audio's
@@ -442,6 +519,13 @@ final class AudioCapture: @unchecked Sendable {
         fileApplied.end = applied
         guard case .write(let silence, let firstSample, let position) = placement.action else { return true }
         if open == nil {
+            // No file starts for sound at or after the stop moment, nor at a first tick at or after it, though a file
+            // starts with the zeros before its sound.
+            if let endAt {
+                let sound = channels.compactMap { $0.firstIndex { $0 != 0 } }.min()
+                guard let sound, time + Int64(sound) * 1_000_000_000 / Int64(RecorderValues.audioSampleRate) < endAt,
+                      TickGrid.recording.time(ofTick: timeline!.firstTick!) < endAt else { return true }
+            }
             guard openFile(firstTick: timeline!.firstTick!) else { return true }
         }
         if silence > 0 { open!.addSilence(silence, at: position - silence) }
@@ -451,7 +535,7 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     private func startTimeline(channelCount: Int, appliedBefore: Double) {
-        timeline = AudioFileTimeline()
+        timeline = AudioFileTimeline(notBefore: commonStart ?? 0)
         self.channelCount = channelCount
         fileApplied = (appliedBefore, appliedBefore)
     }
@@ -509,6 +593,7 @@ final class AudioCapture: @unchecked Sendable {
                 channels: description.channels, start: TickGrid.recording.seconds(ofTick: firstTick),
                 timecode: context.timecode.text(ofTick: firstTick))
             entry.inputVolume = inputVolume?().map(InputVolumeChanges.rounded)
+            if id == .systemAudio { entry.systemAudioDelay = calibratedDelay } else { entry.audioInputDelay = calibratedDelay }
             open = OpenFile(writer: writer, entry: entry)
             reports.fileStarted(entry)
             return true
@@ -520,8 +605,9 @@ final class AudioCapture: @unchecked Sendable {
 
     /// Ends the current file, if any: the samples still waiting are written
     /// for at most the drain timeout, then it is finalized. Its end counts
-    /// only what the writer took; the rest is lost (`lostSamples`).
-    private func finishFile(endedByFailedCapture: Bool = false) {
+    /// only what the writer took; the rest is lost (`lostSamples`). Ended by Stop, a file whose audio ends before the
+    /// stop moment is padded with silence up to it (D94).
+    private func finishFile(endedByFailedCapture: Bool = false, isPaddedToTheStopMoment: Bool = false) {
         let fileCorrection = fileApplied.end - fileApplied.start
         let clockDriftPpm = correction.status.clockDriftPpm
         timeline = nil
@@ -531,20 +617,35 @@ final class AudioCapture: @unchecked Sendable {
         let drainTimeout = drainTimeout
         let name = name
         let folder = context.folder
+        // A file still being written at the stop moment ends there, whatever came after it.
+        let endAt = endAt
+        let endsAt = endAt.map { Int64(((Double($0) / 1e9 - file.entry.start) * Double(RecorderValues.audioSampleRate)).rounded()) }
         finishing.append(Task {
             // No longer open: only this task uses the writer from here on.
             var file = file
+            if isPaddedToTheStopMoment, let endsAt, let endAt {
+                let rate = Double(RecorderValues.audioSampleRate)
+                let missing = file.shortfall(to: endsAt)
+                // Told like a gap in the middle: at its end, the stop moment, its length the shortfall.
+                if Double(missing) / rate > Double(RecorderValues.audioGapTolerance.nanoseconds) / 1e9 {
+                    var event = RecordingEvent(at: endAt, event: .audioInputGap, audioSource: name)
+                    event.length = (Double(missing) / rate * 1000).rounded() / 1000
+                    reports.event(event)
+                }
+                file.padSilence(to: endsAt)
+            }
             file.closeGathered()
             var (failure, lost) = await Self.drain(&file, timeout: drainTimeout, name: name)
             var entry = file.entry
+            let written = min(file.written, max(0, endsAt ?? file.written))
             do throws(AudioFileWriterError) {
-                try await file.writer.finish(endPosition: file.written > 0 ? file.written : nil)
+                try await file.writer.finish(endPosition: written > 0 ? written : nil)
                 entry.state = .finalized
             } catch {
                 failure = failure ?? error
                 entry.state = .notFinalized
             }
-            let duration = Double(file.written) / Double(RecorderValues.audioSampleRate)
+            let duration = Double(written) / Double(RecorderValues.audioSampleRate)
             entry.end = entry.start + duration
             entry.clockDrift(correction: fileCorrection, ppm: clockDriftPpm)
             let end = await AudioFileEnd(file: entry, error: failure, lostSamples: lost, endedByFailedCapture: endedByFailedCapture)

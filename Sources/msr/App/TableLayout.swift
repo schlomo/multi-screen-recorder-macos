@@ -1,8 +1,8 @@
 import AppKit
 import RecorderLogic
 
-/// The widths of the start window's table "What will be recorded" and of
-/// the status window's table. The columns after Source are as wide as their
+/// The widths of the start window's table "What will be recorded", of
+/// the status window's table and of the calibration wizard's result. The columns after Source are as wide as their
 /// widest possible content in the font the tables use, so nothing moves when
 /// a setting or, while recording, a state or a size changes; Source is as
 /// wide as the longest name of what is connected, whole, and in the start
@@ -44,21 +44,29 @@ enum TableLayout {
     }
 
     /// The widest possible content of each status column after Source:
-    /// Records at, Files, Written, State, every state's text, and Clock drift.
+    /// Records at, Files, Written, State, every state's text, Clock drift and Sync.
     static let statusSamples: [[String]] = [
         ["8888×8888", "2 channels", "stereo"],
         ["888"],
         ["888.8 GB", "999 MB", "?"],
         RecordingStatusTable.StateText.allCases.map(\.rawValue),
-        ["-1000 ppm (-9999.9 ms) · synced 9999 ms (carried)",
-         "\(RecordingStatusTable.measuring) (-9999.9 ms) · synced 9999 ms (carried)",
-         "\(RecordingStatusTable.measuring) (-9999.9 ms) · not synced yet",
-         "\(RecordingStatusTable.measuring) (-9999.9 ms) · no clear sound"],
+        ["-1000 ppm", RecordingStatusTable.measuring],
+        RecordingStatusTable.SyncText.allCases.map(\.rawValue) + [RecordingStatusTable.SyncText.outOfSync(milliseconds: 9999)],
     ]
 
     /// The status window's columns after Source; its headers, in a bolder
     /// font, may make a column wider still, which does not move either.
     static let statusColumnWidths: [CGFloat] = statusSamples.map(measuredWidth)
+
+    /// The widest possible content of the calibration result's Delay and Agree columns (D94).
+    static let calibrationSamples: [[String]] = [["-888 ms", "–"], ["88 of 88", "–"]]
+
+    static let calibrationColumnWidths: [CGFloat] = calibrationSamples.enumerated().map { offset, samples in
+        measuredWidth(samples + [CalibrationResultRow.columns[offset + 1]])
+    }
+
+    /// The calibration result's Result column: a longer result wraps.
+    static let calibrationResultWidth: CGFloat = 260
 
     /// An audio row's level meter and input volume slider, after the text columns (D69).
     static let levelMeterWidth: CGFloat = 120
