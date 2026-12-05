@@ -319,8 +319,8 @@ One row per entry, the error text exactly as in the entry.
   with the PR #35 margin, not more: `theLastMixWaitsForSamplesThatComeLate`
   38.1 s of 60 s, the three ticker tests 38.4 to 38.9 s of 120 s,
   while tests outside the serialized suites took a median of 37.1 s
-  in that run (28.6 s on 2e765b4), mostly a late start whose cause
-  is not known (not `CommandTests`, whose
+  in that run (28.6 s on 2e765b4), for a cause not known (not
+  `CommandTests`, whose
   waits are off the pool since PR #14). The two clock drift suites'
   yielding, left to the owner above, is moot while they are in
   `Simulations`.
