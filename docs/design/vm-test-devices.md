@@ -128,11 +128,13 @@ values: the test microphone's clicks against the system audio's, less
 the tap offset and the saved system audio delay, within half a frame.
 That proves each delay is applied as saved, not that the saved system
 audio delay is true: nothing in the VM can judge that. The camera file
-is judged by the feed's stamps, every flash on its own: each flash's
-feed frame, less its stamp and the picture delay, must lie from 1 ms
-early to one frame late (a frame shows from the first tick at or after
-it), and a flash whose feed frame the file never shows fails. The
-screen file is judged by bound 2. The test camera's flashes against
+is judged by the feed's stamps, every flash on its own: each flash whose
+feed frame lies within the file's frame counters (the feed runs before
+and after the recording), less its stamp and the picture delay, must
+lie from 1 ms early to one frame late (a frame shows from the first
+tick at or after it), at least `lineUpLeast` (3) of them. The screen
+file is judged by bound 2 on the flashes the feed saw while it
+recorded, and fails when fewer than half of those are in it. The test camera's flashes against
 the screen file's are only reported: the screen file's lag moves by up
 to a frame from flash to flash, on the owner's Mac as in the VM
 (appendix C, 25), so neither file is judged against the other. **Lip sync**: the
@@ -235,7 +237,7 @@ into scratch builds of the recorder, one at a time, and run with seed 11
 | a: camera measured against the aimed times | red | red | camera wrong |
 | b: picture delay +2 frames | red | red | every camera wrong |
 | c: audio input delay +1 frame | red | red | every microphone wrong |
-| d: picture delay not applied | red | (records nothing) | the recording's line-up and lip sync |
+| d: picture delay not applied | red | (records nothing) | the recording's line-up and lip sync (at 7df09c9, when the camera's line-up against the screen was judged; not re-run since it is only reported) |
 | e: camera frames 2 ticks late | red | red | bound 1 alone |
 | f: system audio delay's sign flipped | red | — | the click line-up |
 | g: audio input delay applied twice | red | — | lip sync |
@@ -524,8 +526,8 @@ the protocol number.
     measure the tap offset, run `msr --debug calibrate --unattended
     --audio-mode all-inputs` (limit 180 s), measure the tap offset
     again, move the kept recording into the logs.
-  - Then compute the truths and bounds (`pictureDelays`, now with
-    `placement`), judge, check `AudioShift` and the slip rule
+  - Then compute the truths and bounds (`pictureDelays`, with
+    `placements`), judge, check `AudioShift` and the slip rule
     (`AudioShift.slipTooLarge`, the run's largest relay slip over 1/60
     s: the microphone is not judged), and log. When the relay's sounds
     vary, each sound's onset and delay is logged.

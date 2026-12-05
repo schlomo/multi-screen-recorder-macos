@@ -450,26 +450,30 @@ import Testing
     }
 
     /// Where the camera file shows each flash's feed frame against where the feed stamped it, each frame paired by its
-    /// number: a frame the counter never shows is placed at the first later one, a frame the file never reaches at nil.
+    /// number: a frame the counter never shows is placed at the first later one; a flash before the file's first
+    /// counter or after its last (the feed runs before and after the recording) is not judged.
     @Test func eachFeedFrameIsPlacedAgainstItsOwnStamp() {
-        let counters: [Int?] = [10, 11, nil, 13, 14, 15]
-        let times = [1.0, 1.0333, 1.0667, 1.1, 1.1333, 1.1667]
-        let placed = PictureDelayTruth.placements(ofFeedFrames: [11, 12, 15, 99], stamps: [0.9333, 0.9667, 1.0667, 5],
+        let counters: [Int?] = [nil, 10, 11, nil, 13, 14, 15, nil]
+        let times = [0.9667, 1.0, 1.0333, 1.0667, 1.1, 1.1333, 1.1667, 1.2]
+        let placed = PictureDelayTruth.placements(ofFeedFrames: [5, 11, 12, 15, 99], stamps: [0.2, 0.9333, 0.9667, 1.0667, 5],
                                                   counters: counters, times: times)
-        #expect(placed.map { $0.map { Int(($0 * 10_000).rounded()) } } == [1000, 1333, 1000, nil], "frame 12 shown first as 13: 1.1 less 0.9667")
+        #expect(placed.map { Int(($0 * 10_000).rounded()) } == [1000, 1333, 1000], "frame 12 shown first as 13: 1.1 less 0.9667")
+        #expect(PictureDelayTruth.placements(ofFeedFrames: [11], stamps: [1], counters: [nil, nil], times: [1, 1.0333]).isEmpty)
     }
 
-    /// Every flash's feed frame must lie from its stamp less the picture delay to one frame later: one outside, or one
-    /// the file never shows, fails the recording and is named.
+    /// Every flash's feed frame must lie from 1 ms before its stamp less the picture delay to one frame and 1 ms later
+    /// (`cameraCalibrationTolerance`): one outside fails the recording and is named; fewer than `lineUpLeast` judged
+    /// fails too.
     @Test func everyFlashIsJudgedAgainstItsStamp() {
         let frame = EndToEndValues.cameraCalibrationTolerance
         #expect(PictureDelayTruth.placementFailure([0.1, 0.12, 0.1333], pictureDelay: -0.1) == nil)
-        #expect(PictureDelayTruth.placementFailure([0.1, 0.1 + frame + 0.01, 0.1], pictureDelay: -0.1)
-            == String(format: "flash 2 of 3: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 0 to one frame", (frame + 0.01) * 1000))
-        #expect(PictureDelayTruth.placementFailure([0.1, 0.09], pictureDelay: -0.1)
-            == "flash 2 of 2: its feed frame lies -10.0 ms from where the feed stamped it less the picture delay, outside 0 to one frame")
-        #expect(PictureDelayTruth.placementFailure([0.1, nil], pictureDelay: -0.1) == "flash 2 of 2: its feed frame not found by its frame counter")
-        #expect(PictureDelayTruth.placementFailure([], pictureDelay: 0) == "no flash's feed frame to place")
+        #expect(PictureDelayTruth.placementFailure([-0.001, frame, 0], pictureDelay: 0) == nil, "both edges pass")
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1 + frame + 0.0005, 0.1], pictureDelay: -0.1)
+            == String(format: "flash 2 of 3: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 1 ms early to one frame late", (frame + 0.0005) * 1000))
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1, 0.0985], pictureDelay: -0.1)
+            == "flash 3 of 3: its feed frame lies -1.5 ms from where the feed stamped it less the picture delay, outside 1 ms early to one frame late")
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1], pictureDelay: -0.1)
+            == "2 flashes' feed frames in the camera file, fewer than \(EndToEndValues.lineUpLeast)")
     }
 
     /// A check the rig skipped is no pass: below the least judged, the scenario fails and names the skips.
@@ -517,9 +521,19 @@ import Testing
     @Test func theScreenFilesLagIsTheMedianOfItsFlashesLessTheNearestSeenOnes() {
         let seen = [10.0, 11.5, 13.0, 14.5]
         let screen = [10.02, 11.49, 13.03, 16.0]
-        #expect(abs(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen)! - 0.02) < 1e-9)
-        #expect(PictureDelayTruth.screenFileLag(screenFlashes: [16.0], seen: seen) == nil, "fewer than half matched")
-        #expect(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: []) == nil)
+        let span = 9.0...17.0
+        #expect(abs(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen, within: span)! - 0.02) < 1e-9)
+        #expect(PictureDelayTruth.screenFileLag(screenFlashes: [16.0], seen: seen, within: span) == nil, "fewer than half matched")
+        #expect(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: [], within: span) == nil)
+    }
+
+    /// A flash the feed saw before the screen file's first frame or after its last is no evidence about the file: only
+    /// those within its span count towards the half that must match.
+    @Test func theScreenFilesLagCountsOnlyTheFlashesSeenWhileItRecorded() {
+        let seen = [5.0, 6.0, 7.0, 10.0, 11.5]
+        let screen = [10.02, 11.49]
+        #expect(abs(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen, within: 9.0...12.0)! - 0.02) < 1e-9)
+        #expect(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen, within: 4.0...12.0) == nil, "2 of 5 matched")
     }
 
     /// ffprobe ends a key frame's line with a comma (its side data's empty field).

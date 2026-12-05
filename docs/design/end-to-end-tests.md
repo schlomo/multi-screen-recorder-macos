@@ -311,7 +311,7 @@ The named scenarios, each about 10 to 25 s of recording:
 | `camera-portrait` | the test camera held portrait from the start, turned to landscape at 5 s | the first file portrait (720 × 1280: the recorder turns a camera boxed at its start, D76), `camera orientation changed`, then a landscape file |
 | `camera-stall` | the feed sends nothing for 3 s at 4 s, for 12 s at 10 s | `camera stalled` and `camera stall ended` for the short stall; `camera stalled`, `camera stream failed` and a new file after the long one; these failure events expected, any other fails |
 | `camera-taken-over` | at 4 s another app (the driver) opens the test camera in portrait | `camera frame size changed` and a new file of the turned size |
-| `calibration` | two to four runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, all clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; the flashes in the test camera's file within a frame of those in the screen's file, the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
+| `calibration` | two to four runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, all clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; every flash in the test camera's file, while it recorded, where the feed stamped it less the picture delay (1 ms early to one frame late), the screen file's flashes near the feed's screenshots, the camera against the screen only reported; the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
 | `calibration-fuzz` | a clean run and `EndToEndValues.calibrationFuzzRuns` (5) more, each with a scene effect and a microphone effect, the next kind each run from a drawn start; no recording | each saved value right or refused, never wrong, and a refusal of the clean first run fails too; the run log counts right, refused and wrong per effect |
 
 The tone scenarios record only BlackHole, made the default microphone
@@ -392,8 +392,10 @@ in `calibration` a refusal fails too, and, only while nothing has failed and the
 scene and microphone effects, the flash helper and the lip-sync check
 are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
 the history of how they were found. The recording that follows
-`calibration` checks the line-up in its files too: the test camera's
-flashes against the screen file's within a frame, the test microphone's
+`calibration` checks the line-up in its files too: every flash in the
+test camera's file against where the feed stamped it, the screen file
+against the feed's screenshots (the camera against the screen only
+reported), the test microphone's
 clicks against the system audio's less the tap offset and the saved
 system audio delay within half a frame, each file carrying the value the
 last run saved, the camera file against the feed's stamps, and lip sync

@@ -211,7 +211,7 @@ extension Driver {
     /// brightness (a scene effect may change it); each less the screen file's flashes. `stamped` from the feed frames'
     /// own stamps instead, and `lag` the screen file's flashes against those the feed saw (`seen`, `stamps`: times of day).
     private func pictureDelays(_ kept: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
-        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, placements: [Double?], why: String?) {
+        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, placements: [Double], why: String?) {
         guard let folder = try FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first else {
             return (nil, nil, nil, nil, [], "no recording kept in \(kept.path)")
         }
@@ -220,7 +220,7 @@ extension Driver {
 
     /// `pictureDelays` of the recording in `folder`.
     private func pictureDelays(in folder: URL, flashFeedFrames: [Int], stamps: [Double], seen: [Double]) throws
-        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, placements: [Double?], why: String?) {
+        -> (truth: Double?, direct: Double?, stamped: Double?, lag: Double?, placements: [Double], why: String?) {
         let recording = try JSONValue(json: Data(contentsOf: folder.appending(path: "recording.json")))
         guard let files = recording["files"]?.array, let started = recording["started"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else {
             return (nil, nil, nil, nil, [], "no files or no start in \(folder.path)/recording.json")
@@ -243,14 +243,16 @@ extension Driver {
             let (strips, times) = try frames(file, crop: PixelRect(x: 0, y: 0, width: file.size[0], height: file.size[1]), samples: 1)
             return FlashOnsets.onsets(brightness: strips.map { Double($0[0]) / 255 }, times: times)
         }
-        let screenFlashes = try flashes(screen)
+        let screenFrames = try frames(screen, crop: PixelRect(x: 0, y: 0, width: screen.size[0], height: screen.size[1]), samples: 1)
+        let screenFlashes = FlashOnsets.onsets(brightness: screenFrames.strips.map { Double($0[0]) / 255 }, times: screenFrames.times)
+        let screenSpan = (screenFrames.times.first ?? 0)...(screenFrames.times.last ?? 0)
         let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: camera.size[0], height: camera.size[1]))
         let counted = try frames(camera, crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
         let marked = PictureDelayTruth.frameTimes(ofFeedFrames: flashFeedFrames, counters: counted.strips.map(FrameCounter.read), times: counted.times)
         return (PictureDelayTruth.delay(cameraFlashes: marked, screenFlashes: screenFlashes),
                 PictureDelayTruth.delay(cameraFlashes: try flashes(camera), screenFlashes: screenFlashes),
                 PictureDelayTruth.delay(cameraFlashes: stamps.map { $0 - startedAt }, screenFlashes: screenFlashes),
-                PictureDelayTruth.screenFileLag(screenFlashes: screenFlashes, seen: seen.map { $0 - startedAt }),
+                PictureDelayTruth.screenFileLag(screenFlashes: screenFlashes, seen: seen.map { $0 - startedAt }, within: screenSpan),
                 PictureDelayTruth.placements(ofFeedFrames: flashFeedFrames, stamps: stamps.map { $0 - startedAt },
                                              counters: counted.strips.map(FrameCounter.read), times: counted.times), nil)
     }
@@ -354,8 +356,9 @@ extension Driver {
         return AudioShift.shifted(AudioShift.shifts(aimed: aimed, onsets: onsets, tapOffset: tapOffset, from: stream.firstSampleTime(fileStartsAt: start)))
     }
 
-    /// On full calibration, the flashes in the screen's file and the test camera's lie on the same tick within one
-    /// frame, and the clicks in the loopback device's file and the system audio's, less its tap offset and its saved
+    /// On full calibration, every flash's feed frame in the test camera's file lies where the feed stamped it less the
+    /// picture delay, the screen file's flashes near the feed's screenshots (the camera against the screen only
+    /// reported), and the clicks in the loopback device's file and the system audio's, less its tap offset and its saved
     /// delay, within half a frame, each file placed by its timecode; the camera's and the loopback device's files carry
     /// the values the calibration saved.
     /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame and,
@@ -408,15 +411,20 @@ extension Driver {
             if let feed {
                 let pictures = try pictureDelays(in: folder, flashFeedFrames: feed.flashFeedFrames, stamps: feed.flashFeedFrameStamps,
                                                  seen: feed.flashesSeen)
-                let placed = pictures.placements.map { $0.map { String(format: "%+.1f", ($0 + calibrated.pictureDelay) * 1000) } ?? "none" }
+                let placed = pictures.placements.map { String(format: "%+.1f", ($0 + calibrated.pictureDelay) * 1000) }
                 details.append(String(format: "the recording's camera against its screen: picture against picture %@, the feed frames' stamps less the picture delay %@, the screen file's lag behind the feed's screenshots %@; each flash's feed frame in the camera file less its stamp and the picture delay, ms: %@%@",
                                       Self.seconds(pictures.truth), Self.seconds(pictures.stamped.map { $0 - calibrated.pictureDelay }),
                                       Self.seconds(pictures.lag), placed.joined(separator: ", "), pictures.why.map { " (\($0))" } ?? ""))
+                let why = pictures.why.map { " (\($0))" } ?? ""
                 if let failure = PictureDelayTruth.placementFailure(pictures.placements, pictureDelay: calibrated.pictureDelay) {
-                    failures.append("\(camera.name): \(failure)")
+                    failures.append("\(camera.name): \(failure)\(why)")
                 }
-                if let lag = pictures.lag, abs(lag) > EndToEndValues.screenFileLagLimit {
-                    failures.append(String(format: "%@: its flashes lie %+.1f ms from the feed's screenshots", screen.name, lag * 1000))
+                if let lag = pictures.lag {
+                    if abs(lag) > EndToEndValues.screenFileLagLimit {
+                        failures.append(String(format: "%@: its flashes lie %+.1f ms from the feed's screenshots", screen.name, lag * 1000))
+                    }
+                } else {
+                    failures.append("\(screen.name): fewer than half the flashes the feed saw while it recorded are in it within 0.5 s\(why)")
                 }
             } else {
                 failures.append("\(camera.name): no feed of the test camera to judge its flashes against")

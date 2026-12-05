@@ -77,9 +77,11 @@ public enum PictureDelayTruth {
     }
 
     /// The screen file's lag behind the flashes the feed saw in its own screenshots, which no recorder code times: the
-    /// median over the seen flashes of the nearest screen flash within `nearest`, less the seen one; nil when fewer
-    /// than half have one. A screenshot is up to 1/15 s late, so it may be negative.
-    public static func screenFileLag(screenFlashes: [Double], seen: [Double]) -> Double? {
+    /// median over the seen flashes within `span` (the file's first to last frame time) of the nearest screen flash
+    /// within `nearest`, less the seen one; nil when fewer than half have one. A screenshot is up to 1/15 s late, so it
+    /// may be negative.
+    public static func screenFileLag(screenFlashes: [Double], seen: [Double], within span: ClosedRange<Double>) -> Double? {
+        let seen = seen.filter(span.contains)
         let lags = seen.compactMap { flash in
             screenFlashes.min { abs($0 - flash) < abs($1 - flash) }.flatMap { abs($0 - flash) <= nearest ? $0 - flash : nil }
         }.sorted()
@@ -95,26 +97,30 @@ public enum PictureDelayTruth {
         feedFrames.compactMap { number in counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] } }
     }
 
-    /// For each feed frame, where the camera file first shows it (`frameTimes`) less its stamp (`stamps`, alike in
-    /// order, on the same clock); nil for one the file never reaches.
-    public static func placements(ofFeedFrames feedFrames: [Int], stamps: [Double], counters: [Int?], times: [Double]) -> [Double?] {
-        zip(feedFrames, stamps).map { number, stamp in
-            counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] - stamp }
+    /// For each feed frame from the file's first counter to its last (the feed runs before and after the recording),
+    /// where the camera file first shows it (`frameTimes`) less its stamp (`stamps`, alike in order, on the same clock).
+    public static func placements(ofFeedFrames feedFrames: [Int], stamps: [Double], counters: [Int?], times: [Double]) -> [Double] {
+        let read = counters.compactMap { $0 }
+        guard let first = read.min(), let last = read.max() else { return [] }
+        return zip(feedFrames, stamps).compactMap { number, stamp in
+            guard (first...last).contains(number) else { return nil }
+            return counters.firstIndex { ($0 ?? .min) >= number }.map { times[$0] - stamp }
         }
     }
 
-    /// The first flash whose feed frame (`placements`) does not lie from its stamp less the picture delay to one frame
-    /// later, as a frame waits for the next tick of the recording, and a millisecond earlier for rounding; nil when
-    /// every one does. Each flash is judged against its own stamp, no other file's.
-    public static func placementFailure(_ placements: [Double?], pictureDelay: Double) -> String? {
-        guard !placements.isEmpty else { return "no flash's feed frame to place" }
+    /// The first flash whose feed frame (`placements`) does not lie from 1 ms before its stamp less the picture delay
+    /// to `cameraCalibrationTolerance` after (a frame waits for the next tick of the recording, a millisecond either
+    /// way for rounding), or fewer than `lineUpLeast` flashes; nil when every one does. Each flash is judged against its
+    /// own stamp, no other file's.
+    public static func placementFailure(_ placements: [Double], pictureDelay: Double) -> String? {
+        guard placements.count >= EndToEndValues.lineUpLeast else {
+            return "\(placements.count) flashes' feed frames in the camera file, fewer than \(EndToEndValues.lineUpLeast)"
+        }
         for (index, placement) in placements.enumerated() {
-            let which = "flash \(index + 1) of \(placements.count)"
-            guard let placement else { return "\(which): its feed frame not found by its frame counter" }
             let placed = placement + pictureDelay
             if placed < -0.001 || placed > EndToEndValues.cameraCalibrationTolerance {
-                return String(format: "%@: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 0 to one frame",
-                              which, placed * 1000)
+                return String(format: "flash %d of %d: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 1 ms early to one frame late",
+                              index + 1, placements.count, placed * 1000)
             }
         }
         return nil
