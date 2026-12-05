@@ -90,7 +90,7 @@ final class CameraCapture: @unchecked Sendable {
         let appliedDelay = pictureDelay
         let ticker = VideoFileTicker<RecordingManifest.CameraFile>(
             captureStart: context.now(), decisionDelay: RecorderValues.cameraDecisionDelay, startGate: context.startGate,
-            keepsCaptureTimes: context.keepsFrameCaptureTimes
+            keepsFrameCaptureTimes: context.keepsFrameCaptureTimes
         ) {
             [context, uniqueID, number, name, frameSize, guides, appliedDelay] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimCameraFileName(tick: firstTick, number: number, camera: name)

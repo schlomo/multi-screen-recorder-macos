@@ -54,17 +54,17 @@ import Testing
     /// In a calibration run each written tick keeps the capture time of the frame it shows, so a frame's time can be
     /// read before the grid moved it to its tick; a repeated frame keeps its own capture time, a waiting tick too.
     @Test func eachWrittenTickKeepsTheCaptureTimeOfItsFrame() {
-        var ticks = TickLoop<String>(keepsCaptureTimes: true)
+        var ticks = TickLoop<String>(keepsFrameCaptureTimes: true)
         let grid = ticks.grid
         ticks.receive("a", capturedAt: grid.time(ofTick: 2) - 10)
         ticks.receive("b", capturedAt: grid.time(ofTick: 3) - 7)
         _ = ticks.advance(to: grid.time(ofTick: 3)) { _, _ in false }
         _ = ticks.advance(to: grid.time(ofTick: 4) + 5) { _, _ in true }
-        #expect(ticks.captureTimes == [grid.time(ofTick: 2) - 10, grid.time(ofTick: 3) - 7, grid.time(ofTick: 3) - 7])
+        #expect(ticks.frameCaptureTimes == [grid.time(ofTick: 2) - 10, grid.time(ofTick: 3) - 7, grid.time(ofTick: 3) - 7])
         var plain = loop()
         plain.receive("a", capturedAt: 0)
         _ = plain.advance(to: grid.time(ofTick: 1)) { _, _ in true }
-        #expect(plain.captureTimes == nil, "only kept when asked: a recording's files would grow without bound")
+        #expect(plain.frameCaptureTimes == nil, "only kept when asked: a recording's files would grow without bound")
     }
 
     @Test func aStillPictureOfAMinuteAndMoreRepeatsItsFrameOnEveryTick() {

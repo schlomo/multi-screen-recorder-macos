@@ -114,18 +114,27 @@ extension GlobalRecordingLog {
             return manifest
         }
 
-        /// Each video file's frames (at most 271), one per tick, captured at their tick's time, as a calibration run keeps them.
-        private static func capturedOnTheirTicks(_ manifest: RecordingManifest) -> RecordingManifest {
-            func times(from start: Double) -> [Double] { (0...270).map { start + Double($0) / 30 } }
+        /// Each video file's frames (at most 271), one per tick, as a calibration run keeps them: captured `lag` seconds
+        /// after their tick's time, a screen file's by `screenLag`, a camera file's by `cameraLag`; `count` of them
+        /// kept, none with nil.
+        private static func withCaptureTimes(
+            _ manifest: RecordingManifest, screenLag: Double = 0, cameraLag: Double = 0, count: Int? = 271
+        ) -> RecordingManifest {
+            func times(from start: Double, lag: Double) -> [Double]? { count.map { (0..<$0).map { start + Double($0) / 30 + lag } } }
             var manifest = manifest
-            for index in manifest.files.indices { manifest.files[index].frameCaptureTimes = times(from: manifest.files[index].start) }
-            for index in manifest.cameraFiles.indices { manifest.cameraFiles[index].frameCaptureTimes = times(from: manifest.cameraFiles[index].start) }
+            for index in manifest.files.indices { manifest.files[index].frameCaptureTimes = times(from: manifest.files[index].start, lag: screenLag) }
+            for index in manifest.cameraFiles.indices {
+                manifest.cameraFiles[index].frameCaptureTimes = times(from: manifest.cameraFiles[index].start, lag: cameraLag)
+            }
             return manifest
         }
 
-        private func measure(_ manifest: RecordingManifest, from: Double, flashes: [Double] = flashes, framesPerSecond: Double = 30) async -> CalibrationOutcome {
+        private func measure(
+            _ manifest: RecordingManifest, from: Double, flashes: [Double] = flashes, framesPerSecond: Double = 30,
+            screenLag: Double = 0, cameraLag: Double = 0, keptCaptureTimes: Int? = 271
+        ) async -> CalibrationOutcome {
             await CalibrationMeasurement.measure(
-                folder: folder, manifest: Self.capturedOnTheirTicks(manifest), cameras: [], audioSources: [], flashes: flashes,
+                folder: folder, manifest: Self.withCaptureTimes(manifest, screenLag: screenLag, cameraLag: cameraLag, count: keptCaptureTimes), cameras: [], audioSources: [], flashes: flashes,
                 tones: flashes, from: from,
                 formats: [Self.cameraFile: CameraFormat(size: Self.frameSize, maxFramesPerSecond: framesPerSecond)], day: "2026-12-03")
         }
@@ -325,6 +334,36 @@ extension GlobalRecordingLog {
             #expect(outcome.rows.first?.cells[1...2] == ["83 ms", "10 of 10"], "\(outcome.rows)")
             let delay = try #require(outcome.calibration.cameras.first?.pictureDelay)
             #expect(abs(delay - (0.1 - 1.0 / 60)) < 0.001, "\(delay)")
+        }
+
+        /// The files' frames captured after their ticks, a screen file's by 3 ms and the camera file's by 12 ms: the
+        /// delay is measured on the capture times, 9 ms more than on the ticks, never on the ticks.
+        @Test func aCamerasPictureDelayIsMeasuredOnTheFilesCaptureTimes() async throws {
+            let shown = zip(Self.flashes, [0, 1, 2, 1, 0, 1, 2, 1, 0, 1]).map { $0 + Double($1) / 30 }
+            try await writeScreenFile(flashes: shown)
+            try await writeCameraFile(flashes: shown)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var manifest = manifest
+            manifest.audioFiles = []
+            let outcome = await measure(manifest, from: 0, screenLag: 0.003, cameraLag: 0.012)
+            #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows) \(outcome.details)")
+            let delay = try #require(outcome.calibration.cameras.first?.pictureDelay)
+            #expect(abs(delay - (0.1 - 1.0 / 60 + 0.009)) < 0.0005, "\(delay)")
+        }
+
+        /// A file without its frames' capture times, or with fewer than its frames, is not measured: its error says which.
+        @Test(arguments: [(nil, "are missing"), (100, "fewer than the file's")] as [(Int?, String)])
+        func aVideoFileWithoutAllItsFramesCaptureTimesIsNotMeasured(kept: Int?, told: String) async throws {
+            try await writeScreenFile()
+            try await writeCameraFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var manifest = manifest
+            manifest.audioFiles = []
+            let outcome = await measure(manifest, from: 0, keptCaptureTimes: kept)
+            #expect(outcome.rows.map(\.result) == [.noPictureRecorded], "\(outcome.rows)")
+            #expect(outcome.calibration.cameras.isEmpty)
+            #expect(outcome.errors.count == 2, "\(outcome.errors)")
+            #expect(outcome.errors.allSatisfy { $0.contains(" could not be read: ") && $0.contains(told) }, "\(outcome.errors)")
         }
 
         /// With fewer than 6 flashes in the screen files nothing can agree against them: the camera, seeing all 10, and
