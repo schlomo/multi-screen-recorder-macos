@@ -62,7 +62,7 @@ import Testing
         let details = CalibrationAnalysis.flashDetails(times: BrioFlashSeries.times, lumas: BrioFlashSeries.lumas, aimed: BrioFlashSeries.aimed, needed: Self.needed)
         #expect(details.allSatisfy { ($0.found ?? $0.aimed) >= $0.aimed - CalibrationAnalysis.flashEarliest }, "\(details.map(\.text))")
         #expect(found.agreeing == 7, "\(found)")
-        #expect(abs(found.delay - 0.070) < 0.001, "\(found)")
+        #expect(abs(found.delay - 0.054) < 0.001, "\(found)")
     }
 
     /// A flash is the first rise far enough: the auto-exposure's rebound after it, as large, is the camera reacting.
@@ -73,7 +73,7 @@ import Testing
             times: BrioReboundSeries.times, lumas: BrioReboundSeries.lumas, aimed: BrioReboundSeries.aimed, needed: Self.needed)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: BrioReboundSeries.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(found.agreeing == 9, "\(found)")
-        #expect(abs(found.delay - 0.073) < 0.001, "\(found)")
+        #expect(abs(found.delay - 0.063) < 0.001, "\(found)")
     }
 
     /// The same BRIO with each flash's own rise 30% weaker, its auto-exposure's dip and rebound unchanged: the
@@ -100,12 +100,13 @@ import Testing
         #expect(CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed).isEmpty)
     }
 
-    @Test func aRiseOverThreeFramesIsTimedAtTheFrameHalfwayUp() throws {
+    /// Halfway up lies between its first and second frame.
+    @Test func aRiseOverThreeFramesIsTimedWhereItCrossesHalfwayUp() throws {
         let (times, lumas) = cameraRising(rise: 0.09, over: 3)
         let flashes = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: Self.aimed, needed: Self.needed)
         #expect(flashes.count == 10)
         let found = try #require(CalibrationAnalysis.delay(of: flashes, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
-        #expect(abs(found.delay - 0.2 - 2.0 / 30) < 1e-9)
+        #expect(abs(found.delay - 0.2 - 1.5 / 30) < 1e-9, "\(found)")
     }
 
     @Test func aRiseBelowWhatIsNeededIsNotAFlash() {
@@ -342,5 +343,17 @@ import Testing
         let captured = [10.001, 10.040, 10.040, 10.105]
         #expect(CalibrationAnalysis.captureTimes(of: [frame, 3 * frame + 0.0004], frameCaptureTimes: captured) == [10.040, 10.105])
         #expect(CalibrationAnalysis.captureTimes(of: [0, 4 * frame], frameCaptureTimes: captured) == nil, "a frame beyond them")
+    }
+
+    /// A camera's frame that caught part of a flash lies part of the way up: the crossing is placed in proportion between
+    /// it and the frame before; frames further apart than `halfwayGapAtMost` (a frame dropped) are not interpolated.
+    @Test func aFlashIsTimedWhereItCrossesHalfwayUpBetweenTwoFrames() {
+        let frame = CalibrationAnalysis.frameDuration
+        let times = [1.0, 1.0 + frame, 1.0 + 2 * frame]
+        #expect(abs(CalibrationAnalysis.halfwayCrossing(times: times, lumas: [0.2, 0.6, 1.0], at: 1, level: 0.6) - times[1]) < 1e-12)
+        #expect(abs(CalibrationAnalysis.halfwayCrossing(times: times, lumas: [0.2, 0.3, 1.0], at: 2, level: 0.6) - (times[1] + 3.0 / 7 * frame)) < 1e-12)
+        let dropped = [1.0, 1.0 + 2 * frame]
+        #expect(CalibrationAnalysis.halfwayCrossing(times: dropped, lumas: [0.2, 1.0], at: 1, level: 0.6) == dropped[1])
+        #expect(CalibrationAnalysis.halfwayCrossing(times: times, lumas: [0.2, 1.0, 1.0], at: 0, level: 0.6) == times[0])
     }
 }

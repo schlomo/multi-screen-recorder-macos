@@ -38,9 +38,10 @@ public enum CalibrationMeasurement {
         let screenFiles = manifest.files.filter { isRecording($0.end) }
         let cameraFiles = manifest.cameraFiles.filter { isRecording($0.end) }
         let systemAudioFile = audioFiles.first { $0.audioSourceUID == nil }
-        // The screen files' flashes, the reference of the cameras' and the system audio's delays: read once.
+        // The screen files' flashes on their capture times, the reference of the cameras' and the system audio's delays:
+        // read once. On ticks only for the comparison in `--debug`.
         var screens: [[Double]] = []
-        var screensOnCaptureTimes: [[Double]] = []
+        var screensOnTicks: [[Double]] = []
         var screenDetails: [String] = []
         var screenFileIsUnreadable = false
         if !cameraFiles.isEmpty || systemAudioFile != nil {
@@ -48,15 +49,13 @@ public enum CalibrationMeasurement {
                 do {
                     let (times, regions) = try await CalibrationReader.brightness(
                         of: folder.appending(path: screen.name), from: max(0, from - screen.start))
+                    let lumas = CalibrationAnalysis.wholePicture(regions)
                     let details = CalibrationAnalysis.flashDetails(
-                        times: times.map { $0 + screen.start }, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
-                        needed: CalibrationAnalysis.screenFlashRiseNeeded)
+                        times: try captureTimes(of: times, in: screen), lumas: lumas, aimed: flashes, needed: CalibrationAnalysis.screenFlashRiseNeeded)
                     screens.append(details.compactMap(\.found))
-                    if let captured = screen.frameCaptureTimes.flatMap({ CalibrationAnalysis.captureTimes(of: times, frameCaptureTimes: $0) }) {
-                        screensOnCaptureTimes.append(CalibrationAnalysis.flashDetails(
-                            times: captured, lumas: CalibrationAnalysis.wholePicture(regions), aimed: flashes,
-                            needed: CalibrationAnalysis.screenFlashRiseNeeded).compactMap(\.found))
-                    }
+                    screensOnTicks.append(CalibrationAnalysis.flashDetails(
+                        times: times.map { $0 + screen.start }, lumas: lumas, aimed: flashes, needed: CalibrationAnalysis.screenFlashRiseNeeded
+                    ).compactMap(\.found))
                     screenDetails += details.map { "\(screen.name): \($0.text)" }
                 } catch {
                     outcome.errors.append("\(screen.name) could not be read: \(ErrorDetail(error).text)")
@@ -80,39 +79,35 @@ public enum CalibrationMeasurement {
             }
             let times: [Double]
             let regions: [[Double]]
+            let captured: [Double]
             do {
                 (times, regions) = try await CalibrationReader.brightness(of: folder.appending(path: file.name), from: max(0, from - file.start))
+                captured = try captureTimes(of: times, in: file)
             } catch {
                 outcome.errors.append("\(file.name) could not be read: \(ErrorDetail(error).text)")
                 outcome.rows.append(CalibrationResultRow(source: source, result: .noPictureRecorded))
                 continue
             }
-            let shifted = times.map { $0 + file.start }
-            let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: shifted, regions: regions, aimed: flashes)
+            let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: captured, regions: regions, aimed: flashes)
             if refusal != nil { outcome.details.append("\(file.name): \(why)") }
             let chosen = signal ?? refusal?.chosen
-            let agreement = chosen?.agreement(times: shifted, aimed: flashes, screenFlashes: screenFlashes)
+            let agreement = chosen?.agreement(times: captured, aimed: flashes, screenFlashes: screenFlashes)
             if let chosen {
                 outcome.details.append(String(
                     format: "%@: brightness of %@, from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, chosen.followingText,
                     chosen.lumas.min() ?? 0, chosen.lumas.max() ?? 0, chosen.needed, chosen.quiet))
-                let details = CalibrationAnalysis.flashDetails(times: shifted, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
+                let details = CalibrationAnalysis.flashDetails(times: captured, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
                 outcome.details += details.map { "\(file.name): \($0.text)" }
-                let flashesFound = details.compactMap(\.found)
+                let flashesFound = details.compactMap { $0.rise?.halfway }
                 outcome.details += screenFlashes.map { shown in
                     let found = CalibrationAnalysis.delay(of: flashesFound, after: shown).map { String(format: "found at %.3f s (%+.3f s)", shown + $0, $0) }
                     return String(format: "%@: the screens' flash at %.3f s: %@", file.name, shown, found ?? "not found")
                 }
-                outcome.details.append("\(file.name): on ticks, \(spreadText(of: flashesFound, after: screenFlashes))")
-                if let captureTimes = file.frameCaptureTimes, !screensOnCaptureTimes.isEmpty,
-                   let captured = CalibrationAnalysis.captureTimes(of: times, frameCaptureTimes: captureTimes) {
-                    let found = CalibrationAnalysis.flashDetails(times: captured, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed)
-                        .compactMap(\.found)
-                    let shown = CalibrationAnalysis.screenFlashes(screensOnCaptureTimes, aimed: flashes)
-                    outcome.details.append("\(file.name): on capture times, \(spreadText(of: found, after: shown))")
-                } else {
-                    outcome.details.append("\(file.name): on capture times, not measured: no capture times for it or the screens")
-                }
+                outcome.details.append("\(file.name): halfway up on capture times, \(spreadText(of: flashesFound, after: screenFlashes))")
+                let onTicks = CalibrationAnalysis.flashDetails(
+                    times: times.map { $0 + file.start }, lumas: chosen.lumas, aimed: flashes, needed: chosen.needed).compactMap(\.found)
+                let shownOnTicks = CalibrationAnalysis.screenFlashes(screensOnTicks, aimed: flashes)
+                outcome.details.append("\(file.name): for comparison, on ticks, \(spreadText(of: onTicks, after: shownOnTicks))")
             }
             var row = if screenFiles.isEmpty {
                 CalibrationResultRow(source: source, result: .noScreenRecorded)
@@ -208,7 +203,15 @@ public enum CalibrationMeasurement {
     }
 
     /// Where the calibration tones start in an audio file read from `from` on, on the shared clock, each with its match;
-    /// The median of each flash's delay after the screens', and their range: the comparison of ticks with capture times.
+    /// A file's frame times read (seconds from its first frame) as their capture times: a calibration run's files keep them.
+    private static func captureTimes(of times: [Double], in file: some VideoFileEntry) throws -> [Double] {
+        guard let kept = file.frameCaptureTimes, let captured = CalibrationAnalysis.captureTimes(of: times, frameCaptureTimes: kept) else {
+            throw CalibrationMeasurementError("its frames' capture times are missing from the recording manifest")
+        }
+        return captured
+    }
+
+    /// The median of each flash's delay after the screens', and their range.
     private static func spreadText(of found: [Double], after shown: [Double]) -> String {
         let delays = shown.compactMap { CalibrationAnalysis.delay(of: found, after: $0) }.sorted()
         guard let lowest = delays.first, let highest = delays.last else { return "no flash found after the screens'" }
@@ -231,4 +234,9 @@ public enum CalibrationMeasurement {
             return nil
         }
     }
+}
+
+struct CalibrationMeasurementError: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
 }

@@ -109,7 +109,8 @@ public enum CalibrationAnalysis {
 
     /// One flash as a camera's frames show it: brightness (0 to 1) rising from `baseline`, the frame before the rise,
     /// to `top` over `frames` frames; `before` is the brightness just before the search window; `needed` the rise
-    /// needed; `found` is the time of the first frame at least halfway up, nil when the rise is no flash.
+    /// needed; `found` is the time of the first frame at least halfway up, nil when the rise is no flash; `halfway`
+    /// when the brightness crossed halfway up (see `halfwayCrossing`), nil with `found`.
     public struct FlashRise: Equatable, Sendable {
         public var baseline: Double
         public var top: Double
@@ -117,6 +118,19 @@ public enum CalibrationAnalysis {
         public var before: Double
         public var needed: Double
         public var found: Double?
+        public var halfway: Double?
+    }
+
+    /// Frames further apart than this are not interpolated between: a gap is frames the camera dropped.
+    public static let halfwayGapAtMost = 1.5 * frameDuration
+
+    /// When the brightness crossed `level` going up to frame `at`: between the frame before and it, in proportion to the
+    /// brightness, as a camera's frame caught part of the flash in its exposure; frame `at`'s own time without a frame
+    /// before it within `halfwayGapAtMost`. Measured on capture times, this places a flash within a frame, not only on one.
+    static func halfwayCrossing(times: [Double], lumas: [Double], at frame: Int, level: Double) -> Double {
+        guard frame > 0, times[frame] - times[frame - 1] <= halfwayGapAtMost, lumas[frame] > lumas[frame - 1] else { return times[frame] }
+        let share = min(1, max(0, (level - lumas[frame - 1]) / (lumas[frame] - lumas[frame - 1])))
+        return times[frame - 1] + share * (times[frame] - times[frame - 1])
     }
 
     /// The first rise in `aimed`'s search window that is a flash, else the largest. A flash rises at least
@@ -167,12 +181,14 @@ public enum CalibrationAnalysis {
         let halfway = baseline + best.rise / 2
         let found = isFlash(best) ? (best.baseline + 1...best.baseline + best.frames).first { lumas[$0] >= halfway } : nil
         return FlashRise(
-            baseline: baseline, top: baseline + best.rise, frames: best.frames, before: before, needed: needed, found: found.map { times[$0] })
+            baseline: baseline, top: baseline + best.rise, frames: best.frames, before: before, needed: needed, found: found.map { times[$0] },
+            halfway: found.map { halfwayCrossing(times: times, lumas: lumas, at: $0, level: halfway) })
     }
 
-    /// The time of each aimed flash's frame (see `flashRise`); a camera that does not see a screen has none.
+    /// When each aimed flash crossed halfway up in a camera's frames (see `flashRise`); a camera that does not see a
+    /// screen has none.
     public static func flashes(times: [Double], lumas: [Double], aimed: [Double], needed: Double) -> [Double] {
-        aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed)?.found }
+        aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed)?.halfway }
     }
 
     /// The `quietRisePercentile` of the rises within `flashRiseFrames` frames (as `flashRise` measures them) between
@@ -333,7 +349,7 @@ public enum CalibrationAnalysis {
     /// at the delays more than `flashRiseFrames` frames away no rise passing these same rules reaches `otherDelayShare` of
     /// their median rise: movement or flicker rises at
     /// many delays, an auto-exposure's rebound climbs out of a dip, a reaction stays up. The delay is the median of
-    /// those flashes' first frames at least halfway up less their aimed times, as the flashes found are timed.
+    /// when those flashes crossed halfway up (see `halfwayCrossing`) less their aimed times, as the flashes found are timed.
     static func followingDelay(times: [Double], lumas: [Double], needed: Double, frames: [[(aimed: Double, before: Int, at: Int)]]) -> Double? {
         let delays = frames.map { flashes in
             flashes.compactMap { flash -> (delay: Double, rise: Double)? in
@@ -349,7 +365,7 @@ public enum CalibrationAnalysis {
                       halfway + flashFallFrames < lumas.count,
                       lumas[(topFrame + 1)...(halfway + flashFallFrames)].contains(where: { $0 <= halfwayUp })
                 else { return nil }
-                return (times[halfway] - flash.aimed, top - start)
+                return (halfwayCrossing(times: times, lumas: lumas, at: halfway, level: halfwayUp) - flash.aimed, top - start)
             }
         }
         guard let first = delays.firstIndex(where: { $0.count >= followingFlashesNeeded }) else { return nil }

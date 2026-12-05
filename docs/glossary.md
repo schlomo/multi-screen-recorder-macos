@@ -653,8 +653,8 @@ the run's end, and the default output plays a calibration tone with each
 flash, then the picture delay of each camera, the audio input delay of
 each microphone and the system audio delay are measured and merged into
 the calibration file. A value needs at least 6 of the 10 signals (flashes and calibration tones) agreeing
-either way of their group's center, or, for a camera's flashes, within a span of at most 1.25 frames, two adjacent frames
-(both its frames and the screen files' are on ticks): within one frame of the recording, 1/30 s, for the system audio's
+either way of their group's center, or, for a camera's flashes, within a span of at most 1.25 frames
+(both its frames and the screen files' timed at their capture times): within one frame of the recording, 1/30 s, for the system audio's
 calibration tones against the screen files' flashes, within half
 a frame, 1/60 s, for a microphone's calibration tones, timed to the sample; the result, a table with a row
 per source, says how many agreed. A source not
@@ -690,8 +690,10 @@ climbs the furthest within 3 frames, to a top at least the rise needed
 above the brightness just before the search window (a camera's auto-
 exposure can dip after a flash and rebound as far, later, but only
 climbs back to where it was); its time is the first frame at least
-halfway up the whole rise. A single-frame jump is its own frame; a
-slower drift is no flash (D94). A screen file's brightness is the whole
+halfway up the whole rise, on the frames' capture times, in a camera
+file placed between that frame and the one before where it crossed
+halfway up (a single-frame jump halfway between them); a slower drift
+is no flash (D94). A screen file's brightness is the whole
 picture's; a camera file's is that of the regions it sees the flashes in
 (see region). The rise needed is 0.04 for a screen file; for a camera, 4
 times its quiet rise, at least 0.01.

@@ -114,9 +114,18 @@ extension GlobalRecordingLog {
             return manifest
         }
 
+        /// Each video file's frames (at most 271), one per tick, captured at their tick's time, as a calibration run keeps them.
+        private static func capturedOnTheirTicks(_ manifest: RecordingManifest) -> RecordingManifest {
+            func times(from start: Double) -> [Double] { (0...270).map { start + Double($0) / 30 } }
+            var manifest = manifest
+            for index in manifest.files.indices { manifest.files[index].frameCaptureTimes = times(from: manifest.files[index].start) }
+            for index in manifest.cameraFiles.indices { manifest.cameraFiles[index].frameCaptureTimes = times(from: manifest.cameraFiles[index].start) }
+            return manifest
+        }
+
         private func measure(_ manifest: RecordingManifest, from: Double, flashes: [Double] = flashes, framesPerSecond: Double = 30) async -> CalibrationOutcome {
             await CalibrationMeasurement.measure(
-                folder: folder, manifest: manifest, cameras: [], audioSources: [], flashes: flashes,
+                folder: folder, manifest: Self.capturedOnTheirTicks(manifest), cameras: [], audioSources: [], flashes: flashes,
                 tones: flashes, from: from,
                 formats: [Self.cameraFile: CameraFormat(size: Self.frameSize, maxFramesPerSecond: framesPerSecond)], day: "2026-12-03")
         }
@@ -252,8 +261,8 @@ extension GlobalRecordingLog {
             #expect(outcome.rows.map(\.result) == [.flashesAtTwoDelays], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
             #expect(outcome.calibration.cameras.isEmpty)
-            #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): regions following the flashes at +0.267 s show them more strongly than 4 of 144 regions, following the flashes at +0.100 s") == true, "\(outcome.details)")
-            #expect(outcome.details.dropFirst().first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions, following the flashes at +0.100 s, from ") == true, "\(outcome.details)")
+            #expect(outcome.details.first?.hasPrefix("\(Self.cameraFile): regions following the flashes at +0.250 s show them more strongly than 4 of 144 regions, following the flashes at +0.083 s") == true, "\(outcome.details)")
+            #expect(outcome.details.dropFirst().first?.hasPrefix("\(Self.cameraFile): brightness of 4 of 144 regions, following the flashes at +0.083 s, from ") == true, "\(outcome.details)")
         }
 
         /// Two blocks each staying lit past 4 of the flashes, each at other ones (someone leaning into the light): each
@@ -269,7 +278,7 @@ extension GlobalRecordingLog {
             #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
             #expect(outcome.calibration.cameras.isEmpty)
             #expect(outcome.details.first == "\(Self.cameraFile): the regions following the flashes first do not follow them together", "\(outcome.details)")
-            #expect(outcome.details.dropFirst().first?.hasPrefix("\(Self.cameraFile): brightness of 1 of 144 regions, following the flashes at +0.100 s, from ") == true, "\(outcome.details)")
+            #expect(outcome.details.dropFirst().first?.hasPrefix("\(Self.cameraFile): brightness of 1 of 144 regions, following the flashes at +0.083 s, from ") == true, "\(outcome.details)")
         }
 
         /// A camera whose picture falls back from each flash later than `flashFallFrames` after it, here lit for 6
@@ -297,12 +306,13 @@ extension GlobalRecordingLog {
             #expect(outcome.rows.map(\.result) == [.flashesAtTwoDelays], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "10 of 10", "\(outcome.rows)")
             #expect(outcome.calibration.cameras.isEmpty)
-            #expect(outcome.details.first == "\(Self.cameraFile): its flashes agree on +0.100 s, more than a frame from 4 of 144 regions, following the flashes at +0.233 s", "\(outcome.details)")
+            #expect(outcome.details.first == "\(Self.cameraFile): its flashes agree on +0.083 s, more than a frame from 4 of 144 regions, following the flashes at +0.217 s", "\(outcome.details)")
         }
 
         /// The screens showing the flashes 0, 1 or 2 frames after their aimed times, unevenly, and the camera seeing each
-        /// 0.1 s after its screen does: its picture delay is that 0.1 s, all 10 agreeing, not its delay from the aimed
-        /// times, which the screens' lag spreads.
+        /// 0.1 s after its screen does: its picture delay is that 0.1 s less half a frame, as a frame that jumps all the
+        /// way up is timed halfway from the frame before (see `CalibrationAnalysis.halfwayCrossing`), all 10 agreeing,
+        /// not its delay from the aimed times, which the screens' lag spreads.
         @Test func aCamerasPictureDelayIsMeasuredAgainstTheScreenFilesFlashes() async throws {
             let shown = zip(Self.flashes, [0, 1, 2, 1, 0, 1, 2, 1, 0, 1]).map { $0 + Double($1) / 30 }
             try await writeScreenFile(flashes: shown)
@@ -312,9 +322,9 @@ extension GlobalRecordingLog {
             manifest.audioFiles = []
             let outcome = await measure(manifest, from: 0)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows) \(outcome.details)")
-            #expect(outcome.rows.first?.cells[1...2] == ["100 ms", "10 of 10"], "\(outcome.rows)")
+            #expect(outcome.rows.first?.cells[1...2] == ["83 ms", "10 of 10"], "\(outcome.rows)")
             let delay = try #require(outcome.calibration.cameras.first?.pictureDelay)
-            #expect(abs(delay - 0.1) < 0.001, "\(delay)")
+            #expect(abs(delay - (0.1 - 1.0 / 60)) < 0.001, "\(delay)")
         }
 
         /// With fewer than 6 flashes in the screen files nothing can agree against them: the camera, seeing all 10, and

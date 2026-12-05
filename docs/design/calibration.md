@@ -86,8 +86,18 @@ like that at other delays.
 Of the parts that follow, the earliest ones are the screen's light:
 everything else that reacts to a flash (a person blinking, an
 auto-exposure correcting, a second screen that lags) comes later. Their
-mean brightness is the camera's signal. In it, each flash's time is the
-first frame at least halfway up its rise.
+mean brightness is the camera's signal. In it, each flash's time is
+when it crossed halfway up its rise: between the frame before and the
+first frame at least halfway up, in proportion to their brightness, as a
+frame that caught part of the flash in its exposure lies part of the way
+up.
+
+Both the camera's frames and the screen files' are measured at the time
+each frame was captured, which a calibration run's recording keeps
+(`frameCaptureTimes`), not at the tick of the recording that shows it.
+A frame waits 0 to 33 ms for its tick, a wait that changes from run to
+run; measured on the ticks, the owner's BRIO saved 33 or 67 ms and the
+Osmo 133 to 200 ms from one run to the next (8 runs, 2026-12-05).
 
 The camera's picture delay is then the median of each flash's time in
 the camera file less the time the earliest screen file shows the same
@@ -345,7 +355,7 @@ is 1/30 s.
 | `flashEarliest` | 1 frame before (flashes) | no camera sees a flash before a screen shows it; a page moving just before a flash once outbid it |
 | `signalsNeeded` | 6 of 10 | a majority a chance group cannot reach; the Osmo's microphone wanders by tens of ms within a run |
 | `agreementOfFrameTimes` | 1 frame (1/30 s) either way of the group's center | for frame-timed signals against times off the ticks: a camera's flashes against the aimed times (its following delay), and the system audio measured against the screen files. Frames sit on 1/30 s ticks and the flashes do not, so one delay is found up to a frame early or late |
-| `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on ticks: two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start; a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now the largest group, 3 and 4, has 6 and still saves 4 frames: it is calibrated, as the largest group is the delay; the lower group of 5 does not win). Two equally large largest groups whose medians lie more than half a frame apart (2, 2, 2, 2, 3, 3, 4, 4, 4, 4 frames: 6 at 2 and 3, 6 at 3 and 4) are no agreement, `Agreement.ambiguous` (groups whose medians are at the same frame are not: 2, 2, 2, 3, 3, 3, 3, 4, 4, 4 frames give 7 at 3, accepted): the row shows the flashes disagree (`saw too few flashes at one delay`) and nothing is saved, whatever the sort order. Only a camera's agreement has this rule; the system audio and the microphones keep the lowest of equal groups |
+| `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on capture times since 2026-12-05 (set when both were on ticks, where two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start); a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now the largest group, 3 and 4, has 6 and still saves 4 frames: it is calibrated, as the largest group is the delay; the lower group of 5 does not win). Two equally large largest groups whose medians lie more than half a frame apart (2, 2, 2, 2, 3, 3, 4, 4, 4, 4 frames: 6 at 2 and 3, 6 at 3 and 4) are no agreement, `Agreement.ambiguous` (groups whose medians are at the same frame are not: 2, 2, 2, 3, 3, 3, 3, 4, 4, 4 frames give 7 at 3, accepted): the row shows the flashes disagree (`saw too few flashes at one delay`) and nothing is saved, whatever the sort order. Only a camera's agreement has this rule; the system audio and the microphones keep the lowest of equal groups |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
 | `Calibration.pictureDelays` | 0 to 400 ms | a camera's frames wait at most this long for their tick |
@@ -359,7 +369,7 @@ is 1/30 s.
 |---|---|---|
 | `regionColumns` x `regionRows` | 16 x 9 regions, every 8th pixel of every 8th row | a camera facing a person sees a screen's light in a few regions only |
 | `flashRiseFrames` | a rise within 3 frames | auto-exposure spreads a flash over 2 to 3 frames; a drift is slower |
-| timed at | the first frame at least halfway up | no interpolation: a one-frame jump is its own frame |
+| timed at | where it crossed halfway up, between the frame before and the first frame at least halfway up (`halfwayCrossing`), on the frames' capture times | a frame catches part of a flash; on whole frames each flash is up to a frame late. Not between frames more than 1.5 frames apart (`halfwayGapAtMost`: frames dropped), nor in a screen file, whose frames jump |
 | a flash is the first rise far enough | not the largest | the largest picked an auto-exposure rebound |
 | top above the frame before the window | at least the rise needed | a rebound only climbs back to where it was |
 | `screenFlashRiseNeeded` | 0.04 | a screen file goes from black to white |

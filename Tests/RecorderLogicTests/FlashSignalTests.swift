@@ -58,11 +58,11 @@ extension Simulations {
 
         /// A series of one region, as the whole-picture fixtures are, is its own whole picture. Read with their own rise
         /// needed (0.022 and 0.033), the BRIO series show more of their flashes than at a screen's 0.04 (see
-        /// `CalibrationAnalysisTests`: 7 and 9 of 10 at 70 and 73 ms), at about the same delays.
+        /// `CalibrationAnalysisTests`: 7 and 9 of 10 at 54 and 63 ms), at about the same delays.
         @Test func oneRegionIsTheWholePicture() throws {
             for (times, lumas, aimed, agreeing, delay) in [
-                (BrioFlashSeries.times, BrioFlashSeries.lumas, BrioFlashSeries.aimed, 9, 0.0703),
-                (BrioReboundSeries.times, BrioReboundSeries.lumas, BrioReboundSeries.aimed, 10, 0.0743),
+                (BrioFlashSeries.times, BrioFlashSeries.lumas, BrioFlashSeries.aimed, 9, 0.0543),
+                (BrioReboundSeries.times, BrioReboundSeries.lumas, BrioReboundSeries.aimed, 10, 0.0638),
             ] {
                 let signal = try #require(CalibrationAnalysis.flashSignal(times: times, regions: lumas.map { [$0] }, aimed: aimed).signal)
                 #expect(signal.lumas == lumas)
@@ -75,18 +75,19 @@ extension Simulations {
 
         /// The owner's cameras facing the room, no paper (see `RoomFlashSeries`, `QuietRoomOsmoSeries`, `FaintRoomSeries`),
         /// timed against the screen files' flashes where the fixture has them (against the aimed times they were 86 and 186
-        /// ms at 20:54, 92.3 and 198 ms at 21:25: the screens' lag of 16 to 65 ms each flash): the BRIO 2 frames, the Osmo 5
-        /// frames, in both runs. The Osmo at 21:14, against its Wacom file alone, is 4 frames: its flashes come 4 to 5
+        /// ms at 20:54, 92.3 and 198 ms at 21:25: the screens' lag of 16 to 65 ms each flash): on ticks the BRIO 2 frames,
+        /// the Osmo 5 frames, in both runs; timed where each flash crosses halfway up (see `halfwayCrossing`), 13 to 23 ms
+        /// less, the Osmo with 9 of 10 agreeing, as its delays span more than the span rule keeps. The Osmo at 21:14, against its Wacom file alone, is 4 frames: its flashes come 4 to 5
         /// frames after a screen's, and against one screen only the 20:54 and 21:25 runs read 133.3 ms too. The regions facing the screens show all 10 flashes, in the lamp-lit Osmo of `FaintRoomSeries` only 3 to 4
         /// brightness levels high, but its picture is still between them. For the BRIO of `RoomFlashSeries` the mean of all
         /// the regions kept shows too few at a screen's rise needed, as the whole picture did before regions were chosen.
         @Test(arguments: [
-            ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.06667, true, 10),
-            ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.osmo, "3 of 17 regions", 0.16667, false, 10),
-            ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.screens, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.13333, false, 10),
-            ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.06667, false, 10),
-            // Its delays span 4 to 6 frames: the span rule (decisions log, 2026-12-04) keeps 9 of 10, the same delay.
-            ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.osmo, "12 of 14 regions", 0.16667, false, 9),
+            ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.04373, true, 10),
+            ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.osmo, "3 of 17 regions", 0.14636, false, 9),
+            ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.screens, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.11880, false, 10),
+            ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.05356, false, 10),
+            // Its delays span 4 to 6 frames: the span rule (decisions log, 2026-12-04) keeps 9 of 10.
+            ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.osmo, "12 of 14 regions", 0.14936, false, 9),
         ])
         func aCameraFacingTheRoomIsCalibratedByTheRegionsFacingTheScreens(
             camera: String, times: [Double], aimed: [Double], screens: [[Double]]?, regions: [[Double]], used: String, delay: Double, wholeFails: Bool, agreeing: Int
@@ -388,7 +389,8 @@ extension Simulations {
 
         /// A camera seeing each flash 0.1 s after the screens show it, the screens showing the flashes 0, 1 or 2 frames
         /// after their aimed times, unevenly: against the aimed times its flashes spread over 2 frames, against the screen
-        /// files' flashes all 10 agree on its own 0.1 s.
+        /// files' flashes all 10 agree on its own 0.1 s, less half a frame: a one-frame jump is timed halfway from the frame
+        /// before (see `halfwayCrossing`).
         @Test func aCamerasDelayIsMeasuredAgainstTheScreenFilesFlashes() throws {
             let lags = [0, 1, 2, 1, 0, 1, 2, 1, 0, 1].map { Double($0) / 30 }
             var frames = regions(noise: 0.0005)
@@ -400,9 +402,10 @@ extension Simulations {
             let againstTheScreens = try #require(signal.agreement(
                 times: Self.times, aimed: Self.aimed, screenFlashes: CalibrationAnalysis.screenFlashes(screens, aimed: Self.aimed)))
             #expect(againstTheScreens.agreeing == 10)
-            #expect(abs(againstTheScreens.delay - 0.1) < 0.001, "\(againstTheScreens)")
+            let halfAFrame = CalibrationAnalysis.frameDuration / 2
+            #expect(abs(againstTheScreens.delay - (0.1 - halfAFrame)) < 0.001, "\(againstTheScreens)")
             let againstTheAimedTimes = try #require(agreement(signal))
-            #expect(abs(againstTheAimedTimes.delay - 0.1) > 0.02, "\(againstTheAimedTimes)")
+            #expect(abs(againstTheAimedTimes.delay - (0.1 - halfAFrame)) > 0.02, "\(againstTheAimedTimes)")
             let oneScreenFlashMissing = [screens[0].enumerated().filter { $0.offset != 3 }.map(\.element)]
             #expect(signal.agreement(
                 times: Self.times, aimed: Self.aimed, screenFlashes: CalibrationAnalysis.screenFlashes(oneScreenFlashMissing, aimed: Self.aimed))?.agreeing == 9)
@@ -557,7 +560,7 @@ extension Simulations {
             let (signal, refusal, why) = flashSignal(frames, start: start)
             if pulse.refused {
                 #expect(refusal?.kind == .flashesAtTwoDelays, "\(why)")
-                #expect(why.hasPrefix("its flashes agree on +0.090 s, more than a frame from 4 of 144 regions, following the flashes at "), "\(why)")
+                #expect(why.hasPrefix("its flashes agree on +0.073 s, more than a frame from 4 of 144 regions, following the flashes at "), "\(why)")
             } else {
                 #expect(signal != nil, "\(why)")
             }
@@ -619,7 +622,8 @@ extension Simulations {
 
     /// The largest group spans at most two adjacent frames, so a chain of delays one frame apart is not one agreement
     /// (2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4): the group of 6 at 3 and 4 saves 4
-    /// frames; where the group at the lower frames is larger, it saves those.
+    /// frames; where the group at the lower frames is larger, it saves those. A frame that jumps all the way up is
+    /// timed half a frame earlier (see `halfwayCrossing`), so `n` frames saves `n - 0.5`.
     @Test func theLargestGroupSpansAtMostTwoAdjacentFrames() throws {
         let frame = CalibrationAnalysis.frameDuration
         for start in Self.starts {
@@ -627,14 +631,14 @@ extension Simulations {
                 ([2, 2, 2, 2, 3, 4, 4, 4, 4, 4], 6, 4), ([2, 2, 2, 2, 2, 3, 4, 4, 4, 4], 6, 2), ([2, 2, 2, 3, 3, 3, 4, 4, 4, 4], 7, 4),
             ] {
                 let found = try #require(agreement(start: start, late: late))
-                #expect(found.agreeing == agreeing && abs(found.delay - Double(saved) * frame) < 1e-9 && !found.ambiguous,
+                #expect(found.agreeing == agreeing && abs(found.delay - (Double(saved) - 0.5) * frame) < 1e-9 && !found.ambiguous,
                         "start \(start), \(late): \(found)")
             }
         }
     }
 
     /// Equal groups whose medians lie at the same frame are no tie, whatever float rounding says at the file's start
-    /// (the Osmo's 5, 6, 5, 5, 5, 4, 5, 5, 5, 5 is 9 at 5 frames): they agree at that frame.
+    /// (the Osmo's 5, 6, 5, 5, 5, 4, 5, 5, 5, 5 is 9 at 5 frames): they agree at that frame, timed half a frame earlier.
     @Test func equalGroupsAtTheSameFrameAreNeverAmbiguous() throws {
         let frame = CalibrationAnalysis.frameDuration
         for start in Self.starts {
@@ -643,7 +647,7 @@ extension Simulations {
                 ([2, 2, 3, 3, 3, 3, 3, 3, 4, 4], 8, 3), ([2, 2, 2, 3, 3, 3, 3, 4, 4, 4], 7, 3),
             ] {
                 let found = try #require(agreement(start: start, late: late))
-                #expect(found.agreeing == agreeing && abs(found.delay - Double(at) * frame) < 1e-9 && !found.ambiguous,
+                #expect(found.agreeing == agreeing && abs(found.delay - (Double(at) - 0.5) * frame) < 1e-9 && !found.ambiguous,
                         "start \(start), \(late): \(found)")
                 #expect(CalibrationAnalysis.accepts(found, within: Calibration.pictureDelays), "start \(start), \(late): \(found)")
             }
