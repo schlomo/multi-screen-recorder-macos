@@ -543,7 +543,8 @@ import Testing
         #expect(count.line == "microphone runs: 1 judged, 2 skipped (run 2: the VM's audio shifted; run 4: the relay's tap went unheard)")
         #expect(count.failure(least: 1) == nil)
         #expect(count.failure(least: 2) == "microphone runs: too few judged: 1 of 3, at least 2, the rig's: run 2: the VM's audio shifted; run 4: the relay's tap went unheard")
-        #expect(JudgedCount(.lipSync).failure(least: 1) == "lip sync: too few judged: 0 of 0, at least 1, the rig's: none skipped")
+        // Nothing skipped is nothing of the rig's: a check that failed on its own reason was not judged either.
+        #expect(JudgedCount(.lipSync).failure(least: 1) == "lip sync: too few judged: 0 of 0, at least 1, none skipped")
     }
 
     /// Every kind has its least for each calibration scenario, never above the checks it makes.

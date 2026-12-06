@@ -2,9 +2,9 @@ import EndToEndLogic
 import Testing
 
 struct RecordingRigSkipTests {
-    private func decide(recorderFault: String? = nil, lastRun: String? = nil, spread: Double? = 0, marksHeard: Bool = true,
+    private func decide(fault: String? = nil, lastRun: String? = nil, spread: Double? = 0, marksHeard: Bool = true,
                         moved: String? = nil, rigMoved: Bool = false) -> RecordingRigSkip {
-        RecordingRigSkip.decide(recorderFault: recorderFault, lastRunSkipped: lastRun, relaySpread: spread, marksHeard: marksHeard,
+        RecordingRigSkip.decide(fault: fault, lastRunSkipped: lastRun, relaySpread: spread, marksHeard: marksHeard,
                                 movedClick: moved, rigMoved: rigMoved)
     }
 
@@ -19,16 +19,18 @@ struct RecordingRigSkipTests {
         #expect(decide(rigMoved: true) == judged)
     }
 
-    /// A recorder fault in the system audio file fails the click line-up, never as the rig's, whatever the rig's
-    /// evidence, and no extra recording follows; lip sync is still skipped on the rig's evidence that moves its clicks.
-    @Test func aRecorderFaultFailsFirstAndIsNeverTheRigs() {
+    /// A fault of the system audio file (the recorder's) or of the flash helper's output fails the click line-up,
+    /// never a skip, whatever the rig's evidence, and no extra recording follows; lip sync is still skipped on the last
+    /// run's skip or a varied relay delay. With a fault the caller has no marks' verdict (`marksHeard` false).
+    @Test func aFaultFailsTheClickLineUpFirstAndIsNeverASkip() {
         let fault = "no audio in the system audio file"
-        let alone = decide(recorderFault: fault)
+        let alone = decide(fault: fault, marksHeard: false)
         #expect(alone == RecordingRigSkip(clickLineUp: nil, lipSync: nil, byTheRecording: false, failure: fault))
-        let withEvidence = decide(recorderFault: fault, lastRun: "the VM's audio shifted", spread: 0.05, marksHeard: false)
+        #expect(decide(fault: fault, moved: "a click moved", rigMoved: true) == alone)
+        let withEvidence = decide(fault: fault, lastRun: "the VM's audio shifted", spread: 0.05, marksHeard: false)
         #expect(withEvidence.failure == fault && withEvidence.clickLineUp == nil && !withEvidence.byTheRecording)
         #expect(withEvidence.lipSync == RecordingRigSkip.lastRunReason("the VM's audio shifted"))
-        let varied = decide(recorderFault: fault, spread: 0.05)
+        let varied = decide(fault: fault, spread: 0.05)
         #expect(varied.failure == fault && varied.lipSync == "the relay's sounds' delays varied 50.0 ms during the recording" && !varied.byTheRecording)
     }
 
@@ -83,5 +85,7 @@ struct RecordingRigSkipTests {
         #expect(of(tap: false, copied: true, delay: false) == .skipped(.marksUnheard))
         #expect(of(tap: false, copied: true, delay: true) == .skipped(.marksUnheard))
         #expect(of(tap: true, copied: true, delay: false) == .skipped(.relayDelayVaried))
+        #expect(of(tap: true, copied: false, delay: true) == .copiedNoSound)
+        #expect(of(tap: false, copied: false, delay: true) == .copiedNoSound)
     }
 }

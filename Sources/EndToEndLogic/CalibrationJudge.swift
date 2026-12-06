@@ -218,7 +218,7 @@ public struct JudgedCount: Sendable, Equatable {
     /// The failure when fewer than `least` were judged.
     public func failure(least: Int) -> String? {
         guard judged < least else { return nil }
-        return "\(kind.rawValue): too few judged: \(judged) of \(judged + skips.count), at least \(least), the rig's: "
-            + (skips.isEmpty ? "none skipped" : skips.joined(separator: "; "))
+        return "\(kind.rawValue): too few judged: \(judged) of \(judged + skips.count), at least \(least), "
+            + (skips.isEmpty ? "none skipped" : "the rig's: " + skips.joined(separator: "; "))
     }
 }

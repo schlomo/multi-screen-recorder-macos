@@ -251,9 +251,11 @@ or just before it (the relay's sounds' delays more than half a frame
 apart or a shifted click with `rigMoved`, which skip lip sync too; or
 the marks before it not heard alike, which skip lip sync too only when
 the relay's delays also varied, as lip sync needs no tap offset;
-`RecordingRigSkip`, tested; a system audio file without audio or a
-flash helper without output fails the click line-up first, never as
-the rig's), and their too-few-judged
+`RecordingRigSkip`, tested; a missing system audio file or one without
+audio, the recorder's, or a flash helper without output, the rig's,
+fails the click line-up first, never a skip, and lip sync then is
+judged unless the last run's skip or a varied relay delay skips it),
+and their too-few-judged
 failures are all that failed, up to 2 extra recordings are made with the
 same calibration (`EndToEndValues.extraRecordings`,
 `Scenario.Calibrates.wantsAnExtraRecording`), each judged in full and

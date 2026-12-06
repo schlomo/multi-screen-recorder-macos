@@ -155,18 +155,19 @@ extension Driver {
                 }
             } else if evidence == .copiedNoSound {
                 outcome.failures.append("calibration \(label): the audio relay copied no sound, so no microphone is judged; the VM's tap may be deaf or `msr calibrate` may have played no calibration tone")
-                microphoneRuns.skip("\(label): the relay copied no sound")
             } else if evidence == .skipped(.marksUnheard) {
                 // The rig's own evidence: the rig alone plays and hears the marks, before `msr calibrate` starts.
                 outcome.details.append("calibration \(label): the rig's: the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
                 skipReason = .marksUnheard
                 microphoneRuns.skip("\(label): the relay's tap did not hear its marks alike")
-            } else {
+            } else if evidence == .skipped(.relayDelayVaried) {
                 let why = String(format: "the relay's delay varied %.1f ms between its %d sounds", relayMeasured.spread * 1000, relaySounds.copies.count)
                 let each = zip(relaySounds.copies, relaySounds.onsets).map { String(format: "%.3f %.4f", $1, $0 - $1) }
                 outcome.details.append("calibration \(label): the rig's: \(why), so the audio input delay (\(Self.measured(microphone.measured))) is not judged; each sound's onset (host seconds) and delay: \(each.joined(separator: ", "))")
                 skipReason = .relayDelayVaried
                 microphoneRuns.skip("\(label): \(why)")
+            } else {
+                throw DriverError("calibration \(label): the microphone's evidence \(evidence) has no check (`MicrophoneRunEvidence.of`)")
             }
             if calibrates == .thenRecords {
                 recorded.ran(pictureDelay: camera?.measured, audioInputDelay: microphone.measured)
@@ -456,19 +457,19 @@ extension Driver {
 
         let loopback = files.first { if case .audioInput(Machine.loopbackUID, _, _) = $0.source { true } else { false } }
         let system = files.first { $0.source == .systemAudio }
+        func track(_ file: ListedFile) throws -> ToneCheck.Track? {
+            let url = folder.appending(path: file.name)
+            let probe = try media.probe(url)
+            guard let start = timeOfDay(file), let stream = probe.audio.first else { return nil }
+            let rate = stream.sampleRate ?? 48_000
+            return ToneCheck.Track(name: file.name, samples: try media.samples(url, stream: stream.index, sampleRate: rate),
+                                   sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start))
+        }
+        if let loopback { loopbackClicks = try track(loopback).map(clickStarts) ?? [] }
         if let loopback, let system {
             if loopback.calibration != "full" || loopback.delay != calibrated.audioInputDelay {
                 failures.append("\(loopback.name): calibration \(loopback.calibration ?? "-") with \(loopback.delay.map { "\($0)" } ?? "no") audio input delay, expected full with \(calibrated.audioInputDelay)")
             }
-            func track(_ file: ListedFile) throws -> ToneCheck.Track? {
-                let url = folder.appending(path: file.name)
-                let probe = try media.probe(url)
-                guard let start = timeOfDay(file), let stream = probe.audio.first else { return nil }
-                let rate = stream.sampleRate ?? 48_000
-                return ToneCheck.Track(name: file.name, samples: try media.samples(url, stream: stream.index, sampleRate: rate),
-                                       sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start))
-            }
-            loopbackClicks = try track(loopback).map(clickStarts) ?? []
             let originals = try systemOriginals(track(system), helper: helper)
             var heard: (clicks: [Double], tapOffset: Double)?, moved: String?, rigMoved = false
             if case .heard(let clicks, let tapOffset, let shift) = originals {
@@ -478,9 +479,9 @@ extension Driver {
                     AudioShift.rigMoved(slipLargest: $0.slipLargest, tapOffset: tapOffset, tapOffsetAfter: $0.tapOffsetAfter)
                 } ?? false
             }
-            var recorderFault: String?
-            if case .unknown(let why) = originals { recorderFault = why }
-            let skip = RecordingRigSkip.decide(recorderFault: recorderFault, lastRunSkipped: calibrated.microphoneSkipped, relaySpread: recordingRelay?.spread,
+            var fault: String?
+            if case .unknown(let why) = originals { fault = why }
+            let skip = RecordingRigSkip.decide(fault: fault, lastRunSkipped: calibrated.microphoneSkipped, relaySpread: recordingRelay?.spread,
                                                  marksHeard: heard != nil, movedClick: moved, rigMoved: rigMoved)
             lipSyncSkip = skip.lipSync
             skippedByTheRecording = skip.byTheRecording
@@ -504,7 +505,10 @@ extension Driver {
                 clickLineUp.judge()
             }
         } else {
-            failures.append("the recording has no file of \(Machine.loopbackName) or no system audio file to line up")
+            let missing = "the recording has no file of \(Machine.loopbackName) or no system audio file to line up"
+            failures.append(missing)
+            lipSyncSkip = RecordingRigSkip.decide(fault: missing, lastRunSkipped: calibrated.microphoneSkipped, relaySpread: recordingRelay?.spread,
+                                                  marksHeard: false, movedClick: nil, rigMoved: false).lipSync
         }
         failures += lipSyncFailures(helper: helper, cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks,
                                     screenFlashes: screenFlashes, notJudged: lipSyncSkip, feed: feed, count: &lipSync)

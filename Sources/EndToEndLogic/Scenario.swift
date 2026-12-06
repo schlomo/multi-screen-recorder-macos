@@ -349,8 +349,8 @@ public enum MicrophoneRunEvidence: Sendable, Equatable {
     case skipped(RigSkip)
 
     public static func of(tapOffsetMeasured: Bool, copiedAnySound: Bool, relayDelayMeasured: Bool) -> MicrophoneRunEvidence {
-        if tapOffsetMeasured, relayDelayMeasured { return .judged }
         if !copiedAnySound { return .copiedNoSound }
+        if tapOffsetMeasured, relayDelayMeasured { return .judged }
         return .skipped(tapOffsetMeasured ? .relayDelayVaried : .marksUnheard)
     }
 }
