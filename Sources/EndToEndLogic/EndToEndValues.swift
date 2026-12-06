@@ -59,8 +59,9 @@ public enum EndToEndValues {
     /// The feed delay a run draws for the test camera, in seconds: about the picture delays real cameras show (a
     /// Logitech BRIO about 30 ms, a DJI Osmo Pocket about 145 ms, the owner's Mac, on capture times).
     public static let feedDelays = 0.030...0.300
-    /// The audio relay's delay a run draws, in seconds, before the relay's own latency: the loopback device's audio input delay is it and that latency.
-    public static let relayDelays = 0.0...0.600
+    /// The audio relay's delay a run draws, in seconds: the loopback device's audio input delay is it and the tap offset.
+    /// From 80 ms, well above the relay's own latency (30 to 44 ms), below which it copies nothing.
+    public static let relayDelays = 0.080...0.600
     /// The feed and relay delays of `calibration`'s last run, whose values the recording after it uses: at least
     /// 3 frames, so a delay the recording does not apply, or applies twice, moves its flashes or clicks by more than
     /// the line-up's tolerance.

@@ -202,9 +202,9 @@ import Testing
             records.wantsAnExtraRun(lastMicrophoneSkip: skip, extraRuns: extra, failed: failed)
         }
         #expect(!wants(nil))
-        for skip in [RigSkip.relaySlipped, .audioShifted, .relayDelayVaried] {
+        for skip in [RigSkip.audioShifted, .relayDelayVaried] {
             #expect(wants(skip) && wants(skip, extra: 1) && !wants(skip, extra: 2) && !wants(skip, failed: true), "\(skip)")
         }
-        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRun(lastMicrophoneSkip: .relaySlipped, extraRuns: 0, failed: false))
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRun(lastMicrophoneSkip: .audioShifted, extraRuns: 0, failed: false))
     }
 }

@@ -132,11 +132,6 @@ extension Driver {
                                                   label, shift * 1000, Self.measured(microphone.measured)))
                     skipReason = .audioShifted
                     microphoneRuns.skip(String(format: "%@: the VM's audio shifted (a tone by %+.1f ms)", label, shift * 1000))
-                } else if AudioShift.slipTooLarge(relaySlips.largest) {
-                    outcome.details.append(String(format: "calibration %@: the rig's: the relay's time stamps slipped up to %.1f ms, so the audio input delay (%@, truth by the stamps %.4f s) is not judged",
-                                                  label, relaySlips.largest * 1000, Self.measured(microphone.measured), truth))
-                    skipReason = .relaySlipped
-                    microphoneRuns.skip(String(format: "%@: the relay's time stamps slipped up to %.1f ms", label, relaySlips.largest * 1000))
                 } else {
                     microphoneRuns.judge()
                     tally.add("audio input \(run.microphone.kind.rawValue)", microphone.verdict)
@@ -472,17 +467,18 @@ extension Driver {
                 clickLineUp.skip(audioNotJudged!)
                 details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(audioNotJudged!), not judged")
             case .heard(let clicks, let tapOffset, let shift):
-                // As in a calibration run: the relay's stamps slipped beyond the limit during the recording, or a click of
-                // the system audio file moved apart from the others and the relay shows it too (`AudioShift.rigMoved`), is
-                // the rig's; a moved click without that evidence may be the recorder's, and the line-up is judged.
-                let slipped = recordingRelay.map { AudioShift.slipTooLarge($0.slipLargest) } ?? false
+                // As in a calibration run: the relay's sounds' delays disagree during the recording (a slip that moved
+                // them), or a click of the system audio file moved apart from the others and the relay shows it too
+                // (`AudioShift.rigMoved`), is the rig's; a moved click without that evidence may be the recorder's, and
+                // the line-up is judged. A slip that moved no sound is not the rig's evidence (2026-12-06).
+                let varied = recordingRelay.map { $0.spread > AudioShift.limit } ?? false
                 let rigMoved = recordingRelay.map {
                     AudioShift.rigMoved(slipLargest: $0.slipLargest, tapOffset: tapOffset, tapOffsetAfter: $0.tapOffsetAfter)
                 } ?? false
                 let moved = shift.map { String(format: "a click of %@ moved by %+.1f ms from the others", system.name, $0 * 1000) }
-                if slipped || (moved != nil && rigMoved) {
-                    let why = slipped
-                        ? String(format: "the relay's time stamps slipped up to %.1f ms during the recording", (recordingRelay?.slipLargest ?? 0) * 1000)
+                if varied || (moved != nil && rigMoved) {
+                    let why = varied
+                        ? String(format: "the relay's sounds' delays varied %.1f ms during the recording", (recordingRelay?.spread ?? 0) * 1000)
                         : "the VM's audio shifted during the recording (\(moved!); the relay's stamps or the tap offset moved too)"
                     audioNotJudged = why
                     clickLineUp.skip(why)

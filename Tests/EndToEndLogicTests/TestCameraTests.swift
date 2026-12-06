@@ -138,6 +138,12 @@ import Testing
         #expect(EndToEndValues.relayDelays.contains(EndToEndValues.recordedRelayDelays.lowerBound))
     }
 
+    /// The relay copies nothing at a delay below its own latency: runs drawn at 21, 25 and 30 ms copied no sound while
+    /// the recorder's system audio heard every tone, the lowest that copied sound was 44 ms (2026-12-06).
+    @Test func theRelaysDelaysLieAboveItsOwnLatency() {
+        #expect(EndToEndValues.relayDelays.lowerBound >= 0.080)
+    }
+
     @Test func aFeedFrameShowsTheNewestCaptureAtOrBeforeItsTimeLessTheDelay() {
         let captured = [1.0, 1.033, 1.066]
         #expect(FeedFrameSchedule.shown(at: 0.99, captured: captured) == nil)

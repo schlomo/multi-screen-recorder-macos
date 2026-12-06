@@ -702,6 +702,18 @@ import Testing
         #expect(firstSound < 0.01)
     }
 
+    /// A calibrated input's sound is placed earlier by its audio input delay, once: with 0.3 s the pause, 0.9 to 1.5 s
+    /// as it came, lies at 0.6 to 1.2 s, so the file from the common start at 1 s starts with 0.2 s of quiet (applied
+    /// twice, the pause would end before the common start).
+    @Test func aCalibratedInputsSoundIsPlacedEarlierByItsDelayOnce() async throws {
+        let capture = try soundWithAPauseAtTheCommonStart(audioInputDelay: 0.3)
+        await capture.stop()
+        let file = try #require(reported.ended.first?.file)
+        #expect(abs(file.start - 1) < 0.04)
+        let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
+        #expect(abs(firstSound - 0.2) < 0.04)
+    }
+
     /// The system audio, calibrated, is placed earlier by its delay as an audio input is, and lists it (D94).
     @Test func aCalibratedSystemAudiosFileStartsWithTheSoundOfTheCommonStart() async throws {
         let capture = capture(.systemAudio, startGate: StartGate(minimum: .milliseconds(1000), maximum: .seconds(3)), calibratedDelay: 0.5)

@@ -34,9 +34,10 @@ final class Driver {
     var details: [String] = []
     /// The audio relay's tap offset while the recording on full calibration runs (`TapOffset`).
     var calibratedTapOffset: Double?
-    /// What the recording's relay shows of the VM's audio moving during the recording: its largest slip and its tap
-    /// offset measured after the recording (nil: not heard alike), as a calibration run's (`AudioShift.rigMoved`).
-    var recordingRelay: (slipLargest: Double, tapOffsetAfter: Double?)?
+    /// What the recording's relay shows of the VM's audio moving during the recording: its largest slip, how far its
+    /// sounds' delays lie apart and its tap offset measured after the recording (nil: not heard alike), as a
+    /// calibration run's (`AudioShift.rigMoved`).
+    var recordingRelay: (slipLargest: Double, spread: Double, tapOffsetAfter: Double?)?
     /// The run's seed: every draw comes from it (`SeededDraws`).
     let seed: UInt64
     /// The last scenario's recording, for its review files.
@@ -316,9 +317,9 @@ final class Driver {
                 tapOffsetAfter = calibratedTapOffset
                 marksAfterFailure = "the rig's: the marks after the recording failed: \(error)"
             }
-            recordingRelay = (slips.largest, tapOffsetAfter)
             let sounds = relay.onsets.dropFirst(soundsBeforeRecording.heard)
             let measured = RelayDelay.measure(onsets: Array(sounds), copies: Array(relay.copies.dropFirst(soundsBeforeRecording.heard).prefix(sounds.count)))
+            recordingRelay = (slips.largest, measured.spread, tapOffsetAfter)
             details.append(String(format: "the audio relay's time stamps slipped %d times during the recording, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
                                   slips.count, slips.largest * 1000, measured.spread * 1000,
                                   marksAfterFailure.map { _ in "unmeasured (the marks failed), counted as no evidence" }

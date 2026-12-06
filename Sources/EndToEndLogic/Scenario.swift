@@ -333,8 +333,6 @@ extension Scenario {
 
 /// Why a calibration run's microphone was not judged on the rig's own evidence: the reasons an extra run may cure.
 public enum RigSkip: Sendable, Equatable {
-    /// The relay's time stamps slipped beyond `AudioShift.limit`.
-    case relaySlipped
     /// A tone of the system audio file shifted and the relay's stamps or the tap offset moved too (`AudioShift.rigMoved`).
     case audioShifted
     /// The relay's delay varied between the sounds it copied.

@@ -139,6 +139,19 @@ extension GlobalRecordingLog {
                 formats: [Self.cameraFile: CameraFormat(size: Self.frameSize, maxFramesPerSecond: framesPerSecond)], day: "2026-12-03")
         }
 
+        /// A microphone's audio input delay is where its calibration tones come against their aimed times, to the sample:
+        /// its file carries each tone 0.2 s after its flash.
+        @Test func aMicrophonesAudioInputDelayIsWhereItsTonesCome() async throws {
+            try await writeCameraFile()
+            try await writeScreenFile()
+            try await writeMicrophoneFile()
+            try await writeSystemAudioFile()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let outcome = await measure(manifest, from: 0)
+            let delay = try #require(outcome.calibration.microphones.first?.audioInputDelay, "\(outcome.rows)")
+            #expect(abs(delay - 0.2) < 0.001, "\(delay)")
+        }
+
         /// Also from a countdown off the recording's tick grid, as the countdown's moment is.
         @Test(arguments: [3.5, 3.517])
         func theStretchFromTheCountdownOnMeasuresWhatTheWholeFileMeasures(countdown: Double) async throws {
