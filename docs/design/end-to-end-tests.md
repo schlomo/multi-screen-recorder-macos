@@ -427,7 +427,7 @@ the truth, only from outside (the decision above): a value within one
 frame of a 30 fps camera (picture delay) or half of one (audio input
 delay), each plus a millisecond for rounding, is right; none saved is
 refused; any other is wrong and fails the scenario (`CalibrationJudge`);
-in `calibration` a refusal fails too, and, only while nothing has failed and the last run's microphone is skipped for `rigMoved` or a varied relay delay, up to 2 extra runs are made before the recording (`EndToEndValues.extraCalibrationRuns`; [vm-test-devices.md](vm-test-devices.md)), and when the recording's audio checks were set aside on the rig's evidence and nothing else failed, up to 2 extra recordings (`EndToEndValues.extraRecordings`), and in `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) does. The truths and their bounds, the
+in `calibration` a refusal fails too. Only while nothing has failed and the last run's microphone is skipped on the rig's evidence (`RigSkip`), up to 2 extra runs are made before the recording (`EndToEndValues.extraCalibrationRuns`); when the recording's audio checks were skipped on the rig's evidence and nothing else failed, up to 2 extra recordings (`EndToEndValues.extraRecordings`; both in [vm-test-devices.md](vm-test-devices.md)). In `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) fails. The truths and their bounds, the
 scene and microphone effects, the flash helper and the lip-sync check
 are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
 the history of how they were found. The recording that follows
@@ -603,9 +603,11 @@ video from the e2e runs"):
   recordings (the screen files, the "desktop video", and the audio
   files) in `recordings/`, `recording.json` and `recording.log` in
   there, the recorder's output in `logs/` and, for a failed scenario,
-  `logs/system.log`. A run's folder is a few hundred megabytes; the
+  `logs/system.log`; each extra recording of `calibration` in
+  `recordings-extra-<n>/` and `logs-extra-<n>/`. A run's folder is a few hundred megabytes; the
   review folder below is the quick look.
-- `review/<scenario>/` for each scenario, passed ones included:
+- `review/<scenario>/` for each scenario, passed ones included (an
+  extra recording's in `review/<scenario>-extra-<n>/`):
   `recording.json`, `recording.log` and `msr.err` (the recorder's
   standard error: its detail lines with `--debug`, and what macOS
   prints into it, such as `IOServiceMatchingfailed for:

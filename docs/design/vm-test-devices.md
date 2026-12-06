@@ -139,7 +139,7 @@ each start of the devices, so the marks measure it before and after
 every `msr calibrate` and around the recording after `calibration`. Neither shares anything with the recorder. A run
 is not judged when the relay delayed its sounds more than half a frame
 apart (a slip that moved its sounds). A slip that moved none no longer
-sets the run aside (2026-12-06, appendix C, 22): of 9 runs set aside
+skips the run's microphone (2026-12-06, appendix C, 22): of 9 runs skipped
 then, 5 saved a value, all within 1.5 ms of the truth. The relay's delay
 is drawn from 80 ms, above its own latency (30 to 44 ms), below which it
 copies nothing. Precision, and the planted faults c and g, are pinned in
@@ -204,7 +204,8 @@ delays from the same stream, so the draws after it, the recording's
 included, differ from a replay without it; whether one is made depends
 on the rig. `calibration` is stricter: two clean runs (up to two extra
 runs, see "Rig-skipped microphone, extra runs"), a refusal fails too,
-and then a recording on the last run's values. That
+and then a recording on the last run's values (up to two extra
+recordings, see "Rig-skipped recording, extra recordings"). That
 run draws delays of at least 3 frames (100 ms), so a delay the
 recording fails to apply moves its flashes or clicks visibly; its relay
 delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
@@ -212,7 +213,7 @@ delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
 **A shifted click in the recording is skipped only with the rig's evidence.**
 The relay runs during the recording too. Its sounds' delays lying more
 than half a frame apart during the recording (counted from its start,
-not the marks before it) skip the click line-up and lip sync as the
+not the marks before or after it) skip the click line-up and lip sync as the
 rig's, as in a calibration run. A click of the system audio file that moved apart from
 the others (`movedApart`) is the rig's too when the tap offset the marks
 measured after the recording differs from the one before by more than
@@ -225,14 +226,17 @@ log says so. The run log also has the recording relay's slips, its
 sounds' delay spread and its tap offset after the recording.
 
 **Rig-skipped microphone, extra runs.** In `calibration`, when the last
-calibration run's microphone is skipped for `rigMoved` or
-a relay delay that varied between the sounds it copied (`RigSkip`), and
+calibration run's microphone is skipped for `rigMoved`,
+a relay delay that varied between the sounds it copied, or marks before
+the run its tap did not hear alike (`RigSkip`), and
 nothing has failed, up to 2 extra runs are made before the recording
 (`EndToEndValues.extraCalibrationRuns`,
 `Scenario.Calibrates.wantsAnExtraRun`), each judged like any run (a wrong
 value fails) and logged `extra run N of 2 is made before the recording`.
-No extra run when the tap heard nothing or the relay copied no sound: each
-is always a failure, never a skip (the deciding evidence for a deaf tap
+Marks not heard alike are the rig's own evidence: the rig alone plays
+and hears them, before `msr calibrate` starts (a failure until
+2026-12-06). No extra run when the tap heard none of the run's tones or
+the relay copied no sound: each is always a failure, never a skip (the deciding evidence for a deaf tap
 against a recorder that played no tone would be the recorder's own file,
 and "the rig's" needs the rig's own evidence); nor when something
 already failed. If the last run is
@@ -241,17 +245,18 @@ and the scenario fails as too few judged. No check is dropped and every
 extra run is judged, but a scenario red only for a rig-skipped last
 microphone can now go green on an extra run. The fuzz makes no extra runs.
 
-**Rig-set-aside recording, extra recordings.** In `calibration`, when the
-recording's click line-up and lip sync were set aside on the rig's own
+**Rig-skipped recording, extra recordings.** In `calibration`, when the
+recording's click line-up and lip sync were skipped on the rig's own
 evidence during it (the relay's sounds' delays more than half a frame
-apart, or a shifted click with `rigMoved`), and their too-few-judged
+apart, a shifted click with `rigMoved`, or the marks before it not
+heard alike), and their too-few-judged
 failures are all that failed, up to 2 extra recordings are made with the
 same calibration (`EndToEndValues.extraRecordings`,
 `Scenario.Calibrates.wantsAnExtraRecording`), each judged in full and
 logged `extra recording N of 2 is made`. Any other failure, judged or
-not, ends the scenario red at once; if the last is still set aside, it
+not, ends the scenario red at once; if the last is still skipped, it
 fails as too few judged. Found in the two runs on 18e1089 (2026-12-06):
-the recording's single click line-up was set aside in both, by stalls of
+the recording's single click line-up was skipped in both, by stalls of
 the VM's audio, while every value judged was right (the owner's ruling).
 
 **A skip never passes.** A check the VM test devices could not judge
@@ -345,9 +350,10 @@ than the recorder; its messages call that "the rig's":
 - **A wrong value ending in `the tap offset moved or went unheard by
   the run's end (…): maybe the rig's`** is a hint, not a verdict: rerun
   the seed on an idle host; still wrong, it is the recorder.
-- **`calibration run 1: the audio relay's tap did not hear its marks
-  alike (marks-1.out), so no microphone is judged`.** No tap offset,
-  no truth. Again load.
+- **`calibration run 1: the rig's: the audio relay's tap did not hear
+  its marks alike (marks-1.out), so no microphone is judged`.** No tap
+  offset, no truth. Again load; a skip, so the last run's gets an extra
+  run, the recording's marks an extra recording.
 - **`the audio relay heard N sounds and copied M during the
   recording`** tells a VM that played nothing from a recording that
   lost the sound.

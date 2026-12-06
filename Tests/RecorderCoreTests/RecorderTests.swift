@@ -1587,9 +1587,9 @@ extension GlobalRecordingLog {
             #expect(log.contains("\(file.name): 1 frame arrived after its tick was decided and was placed late"))
         }
 
-        /// The picture delay is taken off each frame's capture time once, exactly: every frame stamp a calibration run
-        /// keeps lies 0.4 s before the moment its frame was captured.
-        @Test func aCalibratedCamerasFrameStampsLieExactlyItsPictureDelayBeforeTheirCapture() async throws {
+        /// The picture delay is taken off each frame's capture time once: every frame stamp a calibration run keeps lies
+        /// 0.4 s before the moment its frame was captured, within the time one send takes (about 10 ms).
+        @Test func aCalibratedCamerasFrameStampsLieItsPictureDelayBeforeTheirCapture() async throws {
             cameras.connected.withLock { $0 = [Self.camera] }
             let measured = Calibration.Camera(
                 uniqueID: Self.camera.uniqueID, name: Self.camera.name, format: Self.camera.formats[0].description, pictureDelay: 0.4,

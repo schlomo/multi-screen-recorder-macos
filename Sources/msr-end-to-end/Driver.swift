@@ -38,8 +38,8 @@ final class Driver {
     /// sounds' delays lie apart and its tap offset measured after the recording (nil: not heard alike), as a
     /// calibration run's (`AudioShift.rigMoved`).
     var recordingRelay: (slipLargest: Double, spread: Double, tapOffsetAfter: Double?)?
-    /// The recording's too-few-judged failures when its audio checks were set aside on the rig's evidence during it.
-    var recordingSetAside: [String]?
+    /// The recording's too-few-judged failures when its audio checks were skipped on the rig's evidence during it.
+    var recordingRigSkipped: [String]?
     /// The run's seed: every draw comes from it (`SeededDraws`).
     let seed: UInt64
     /// The last scenario's recording, for its review files.
@@ -141,9 +141,8 @@ final class Driver {
         let folder = scratch.appending(path: scenario.name)
         try? FileManager.default.removeItem(at: folder)
         let home = folder.appending(path: "home")
-        let output = folder.appending(path: "recordings")
         let logs = folder.appending(path: "logs")
-        for made in [home, output, logs] { try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true) }
+        for made in [home, logs] { try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true) }
         let ownScreenCount = Machine.screenIDs(online: false).filter { !Machine.isVirtualScreen($0) }.count
 
         var tone: TonePlayer?
@@ -167,21 +166,21 @@ final class Driver {
             guard outcome.failures.isEmpty, let measured = outcome.calibrated else { return outcome.failures }
             calibrated = measured
         }
-        // A recording whose audio checks the rig's own evidence set aside is made again with the same calibration
+        // A recording whose audio checks were skipped on the rig's own evidence is made again with the same calibration
         // (`Scenario.Calibrates.wantsAnExtraRecording`), each in folders of its own, so every recording is kept.
         var extraRecordings = 0
         while true {
             let suffix = extraRecordings == 0 ? "" : "-extra-\(extraRecordings)"
             let output = folder.appending(path: "recordings\(suffix)"), logs = folder.appending(path: "logs\(suffix)")
             for made in [output, logs] { try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true) }
-            recordingSetAside = nil
+            recordingRigSkipped = nil
             lastRecording = nil
             let failures = try record(output: output, logs: logs, review: scenario.name + suffix)
             guard let calibrates = scenario.calibrates,
-                  calibrates.wantsAnExtraRecording(setAsideFailures: recordingSetAside, failures: failures, extraRecordings: extraRecordings)
+                  calibrates.wantsAnExtraRecording(rigSkippedFailures: recordingRigSkipped, failures: failures, extraRecordings: extraRecordings)
             else { return failures }
             extraRecordings += 1
-            details.append("the recording's audio checks were set aside on the rig's evidence (\(failures.joined(separator: "; "))), so extra recording \(extraRecordings) of \(EndToEndValues.extraRecordings) is made")
+            details.append("the recording's audio checks were skipped on the rig's evidence (\(failures.joined(separator: "; "))), so extra recording \(extraRecordings) of \(EndToEndValues.extraRecordings) is made")
         }
 
         /// One recording into `output`, its logs into `logs`, its review files under `review`: its failures.
@@ -368,7 +367,7 @@ final class Driver {
             if let marksAfterFailure { failures.append(marksAfterFailure) }
             if let recording = lastRecording {
                 do {
-                    try Review(scratch: scratch, scenario: review, media: media)
+                    try Review(scratch: scratch, name: review, media: media)
                         .collect(recording: recording.folder, logs: logs, files: recording.files, probed: recording.probed,
                                  playsTone: scenario.playsTone)
                 } catch {

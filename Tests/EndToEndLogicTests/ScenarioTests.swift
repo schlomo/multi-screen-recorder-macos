@@ -202,24 +202,24 @@ import Testing
             records.wantsAnExtraRun(lastMicrophoneSkip: skip, extraRuns: extra, failed: failed)
         }
         #expect(!wants(nil))
-        for skip in [RigSkip.audioShifted, .relayDelayVaried] {
+        for skip in [RigSkip.audioShifted, .relayDelayVaried, .marksUnheard] {
             #expect(wants(skip) && wants(skip, extra: 1) && !wants(skip, extra: 2) && !wants(skip, failed: true), "\(skip)")
         }
         #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRun(lastMicrophoneSkip: .audioShifted, extraRuns: 0, failed: false))
     }
 
-    /// A recording whose audio checks the rig's own evidence set aside is made again, up to twice, only when that is
+    /// A recording whose audio checks were skipped on the rig's own evidence is made again, up to twice, only when that is
     /// all that failed: a failure of its own, judged or not, ends the scenario red.
-    @Test func aRecordingTheRigSetAsideIsMadeAgainUpToTwiceWhenNothingElseFailed() {
+    @Test func aRecordingTheRigSkippedIsMadeAgainUpToTwiceWhenNothingElseFailed() {
         let records = Scenario.Calibrates.thenRecords
         let tooFew = ["click line-up: too few judged: 0 of 1, at least 1"]
-        func wants(_ setAside: [String]?, failures: [String] = tooFew, extra: Int = 0) -> Bool {
-            records.wantsAnExtraRecording(setAsideFailures: setAside, failures: failures, extraRecordings: extra)
+        func wants(_ skipped: [String]?, failures: [String] = tooFew, extra: Int = 0) -> Bool {
+            records.wantsAnExtraRecording(rigSkippedFailures: skipped, failures: failures, extraRecordings: extra)
         }
         #expect(wants(tooFew) && wants(tooFew, extra: 1) && !wants(tooFew, extra: 2))
         #expect(!wants(nil))
         #expect(!wants(tooFew, failures: tooFew + ["the clicks: one is 30.0 ms off"]))
         #expect(!wants(tooFew, failures: []))
-        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRecording(setAsideFailures: tooFew, failures: tooFew, extraRecordings: 0))
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRecording(rigSkippedFailures: tooFew, failures: tooFew, extraRecordings: 0))
     }
 }

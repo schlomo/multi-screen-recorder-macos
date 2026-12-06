@@ -1027,16 +1027,18 @@ relay's sounds' delays lying more than half a frame apart do
 
 A calibration run `calibration` makes before its recording, beyond its
 two, when the last run's microphone was skipped on the rig's evidence
-(`rigMoved` or a varied relay delay) and nothing has
+(`rigMoved`, a varied relay delay, or the marks before it not heard
+alike) and nothing has
 failed; at most 2, each judged like any run
 ([design/vm-test-devices.md](design/vm-test-devices.md)).
 
 ## Extra recording
 
 A recording `calibration` makes again, with the same calibration, when
-its recording's click line-up and lip sync were set aside on the rig's
-evidence during it and nothing else failed; at most 2, each judged in
-full ([design/vm-test-devices.md](design/vm-test-devices.md)).
+its recording's click line-up and lip sync were skipped on the rig's
+evidence during it (the relay's sounds' delays apart, a shifted click
+with `rigMoved`, or the marks before it not heard alike) and nothing
+else failed; at most 2, each judged in full ([design/vm-test-devices.md](design/vm-test-devices.md)).
 
 ## Not run
 

@@ -142,7 +142,7 @@ extension GlobalRecordingLog {
         /// A microphone's audio input delay is where its calibration tones come against their aimed times, to the sample:
         /// its file carries each tone 0.2 s after its flash. The system audio's delay is where its tones come against the
         /// screens' flashes: its file carries each tone 0.12 s after its flash.
-        @Test func aMicrophonesAudioInputDelayIsWhereItsTonesCome() async throws {
+        @Test func eachAudioDelayIsWhereItsTonesCome() async throws {
             try await writeCameraFile()
             try await writeScreenFile()
             try await writeMicrophoneFile()

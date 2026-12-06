@@ -1,4 +1,4 @@
-/// The review artifact's files: in `review/<scenario>/` of the scratch
+/// The review artifact's files: in `review/<scenario>/` (an extra recording's in `review/<scenario>-extra-<n>/`) of the scratch
 /// folder, the quick look beside the scenarios' whole folders.
 public enum ReviewNames {
     public static let folder = "review"

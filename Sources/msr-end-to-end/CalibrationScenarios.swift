@@ -151,7 +151,9 @@ extension Driver {
                     }
                 }
             } else if tapOffset == nil {
-                outcome.failures.append("calibration \(label): the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
+                // The rig's own evidence: the rig alone plays and hears the marks, before `msr calibrate` starts.
+                outcome.details.append("calibration \(label): the rig's: the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
+                skipReason = .marksUnheard
                 microphoneRuns.skip("\(label): the relay's tap did not hear its marks alike")
             } else if relaySounds.copies.isEmpty {
                 // Always a failure, never a skip: only the recorder's own files could show that `msr calibrate` played its
@@ -286,10 +288,12 @@ extension Driver {
         defer { feed.stop() }
         defer { seen = feed.flashesSeen; screenshots = ScreenshotPace.rate(times: feed.screenshotTimes, feedFramesWithoutNew: feed.feedFramesWithoutNew, feedFrames: feed.feedFramesShowing); flashFeedFrames = feed.flashFeedFrames; stamps = feed.flashFeedFrameStamps }
         let relay = try AudioRelay(delay: run.relayDelay, effect: run.microphone, seed: seed &+ UInt64(number))
-        defer { relaySlips = relay.slips; relay.stop() }
+        defer { relay.stop() }
         try relay.start()
         tapOffset = try relayTapOffset(relay, logs: logs, name: "marks-\(number)")
         let soundsBefore = relay.onsets.count
+        // Only the run's own slips, as the recording's: not those while the marks play.
+        relay.resetSlips()
 
         var environment = ProcessInfo.processInfo.environment
         environment["HOME"] = home.path
@@ -310,6 +314,7 @@ extension Driver {
             throw DriverError("msr calibrate (run \(number)) ended with \(process.exit.map { "\($0)" } ?? "no status"): \(process.errors())")
         }
         let sounds = relay.onsets[soundsBefore...]
+        relaySlips = relay.slips
         tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-\(number)-after")
         relaySounds = (Array(sounds), Array(relay.copies.dropFirst(soundsBefore).prefix(sounds.count)))
         // msr --debug keeps the run's recording in the temporary folder: into the logs with the rest.
@@ -409,7 +414,7 @@ extension Driver {
         var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], loopbackClicks: [Double] = []
         var audioNotJudged = calibrated.microphoneSkipped.map { "the last calibration run's microphone not judged (\($0))" }
         var clickLineUp = JudgedCount(.clickLineUp), lipSync = JudgedCount(.lipSync)
-        var setAsideByTheRecording = false
+        var skippedByTheRecording = false
         let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")
         let screen = files.first { if case .screen = $0.source { true } else { false } }
         let camera = files.first { if case .camera(TestCameraProtocol.camera.uniqueID, _, _, _) = $0.source { true } else { false } }
@@ -463,6 +468,11 @@ extension Driver {
                                        sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start))
             }
             loopbackClicks = try track(loopback).map(clickStarts) ?? []
+            if audioNotJudged == nil, calibratedTapOffset == nil {
+                // The rig's own evidence, as before a calibration run: the rig alone plays and hears the marks.
+                audioNotJudged = "the audio relay's tap did not hear its marks alike (marks-recording.out)"
+                skippedByTheRecording = true
+            }
             switch try systemOriginals(track(system), helper: helper) {
             case _ where audioNotJudged != nil:
                 clickLineUp.skip(audioNotJudged!)
@@ -482,7 +492,7 @@ extension Driver {
                         ? String(format: "the relay's sounds' delays varied %.1f ms during the recording", (recordingRelay?.spread ?? 0) * 1000)
                         : "the VM's audio shifted during the recording (\(moved!); the relay's stamps or the tap offset moved too)"
                     audioNotJudged = why
-                    setAsideByTheRecording = true
+                    skippedByTheRecording = true
                     clickLineUp.skip(why)
                     details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(why), not judged")
                     break
@@ -513,7 +523,7 @@ extension Driver {
             details.append("judged: \(count.line)")
             if let failure = count.failure(least: EndToEndValues.leastJudged(count.kind, runs: 2, records: true)) { tooFew.append(failure) }
         }
-        recordingSetAside = setAsideByTheRecording ? tooFew : nil
+        recordingRigSkipped = skippedByTheRecording ? tooFew : nil
         return failures + tooFew
     }
 

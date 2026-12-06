@@ -91,7 +91,8 @@ public struct Scenario: Sendable {
     public var calibrates: Calibrates?
 
     public enum Calibrates: Sendable, Equatable {
-        /// Two runs, clean (two to four with the extra runs of `wantsAnExtraRun`), then the recording on full calibration, a flash and a click lined up.
+        /// Two runs, clean (two to four with the extra runs of `wantsAnExtraRun`), then the recording on full calibration, a flash and a click lined up
+        /// (one to three with the extra recordings of `wantsAnExtraRecording`).
         case thenRecords
         /// A clean run and this many more, each with a scene effect and a microphone effect; no recording.
         case fuzz(runs: Int)
@@ -100,7 +101,7 @@ public struct Scenario: Sendable {
         public static let cleanRunNumber = 0
 
         /// Whether an extra calibration run is made before the recording: its last run's microphone was skipped for a
-        /// reason an extra run may cure (`RigSkip`; a tap that heard nothing or a relay that copied no sound is a failure,
+        /// reason an extra run may cure (`RigSkip`; a tap that heard none of the run's tones or a relay that copied no sound is a failure,
         /// never a skip), nothing has failed, and fewer than `EndToEndValues.extraCalibrationRuns` were made. Each is judged like any run; if the last is still skipped, the recording's checks stay unjudged
         /// and fail as too few judged.
         public func wantsAnExtraRun(lastMicrophoneSkip: RigSkip?, extraRuns: Int, failed: Bool) -> Bool {
@@ -108,11 +109,11 @@ public struct Scenario: Sendable {
             return extraRuns < EndToEndValues.extraCalibrationRuns
         }
 
-        /// Whether the recording is made again: its audio checks were set aside on the rig's own evidence during it, and
-        /// the failures that left (too few judged, `setAsideFailures`) are all that failed; fewer than
+        /// Whether the recording is made again: its audio checks were skipped on the rig's own evidence during it, and
+        /// the failures that left (too few judged, `rigSkippedFailures`) are all that failed; fewer than
         /// `EndToEndValues.extraRecordings` were made. Each is judged like the first, with the same calibration.
-        public func wantsAnExtraRecording(setAsideFailures: [String]?, failures: [String], extraRecordings: Int) -> Bool {
-            guard case .thenRecords = self, let setAsideFailures, !failures.isEmpty, Set(failures).isSubset(of: setAsideFailures) else { return false }
+        public func wantsAnExtraRecording(rigSkippedFailures: [String]?, failures: [String], extraRecordings: Int) -> Bool {
+            guard case .thenRecords = self, let rigSkippedFailures, !failures.isEmpty, Set(failures).isSubset(of: rigSkippedFailures) else { return false }
             return extraRecordings < EndToEndValues.extraRecordings
         }
 
@@ -345,4 +346,7 @@ public enum RigSkip: Sendable, Equatable {
     case audioShifted
     /// The relay's delay varied between the sounds it copied.
     case relayDelayVaried
+    /// The relay's tap did not hear the marks before the run alike, so the run has no tap offset: the rig alone
+    /// plays and hears the marks, before `msr calibrate` starts.
+    case marksUnheard
 }

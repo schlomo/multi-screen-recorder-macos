@@ -659,7 +659,7 @@ One row per entry, the error text exactly as in the entry.
 
 - **Error:** `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`;
   also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`,
-  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged`, and detail
+  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged` (a failure until 2026-12-06, since then a detail line starting `the rig's:`), and detail
   lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms, the relay's stamps or the tap offset moved too), so the audio input delay (…) is not judged`.
   From e590c1c the same load shows as `microphone runs: too few judged: 0 of 2, at least 1, the rig's: run 0: …`
   and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
@@ -690,7 +690,12 @@ One row per entry, the error text exactly as in the entry.
   gates still turns a run red. From bdde731 to 2026-12-06 a run whose relay slipped
   over half a frame was not judged; since then only one whose relay's sounds' delays lie more than half a frame apart. Since e590c1c the test microphone's truth is the relay's own
   per-sound delay, so a relay step no longer saves a wrong value
-  unnoticed: the run is not judged instead.
+  unnoticed: the run is not judged instead. Since 2026-12-06 a last
+  calibration run skipped on the rig's evidence (marks not heard alike
+  included) gets up to 2 extra runs, and a recording whose click line-up
+  and lip sync were skipped on it up to 2 extra recordings; the run log
+  says `extra run N of 2 is made before the recording` or `extra
+  recording N of 2 is made`.
 - **Verify:** `uptime` well below the number of cores before and after;
   the seed's run shows no `maybe the rig's` and no shift.
 - **Observed:** 2026-12-04, 8d2cccf (`calibration-fuzz` seed 12 failed
