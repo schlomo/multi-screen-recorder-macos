@@ -235,8 +235,9 @@ import Testing
 
     /// A slip beyond half a frame can move the loopback device's sound against its own time stamps, the relay's
     /// copies with it (seed 11, 2026-12-04: slips up to 32.0 ms, the audio input delay saved 32.0 ms short of the
-    /// truth by the stamps), so the run's microphone is not judged; a smaller slip leaves it judged.
-    @Test func aRelaySlipBeyondHalfAFrameLeavesTheMicrophoneUnjudged() {
+    /// truth by the stamps): it is the rig's evidence that a shifted tone is the rig's (`rigMoved`); a smaller slip is
+    /// none. Alone it no longer leaves the microphone unjudged (2026-12-06).
+    @Test func aRelaySlipBeyondHalfAFrameIsTheRigsEvidence() {
         #expect(AudioShift.slipTooLarge(0.032))
         #expect(!AudioShift.slipTooLarge(0.0122))
         #expect(!AudioShift.slipTooLarge(AudioShift.limit))

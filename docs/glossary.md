@@ -1017,14 +1017,17 @@ shows it ([design/vm-test-devices.md](design/vm-test-devices.md)).
 
 A block of the audio relay's time stamps that starts more than 1 ms
 from where the block before it ended; the relay counts them and keeps
-the largest step. One beyond half a frame (1/60 s) may move the relay's
-copies, so the run's microphone is not judged.
+the largest step. One beyond half a frame (1/60 s) is the rig's
+evidence that a shifted tone is the rig's (`AudioShift.rigMoved`); a
+slip alone no longer leaves the run's microphone unjudged, only the
+relay's sounds' delays lying more than half a frame apart do
+(2026-12-06).
 
 ## Extra run
 
 A calibration run `calibration` makes before its recording, beyond its
 two, when the last run's microphone was skipped on the rig's evidence
-(the slip rule, `rigMoved` or a varied relay delay) and nothing has
+(`rigMoved` or a varied relay delay) and nothing has
 failed; at most 2, each judged like any run
 ([design/vm-test-devices.md](design/vm-test-devices.md)).
 

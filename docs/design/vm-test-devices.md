@@ -63,7 +63,7 @@ camera and no microphone of its own, SIP off for the camera extension
   Pocket about 145 ms, as calibration measures them since 2026-12-05), and
   stamps each feed frame's number in a frame counter of 16 blocks.
 - **The audio relay** plays the VM's system audio into BlackHole 2ch,
-  **the test microphone**, the relay delay later (0 to 600 ms from the
+  **the test microphone**, the relay delay later (80 to 600 ms from the
   seed), with a microphone effect: clean, noise, a low level, silence.
 - **The marks** give the tap offset; **the flash helper** flashes and
   clicks in step for the recording after `calibration`.

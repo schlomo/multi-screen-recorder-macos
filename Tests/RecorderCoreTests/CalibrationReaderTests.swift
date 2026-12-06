@@ -140,7 +140,8 @@ extension GlobalRecordingLog {
         }
 
         /// A microphone's audio input delay is where its calibration tones come against their aimed times, to the sample:
-        /// its file carries each tone 0.2 s after its flash.
+        /// its file carries each tone 0.2 s after its flash. The system audio's delay is where its tones come against the
+        /// screens' flashes: its file carries each tone 0.12 s after its flash.
         @Test func aMicrophonesAudioInputDelayIsWhereItsTonesCome() async throws {
             try await writeCameraFile()
             try await writeScreenFile()
@@ -150,6 +151,8 @@ extension GlobalRecordingLog {
             let outcome = await measure(manifest, from: 0)
             let delay = try #require(outcome.calibration.microphones.first?.audioInputDelay, "\(outcome.rows)")
             #expect(abs(delay - 0.2) < 0.001, "\(delay)")
+            let systemAudio = try #require(outcome.calibration.systemAudio?.delay, "\(outcome.rows)")
+            #expect(abs(systemAudio - 0.12) < 0.001, "\(systemAudio)")
         }
 
         /// Also from a countdown off the recording's tick grid, as the countdown's moment is.

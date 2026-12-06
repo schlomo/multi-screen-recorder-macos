@@ -665,7 +665,7 @@ One row per entry, the error text exactly as in the entry.
   and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
   In the recording's click line-up (`<file>` is the system audio file's name, as in `recording.json`):
   `the clicks of BlackHole 2ch against <file>: the rig's: the VM's audio shifted during the recording (a click of <file> moved by +32.2 ms from the others; the relay's stamps or the tap offset moved too), not judged`
-  or `…: the rig's: the relay's time stamps slipped up to 32.0 ms during the recording, not judged` with the rig's evidence, and
+  or `…: the rig's: the relay's sounds' delays varied 48.6 ms during the recording, not judged` with the rig's evidence (before 2026-12-06: `…: the rig's: the relay's time stamps slipped up to 32.0 ms during the recording, not judged`), and
   `the clicks of BlackHole 2ch: a click of <file> moved by +32.2 ms from the others, but neither the relay's stamps nor the tap offset moved: it may be the recorder's, so judged` without it
   (`marks-recording.out` and `marks-recording-after.out` are the tap offset's marks before and after the recording).
 - **Symptom:** `scripts/end-to-end-test --scenario calibration-fuzz` or
@@ -687,8 +687,8 @@ One row per entry, the error text exactly as in the entry.
   agents' work included. Since 81fbb9d the run waits for a 1-minute load
   of at most 6 and probes the VM's audio before each calibration
   scenario, else `not run: host busy`, exit 3; load that rises after the
-  gates still turns a run red. Since bdde731 a run whose relay slipped
-  over half a frame is not judged. Since e590c1c the test microphone's truth is the relay's own
+  gates still turns a run red. From bdde731 to 2026-12-06 a run whose relay slipped
+  over half a frame was not judged; since then only one whose relay's sounds' delays lie more than half a frame apart. Since e590c1c the test microphone's truth is the relay's own
   per-sound delay, so a relay step no longer saves a wrong value
   unnoticed: the run is not judged instead.
 - **Verify:** `uptime` well below the number of cores before and after;

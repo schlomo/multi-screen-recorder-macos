@@ -467,8 +467,8 @@ extension Driver {
                 clickLineUp.skip(audioNotJudged!)
                 details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(audioNotJudged!), not judged")
             case .heard(let clicks, let tapOffset, let shift):
-                // As in a calibration run: the relay's sounds' delays disagree during the recording (a slip that moved
-                // them), or a click of the system audio file moved apart from the others and the relay shows it too
+                // The relay's sounds' delays disagree during the recording (a slip that moved them, as a calibration
+                // run's varied relay delay), or a click of the system audio file moved apart from the others and the relay shows it too
                 // (`AudioShift.rigMoved`), is the rig's; a moved click without that evidence may be the recorder's, and
                 // the line-up is judged. A slip that moved no sound is not the rig's evidence (2026-12-06).
                 let varied = recordingRelay.map { $0.spread > AudioShift.limit } ?? false

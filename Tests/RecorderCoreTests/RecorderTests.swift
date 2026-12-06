@@ -1587,6 +1587,31 @@ extension GlobalRecordingLog {
             #expect(log.contains("\(file.name): 1 frame arrived after its tick was decided and was placed late"))
         }
 
+        /// The picture delay is taken off each frame's capture time once, exactly: every frame stamp a calibration run
+        /// keeps lies 0.4 s before the moment its frame was captured.
+        @Test func aCalibratedCamerasFrameStampsLieExactlyItsPictureDelayBeforeTheirCapture() async throws {
+            cameras.connected.withLock { $0 = [Self.camera] }
+            let measured = Calibration.Camera(
+                uniqueID: Self.camera.uniqueID, name: Self.camera.name, format: Self.camera.formats[0].description, pictureDelay: 0.4,
+                measured: "2026-12-02")
+            try start(cameraMode: .real, calibration: Calibration(cameras: [measured]), keepsFrameCaptureTimes: true)
+            let camera = try #require(cameras.last)
+            var sent: [ClosedRange<Double>] = []
+            try await wait("1.5 s of frames") {
+                let before = recorder.elapsedSeconds
+                try? camera.sendFrame()
+                sent.append(before...recorder.elapsedSeconds)
+                return recorder.elapsedSeconds > 1.5
+            }
+            let summary = await stop()
+            let kept = try #require(summary.manifest.cameraFiles.first?.frameCaptureTimes)
+            #expect(!kept.isEmpty)
+            for stamp in kept {
+                let offsets = sent.map { stamp + 0.4 - $0.lowerBound }
+                #expect(sent.contains { $0.contains(stamp + 0.4) }, "stamp \(stamp) plus 0.4 s against the sends: \(offsets.filter { abs($0) < 0.05 })")
+            }
+        }
+
         /// A camera on full calibration has its capture run on at Stop until its frames stamped up to the stop moment
         /// have arrived: a frame that comes during the run-on, stamped before the stop moment, is the file's only
         /// one and gives it its ticks, and the file ends at the stop moment, not at the capture's stop (the stop

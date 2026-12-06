@@ -306,8 +306,10 @@ final class Driver {
         if let relay {
             // Tells a VM that played nothing apart from a recording that lost what was played.
             details.append("the audio relay heard \(relay.onsets.count - soundsBeforeRecording.heard) sounds and copied \(relay.copies.count - soundsBeforeRecording.copied) during the recording")
-            // Only the recording's own slips, read before the marks that follow it play.
+            // Only the recording's own slips and sounds, read before the marks that follow it play.
             let slips = relay.slips
+            let sounds = Array(relay.onsets.dropFirst(soundsBeforeRecording.heard))
+            let copies = Array(relay.copies.dropFirst(soundsBeforeRecording.heard).prefix(sounds.count))
             var tapOffsetAfter: Double?
             do {
                 tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-recording-after")
@@ -317,8 +319,7 @@ final class Driver {
                 tapOffsetAfter = calibratedTapOffset
                 marksAfterFailure = "the rig's: the marks after the recording failed: \(error)"
             }
-            let sounds = relay.onsets.dropFirst(soundsBeforeRecording.heard)
-            let measured = RelayDelay.measure(onsets: Array(sounds), copies: Array(relay.copies.dropFirst(soundsBeforeRecording.heard).prefix(sounds.count)))
+            let measured = RelayDelay.measure(onsets: sounds, copies: copies)
             recordingRelay = (slips.largest, measured.spread, tapOffsetAfter)
             details.append(String(format: "the audio relay's time stamps slipped %d times during the recording, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
                                   slips.count, slips.largest * 1000, measured.spread * 1000,

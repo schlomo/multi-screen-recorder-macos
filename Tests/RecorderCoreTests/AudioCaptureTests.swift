@@ -712,6 +712,8 @@ import Testing
         #expect(abs(file.start - 1) < 0.04)
         let firstSound = Double(try #require(writer.firstSound)) / Double(RecorderValues.audioSampleRate)
         #expect(abs(firstSound - 0.2) < 0.04)
+        // The sound came at 1.5 s; placed earlier by 0.3 s once, it sits at 1.2 s to the sample, wherever the file starts.
+        #expect(abs(file.start + firstSound - 1.2) < 0.001)
     }
 
     /// The system audio, calibrated, is placed earlier by its delay as an audio input is, and lists it (D94).
