@@ -159,7 +159,7 @@ pipeline.
 
 Once, `brew install openai/tools/tart hashicorp/tap/packer` and `scripts/end-to-end-setup`: it
 clones Cirrus Labs' `macos-tahoe-vanilla` image to the VM
-`msr-end-to-end` (50 GB disk, 27 GB used, 4 CPUs, 8 GB memory), disables
+`msr-end-to-end` (50 GB disk, 27 GB used, 4 CPUs, 8 GB memory; each run's throwaway clone gets 6 CPUs, `scratch_vm_cpus` in `scripts/end-to-end-test`), disables
 SIP through Recovery with Packer's `tart-cli` template
 (`scripts/end-to-end-vm/disable-sip.pkr.hcl`), writes the Screen &
 System Audio Recording, Microphone, Camera, Accessibility and Automation rows

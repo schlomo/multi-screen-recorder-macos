@@ -37,7 +37,7 @@ camera and no microphone of its own, SIP off for the camera extension
      │        output (Apple Virtual Sound Device) ──┐       │
      │                                              │       │
      │  the driver, msr-end-to-end                  │       │
-     │    ├── the feed (TestCameraFeed) ◄───────────────────┘ screenshots, ≤ 15 a second
+     │    ├── the feed (TestCameraFeed) ◄───────────────────┘ screenshots, one per feed frame
      │    │     every 1/30 s a feed frame: the screen as it was
      │    │     the feed delay ago, its number in a frame counter
      │    │     └──► MSR Test Camera Feed ──► MSR Test Camera (reports USB)
@@ -121,7 +121,7 @@ both convert the driver's stamps onto the recording's time through
    the recording after `calibration`, in `calibration` only.
 2. **The screen file's placement.** The screen file's flashes against
    those the feed's own screenshots saw (nearest within 0.5 s, median)
-   must lie within two frames (a screenshot is up to 1/15 s late), on
+   must lie within two frames (a screenshot may come up to a frame late), on
    the capture times in a calibration run. It shares nothing with the
    camera file; it checks the screen file.
 
@@ -164,7 +164,7 @@ the feed's first screenshot showing each flash less when its click
 played. With a spacing above 0.1 s (`lipSyncSpacingLimit`, measured 68
 to 78 ms) it is not judged, and counts toward "too few judged".
 Around each flashing click (50 ms before to 150 ms after) the feed
-takes screenshots back to back, elsewhere 15 a second. No recorder
+takes screenshots back to back, elsewhere one per feed frame. No recorder
 file times either side.
 
 ## The fuzz: seeds, scene effects, microphone effects
@@ -496,9 +496,15 @@ the protocol number.
 
 - `TestCameraFeed.swift`: the feed.
   - `ScreenCaptureKit` screenshots (`SCScreenshotManager`) at
-    640 × 360, at most one every 1/15 s (`interval`). Each one is
-    timed by its stamp on the VM's clock and kept for 1 s beyond the
-    longest feed delay.
+    640 × 360, one per feed frame, aimed half a frame before the
+    screen time that feed frame shows (`ScreenshotPace.next`), so a
+    flash reaches the test camera 0 to 1 frame after the screen
+    showed it, as a real camera's does (before 2026-12-06 at most 15
+    a second, unaligned: a flash took 0 to 3 frames, 50 to 117 ms of
+    spread across the flashes of one run, more than a camera's
+    agreement span on capture times admits). Each one is timed by its
+    stamp on the VM's clock and kept for 1 s beyond the longest feed
+    delay. The run log gives how many a second came.
   - Every 1/30 s, feed frame `index` stamped t shows the newest capture
     at or before t − D. Held portrait, it shows the screen's middle in
     9:16, boxed (D76).
@@ -509,7 +515,7 @@ the protocol number.
     that first showed each), their stamps, and `screenshotTimes`.
   - `screenshotsDense(around:)`: back to back from 50 ms before to
     150 ms after each given click (`ScreenshotPace`,
-    `lipSyncDenseBefore`, `lipSyncDenseAfter`), 15 a second elsewhere;
+    `lipSyncDenseBefore`, `lipSyncDenseAfter`), one per feed frame elsewhere;
     the driver gives the clicks the flash helper flashes at.
   - Troubles: stall, hold back, turn, vanish, another app taking the
     camera over.
@@ -650,7 +656,7 @@ entitlements.
 | 4 | A window (tart without `--no-graphics`) cures the stream | **disproved** | 31–47 frames in 10 s and 0–1 flash with a window, as without (round 2). |
 | 5 | The saved delays 38–71 ms above the truth are the test devices' | **disproved** | The kept recordings showed every screen file's flash 27–60 ms after the aimed time; the owner's Mac 16–65 ms (DELL, Wacom). The recorder measured cameras against aimed times. Ruled: measure against the screen files' flashes (decisions.md, "Picture delay against the screen files"). After that, no camera value was wrong. |
 | 6 | The unheard calibration tones are the recorder's | **disproved** | A trace: every tone scheduled about 0.3 s ahead with the engine rendering, yet nothing reached either capture. |
-| 7 | Back-to-back screenshots starve the VM's audio | **disproved as the cause** | Tones were lost with the feed's screenshots off too (1 of 6 runs), and pacing them to one per feed frame at a lower priority did not cure it (seed 12). The 15-a-second cap was kept: it costs the truth nothing. |
+| 7 | Back-to-back screenshots starve the VM's audio | **disproved as the cause** | Tones were lost with the feed's screenshots off too (1 of 6 runs), and pacing them to one per feed frame at a lower priority did not cure it (seed 12). The 15-a-second cap was kept: it cost the truth nothing then. Since capture times (2026-12-06) it does: one screenshot per feed frame, aligned to it, replaced it. |
 | 8 | The VM is not run in time under host load | **assumed, strongly supported** | 30–245 "Audio IO Overload" per deaf run against 0–19 in runs that heard; overload lateness median 276 ms, up to 1.8 s (5 s in a run without the feed). Never tested on an idle host: none could be had. |
 | 9 | A test-microphone value 24 ms short (seed 12) is the recorder's | **disproved** | The test microphone's tones came at +0.331 s for 3 and +0.308 s for 7, each a perfect match: the relay's delay stepped mid-run, right after an overload. Reproduced without the feed (+0.433 for 2, +0.393 for 8). |
 | 10 | The test microphone's truth is the relay delay plus a constant 21.3 ms | **half right** | Clicks written via the output's I/O callback at known stamps were heard by the tap at +21.2…+21.6 ms in five starts; via an `AVAudioPlayerNode` (the recorder's way) the same, engine − callback = 0.0 ms. But one start gave −10.8 ms (outliers −3.6, −324.5 under load): it is per device start. Hence measured per run with the marks, and the reference run was removed. |
@@ -680,7 +686,9 @@ entitlements.
   forced display. Use screenshots.
 - **Pacing the screenshots to one per feed frame at a lower priority**
   to save the VM's audio. The tones stayed unheard (seed 12); the VM's
-  audio needs an idle host, not a quieter feed.
+  audio needs an idle host, not a quieter feed. (One per feed frame at
+  the feed's own priority, aligned to its frames, is the feed's pace
+  since 2026-12-06, for the picture's sake, not the audio's.)
 - **Writing the feed into the camera's own device.** Core Media I/O
   then counts the camera as in use by another app, which the recorder
   treats differently (D76). Use the separate feed device.

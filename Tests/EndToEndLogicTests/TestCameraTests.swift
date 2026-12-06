@@ -395,7 +395,7 @@ import Testing
     }
 
     /// The feed takes its screenshots back to back from `lipSyncDenseBefore` before each click to `lipSyncDenseAfter`
-    /// after, so a flash's first sight is precise there; elsewhere 15 a second, as more starves the VM's audio.
+    /// after, so a flash's first sight is precise there; elsewhere one per feed frame (`ScreenshotPace.next`).
     @Test func theFeedsScreenshotsAreBackToBackAroundEachClick() {
         let clicks = [10.0, 11.0]
         #expect(ScreenshotPace.isDense(at: 9.96, clicks: clicks))
@@ -405,6 +405,26 @@ import Testing
         let spacing = ScreenshotPace.spacing(times: [9.8, 9.96, 9.98, 10.01, 10.03, 10.3, 10.97, 11.0], clicks: clicks)
         #expect(spacing.map { abs($0 - 0.03) < 1e-9 } == true, "the largest gap inside a window: 0.02, 0.03, 0.02, 0.03")
         #expect(ScreenshotPace.spacing(times: [5, 6], clicks: clicks) == nil)
+    }
+
+    /// One screenshot per feed frame, half a frame before the screen time it shows: feed frames lie on whole multiples
+    /// of the frame interval and each shows the screen `feedDelay` earlier, so a screenshot stamped up to half a frame
+    /// off its aim still belongs to its own feed frame, and a flash reaches the camera 0 to 1 frame after the screen
+    /// showed it, as a real camera's does.
+    @Test func theRunLogSaysHowFastTheFeedTookItsScreenshots() {
+        #expect(ScreenshotPace.rate(times: [1.0, 1.1, 1.2, 1.5]) == "4 screen frames, 6.0 a second, at most 300 ms apart")
+        #expect(ScreenshotPace.rate(times: [1.0]) == "1 screen frames")
+    }
+
+    @Test func theFeedsScreenshotsAimHalfAFrameBeforeTheScreenTimeOfEachFeedFrame() {
+        let interval = 1.0 / 30, feedDelay = 0.1
+        for step in 0..<90 {
+            let now = 100 + Double(step) * 0.01
+            let aim = ScreenshotPace.next(atOrAfter: now, feedDelay: feedDelay, interval: interval)
+            let frames = (aim + feedDelay + interval / 2) / interval
+            #expect(abs(frames - frames.rounded()) < 1e-6, "\(aim) is not half a frame before a feed frame's screen time")
+            #expect(aim >= now && aim - now < interval + 1e-9, "\(aim) is not the next aim at or after \(now)")
+        }
     }
 
     /// The recording on full calibration uses the calibration file of the last run: an earlier run's values must not

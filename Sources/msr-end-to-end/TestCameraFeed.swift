@@ -51,7 +51,7 @@ final class TestCameraFeed: @unchecked Sendable {
         self.feedDelay = feedDelay
         self.holding = holding
         self.effect = effect
-        capture = ScreenFeed(size: Self.captureSize)
+        capture = ScreenFeed(size: Self.captureSize, feedDelay: feedDelay)
         capture.frame = { [weak self] time, luma, chroma in self?.keep(time: time, luma: luma, chroma: chroma) }
         try capture.start()
         try openSink()
@@ -305,9 +305,9 @@ final class TestCameraFeed: @unchecked Sendable {
 }
 
 /// The VM's main screen through ScreenCaptureKit, each frame's planes copied out with its capture time on the host
-/// clock. Screenshots taken back to back, not a stream: in the VM a stream delivers 3 to 5 frames a second and almost
-/// never the flashes, while screenshots come 12 to 40 a second, each stamped 10 to 20 ms before it is handed on
-/// (vm-test-devices.md).
+/// clock. Screenshots, not a stream: in the VM a stream delivers 3 to 5 frames a second and almost never the flashes,
+/// while screenshots come 12 to 40 a second back to back, each stamped 10 to 20 ms before it is handed on
+/// (vm-test-devices.md). One per feed frame (`ScreenshotPace.next`), back to back around the clicks.
 final class ScreenFeed: @unchecked Sendable {
     let size: ScreenSize
     var frame: ((Double, [UInt8], [UInt8]) -> Void)?
@@ -320,12 +320,12 @@ final class ScreenFeed: @unchecked Sendable {
         set { lock.withLock { denseClicks = newValue } }
     }
     private let stopped = DispatchSemaphore(value: 0)
+    private let feedDelay: Double
 
-    /// Screenshots back to back starved the VM's audio (Core Audio overloads, the calibration tones unheard); one in
-    /// this interval still catches every flash the recorder shows for 0.1 s.
-    static let interval = 1.0 / 15
-
-    init(size: ScreenSize) { self.size = size }
+    init(size: ScreenSize, feedDelay: Double) {
+        self.size = size
+        self.feedDelay = feedDelay
+    }
 
     func start() throws {
         let content = try Self.await { try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
@@ -342,16 +342,19 @@ final class ScreenFeed: @unchecked Sendable {
         try keep(Self.screenshot(filter, configuration))
         lock.withLock { running = true }
         let thread = Thread { [self] in
-            var next = TestCameraFeed.now()
+            var aimed = -Double.infinity
             while lock.withLock({ running }) {
                 let now = TestCameraFeed.now(), clicks = self.clicks
-                next = ScreenshotPace.isDense(at: now, clicks: clicks) ? now : max(next + Self.interval, now)
+                if !ScreenshotPace.isDense(at: now, clicks: clicks) {
+                    // The next feed frame's aim not yet taken, not past the start of the next back-to-back window.
+                    aimed = ScreenshotPace.next(atOrAfter: max(now, aimed + TestCameraFeed.frameInterval / 2), feedDelay: feedDelay,
+                                                interval: TestCameraFeed.frameInterval)
+                    let windowStart = clicks.map { $0 - EndToEndValues.lipSyncDenseBefore }.first { $0 > now }
+                    Thread.sleep(forTimeInterval: max(0, min(aimed, windowStart ?? aimed) - TestCameraFeed.now()))
+                }
                 do { try keep(Self.screenshot(filter, configuration)) } catch {
                     FileHandle.standardError.write(Data("msr-end-to-end: a screenshot for the test camera failed: \(error)\n".utf8))
                 }
-                // Not past the start of the next back-to-back window.
-                let windowStart = clicks.map { $0 - EndToEndValues.lipSyncDenseBefore }.first { $0 > TestCameraFeed.now() }
-                Thread.sleep(forTimeInterval: max(0, min(next, windowStart ?? next) - TestCameraFeed.now()))
             }
             stopped.signal()
         }
