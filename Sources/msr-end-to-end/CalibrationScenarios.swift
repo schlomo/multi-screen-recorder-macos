@@ -69,13 +69,14 @@ extension Driver {
             let run = runs[number]
             try interruption.check()
             let label = "run \(number)"
-            var seen: [Double] = [], screenshots = "", flashFeedFrames: [Int] = [], stamps: [Double] = [], relaySlips = (count: 0, largest: 0.0)
+            var seen: [Double] = [], screenshots = "", load = "", flashFeedFrames: [Int] = [], stamps: [Double] = [], relaySlips = (count: 0, largest: 0.0)
             let skipsBefore = microphoneRuns.skips.count
             var skipReason: RigSkip?
             var tapOffset: Double?, tapOffsetAfter: Double?, relaySounds: (onsets: [Double], copies: [Double]) = ([], [])
             let calibration = try calibrateOnce(run, number: number, scenario: scenario, home: home, logs: logs, seen: &seen,
-                                                screenshots: &screenshots, flashFeedFrames: &flashFeedFrames, stamps: &stamps, relaySlips: &relaySlips,
+                                                screenshots: &screenshots, load: &load, flashFeedFrames: &flashFeedFrames, stamps: &stamps, relaySlips: &relaySlips,
                                                 tapOffset: &tapOffset, tapOffsetAfter: &tapOffsetAfter, relaySounds: &relaySounds)
+            outcome.details.append("calibration \(label): the VM's load while msr calibrate ran: \(load)")
             outcome.details.append("calibration \(label): the test camera's feed captured \(screenshots), saw flashes at "
                                    + seen.map(Self.clock).joined(separator: ", "))
             let relayDelay = run.relayDelay
@@ -280,7 +281,7 @@ extension Driver {
     /// One `msr --debug calibrate --unattended` with the feed and the relay as `run` says, its throwaway folder moved
     /// into the logs: the calibration file it saved, nil when none.
     private func calibrateOnce(_ run: CalibrationRun, number: Int, scenario: Scenario, home: URL, logs: URL,
-                               seen: inout [Double], screenshots: inout String, flashFeedFrames: inout [Int], stamps: inout [Double],
+                               seen: inout [Double], screenshots: inout String, load: inout String, flashFeedFrames: inout [Int], stamps: inout [Double],
                                relaySlips: inout (count: Int, largest: Double), tapOffset: inout Double?, tapOffsetAfter: inout Double?,
                                relaySounds: inout (onsets: [Double], copies: [Double])) throws -> JSONValue? {
         let file = home.appending(path: "Library/Application Support/Multi Screen Recorder/calibration.json")
@@ -302,6 +303,8 @@ extension Driver {
             standardOutput: logs.appending(path: "calibration-\(number).out"), standardError: logs.appending(path: "calibration-\(number).err"))
         try restorer.started(process, stopSignal: SIGINT)
         defer { try? restorer.ended(process) }
+        let loadWatch = try LoadWatch()
+        defer { load = loadWatch.stop() }
         guard process.wait(seconds: EndToEndValues.calibrationRunLimit, interrupted: { interruption.happened }) else {
             process.signal(SIGINT)
             if !process.wait(seconds: 30) { process.signal(SIGKILL) }

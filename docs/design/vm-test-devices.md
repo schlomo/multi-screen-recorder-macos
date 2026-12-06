@@ -509,6 +509,11 @@ the protocol number.
     stamp on the VM's clock and kept for 1 s beyond the longest feed
     delay. The run log gives how many a second came and how many feed
     frames showed no new one (each should show its own).
+  - `LoadWatch.swift`: while each `msr calibrate` runs, a `ps`
+    snapshot every 2 s; after it, the busiest processes by CPU time
+    as a share of the run's time, and the audio overloads macOS
+    logged (`ProcessLoad`, `SystemLog.overloads`), for the run log:
+    which process was busy when the VM slowed down. It judges nothing.
   - Every 1/30 s, feed frame `index` stamped t shows the newest capture
     at or before t − D. Held portrait, it shows the screen's middle in
     9:16, boxed (D76).

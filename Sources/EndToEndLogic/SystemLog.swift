@@ -25,6 +25,19 @@ public enum SystemLog {
         return formatter.string(from: date.addingTimeInterval(-1))
     }
 
+    /// The text macOS logs when an audio device's I/O cycle came too late.
+    public static let overloadText = "Audio IO Overload"
+
+    /// How many audio overloads `log show`'s text holds.
+    public static func overloads(in text: String) -> Int {
+        text.split(separator: "\n").filter { $0.contains(overloadText) }.count
+    }
+
+    /// The arguments of `log` for the audio overloads since `date`.
+    public static func overloadArguments(since date: Date, timeZone: TimeZone = .current) -> [String] {
+        ["show", "--style", "compact", "--start", start(date, timeZone: timeZone), "--predicate", "eventMessage CONTAINS \"\(overloadText)\""]
+    }
+
     /// The arguments of `log` for the lines since `date`.
     public static func arguments(since date: Date, timeZone: TimeZone = .current) -> [String] {
         ["show", "--style", "compact", "--start", start(date, timeZone: timeZone), "--predicate", predicate]
