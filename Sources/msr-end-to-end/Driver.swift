@@ -38,7 +38,7 @@ final class Driver {
     /// sounds' delays lie apart and its tap offset measured after the recording (nil: not heard alike), as a
     /// calibration run's (`AudioShift.rigMoved`).
     var recordingRelay: (slipLargest: Double, spread: Double, tapOffsetAfter: Double?)?
-    /// The recording's too-few-judged failures when its audio checks were skipped on the rig's evidence during it.
+    /// The recording's too-few-judged failures when its audio checks were skipped on the rig's evidence during or just before it.
     var recordingRigSkipped: [String]?
     /// The run's seed: every draw comes from it (`SeededDraws`).
     let seed: UInt64

@@ -1035,8 +1035,8 @@ failed; at most 2, each judged like any run
 ## Extra recording
 
 A recording `calibration` makes again, with the same calibration, when
-its recording's click line-up and lip sync were skipped on the rig's
-evidence during it (the relay's sounds' delays apart, a shifted click
+its recording's click line-up was skipped on the rig's evidence during
+or just before it (the relay's sounds' delays apart, a shifted click
 with `rigMoved`, or the marks before it not heard alike) and nothing
 else failed; at most 2, each judged in full ([design/vm-test-devices.md](design/vm-test-devices.md)).
 

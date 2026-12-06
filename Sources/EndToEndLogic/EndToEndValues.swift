@@ -109,7 +109,7 @@ public enum EndToEndValues {
     /// 7 may be unsent; the run of 2026-12-04 left 2 (0.5 %).
     public static let maxUnsentFeedFrameShare = 0.02
     /// How many extra calibration runs `calibration` makes before its recording, only while nothing has failed and its
-    /// last run's microphone is skipped for `rigMoved` or a varied relay delay (`RigSkip`) (`Scenario.Calibrates.wantsAnExtraRun`).
+    /// last run's microphone is skipped for `rigMoved`, a varied relay delay or marks not heard alike (`RigSkip`) (`Scenario.Calibrates.wantsAnExtraRun`).
     public static let extraCalibrationRuns = 2
     /// How many more recordings `calibration` makes when its recording's audio checks were skipped on the rig's own
     /// evidence and nothing else failed (`Scenario.Calibrates.wantsAnExtraRecording`), with the same calibration.

@@ -109,7 +109,7 @@ public struct Scenario: Sendable {
             return extraRuns < EndToEndValues.extraCalibrationRuns
         }
 
-        /// Whether the recording is made again: its audio checks were skipped on the rig's own evidence during it, and
+        /// Whether the recording is made again: its click line-up was skipped on the rig's own evidence during or just before it, and
         /// the failures that left (too few judged, `rigSkippedFailures`) are all that failed; fewer than
         /// `EndToEndValues.extraRecordings` were made. Each is judged like the first, with the same calibration.
         public func wantsAnExtraRecording(rigSkippedFailures: [String]?, failures: [String], extraRecordings: Int) -> Bool {

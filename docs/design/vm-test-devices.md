@@ -246,10 +246,11 @@ extra run is judged, but a scenario red only for a rig-skipped last
 microphone can now go green on an extra run. The fuzz makes no extra runs.
 
 **Rig-skipped recording, extra recordings.** In `calibration`, when the
-recording's click line-up and lip sync were skipped on the rig's own
-evidence during it (the relay's sounds' delays more than half a frame
-apart, a shifted click with `rigMoved`, or the marks before it not
-heard alike), and their too-few-judged
+recording's click line-up was skipped on the rig's own evidence during
+or just before it (the relay's sounds' delays more than half a frame
+apart or a shifted click with `rigMoved`, which skip lip sync too; or
+the marks before it not heard alike, which leave lip sync judged, as
+it needs no tap offset), and their too-few-judged
 failures are all that failed, up to 2 extra recordings are made with the
 same calibration (`EndToEndValues.extraRecordings`,
 `Scenario.Calibrates.wantsAnExtraRecording`), each judged in full and
@@ -352,8 +353,10 @@ than the recorder; its messages call that "the rig's":
   the seed on an idle host; still wrong, it is the recorder.
 - **`calibration run 1: the rig's: the audio relay's tap did not hear
   its marks alike (marks-1.out), so no microphone is judged`.** No tap
-  offset, no truth. Again load; a skip, so the last run's gets an extra
-  run, the recording's marks an extra recording.
+  offset, no truth. Again load; a skip: in the last run it gets an
+  extra run, before the recording an extra recording (lip sync still
+  judged). In `calibration-fuzz` too it is a skip (a failure until
+  2026-12-06), the too-few-judged count its guard.
 - **`the audio relay heard N sounds and copied M during the
   recording`** tells a VM that played nothing from a recording that
   lost the sound.
@@ -702,7 +705,7 @@ entitlements.
 | 19 | The picture truth is independent of the recorder | **disproved in part** | Fault e (camera frames 2 ticks late) moved the truth with it; only bound 1 caught it. The truth shares the camera file's frame placement. |
 | 20 | The relay's delay holds within a run once no slip shows | **open** | One run's relay delay varied 37.8 ms between its 10 sounds; cause unknown. It is not judged. |
 | 21 | The recording after `calibration` has its camera file where it belongs | **proved by the feed's stamps; the screen file flakes (25)** | Lip sync +133.1 ms against a physical +6.7 ms at 497f573 came from the display-link light (14). The recording's camera placement bound held at 0.0–32.9 ms in every run of the round. |
-| 22 | A relay slip over half a frame means the test microphone's truth is off | **supported; ruled in (bdde731)** | All 6 wrong values outside faults came with slips of 24.6–104.6 ms; the fault e fuzz run slipped 32.0 ms and saved 32.0 ms short; fault c's wrong values (slips 0–12.3 ms) were still caught. 28 right values would have been skipped; too few judged guards coverage. The architect accepted it: the evidence is the relay's own stamps. **Revised 2026-12-06 (the owner's ruling):** a slip alone no longer sets a run aside, only sounds' delays more than half a frame apart; of 9 runs set aside in 5 VM runs, 5 saved a value within 1.5 ms of the truth. A wrong value after a slip that moved no sound now fails the run, as a finding. |
+| 22 | A relay slip over half a frame means the test microphone's truth is off | **supported; ruled in (bdde731)** | All 6 wrong values outside faults came with slips of 24.6–104.6 ms; the fault e fuzz run slipped 32.0 ms and saved 32.0 ms short; fault c's wrong values (slips 0–12.3 ms) were still caught. 28 right values would have been skipped; too few judged guards coverage. The architect accepted it: the evidence is the relay's own stamps. **Revised 2026-12-06 (the owner's ruling):** a slip alone no longer skips a run's microphone, only sounds' delays more than half a frame apart; of 9 runs skipped in 5 VM runs, 5 saved a value within 1.5 ms of the truth. A wrong value after a slip that moved no sound now fails the run, as a finding. |
 | 23 | Back-to-back screenshots around every click disturb the VM's audio | **supported** | They moved the system audio's clicks by +119 and +173 ms in 2 of 3 runs; since 482fb03 only around the flashing clicks. |
 | 24 | The recorded run's relay copy can pass as the system audio delay | **proved** | At a relay delay of 0.171 s the copy was saved as the system audio delay (0.172 s, seed 11); its window reaches up to 0.2 s. Since 9f1ee02 the recorded run's relay is 0.25–0.6 s. |
 | 25 | The camera against the screen in the recording fails fault-free by chance | **settled 2026-12-05: judged against the truth instead** | About −100 ms (seed 11, fault f seed 12), placement 0. Causes: the frame tick placement (0–1 frame), the screen file's lag moving −16 to +34 ms between calibration and recording, the saved delay rounded to frames. On the owner's Mac (2026-12-05, two live runs) the screen files lag the aimed flashes by +17 to +57 ms, changing per flash, and the BRIO against the screen files reads 33 or 67 ms by flash: one frame of noise is screen capture's, not the VM's. The owner's ruling: each file is judged against the truth (every flash's feed frame against its stamp, the screen file by bound 2), the camera against the screen only reported (decisions.md, "Each file against the truth"). |

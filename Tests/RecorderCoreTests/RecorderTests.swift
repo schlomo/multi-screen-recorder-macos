@@ -1588,7 +1588,7 @@ extension GlobalRecordingLog {
         }
 
         /// The picture delay is taken off each frame's capture time once: every frame stamp a calibration run keeps lies
-        /// 0.4 s before the moment its frame was captured, within the time one send takes (about 10 ms).
+        /// 0.4 s before the moment its frame was captured, within the time one send takes.
         @Test func aCalibratedCamerasFrameStampsLieItsPictureDelayBeforeTheirCapture() async throws {
             cameras.connected.withLock { $0 = [Self.camera] }
             let measured = Calibration.Camera(

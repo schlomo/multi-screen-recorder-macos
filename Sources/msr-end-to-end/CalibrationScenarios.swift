@@ -23,8 +23,9 @@ extension Driver {
         var run: CalibrationRun
         var pictureDelay: Double
         var audioInputDelay: Double
-        /// Why the run's microphone was not judged (the VM's audio shifted, the relay's delay varied): the values it
-        /// saved may carry that, so the recording's audio is not judged on them either; nil when judged.
+        /// Why the run's microphone was not judged (the VM's audio shifted, the relay's delay varied, the marks before
+        /// it not heard alike): the values it saved may carry that, or have no truth, so the recording's audio is not
+        /// judged on them either; nil when judged.
         var microphoneSkipped: String?
     }
 
@@ -468,15 +469,17 @@ extension Driver {
                                        sampleRate: Double(rate), startsAt: stream.firstSampleTime(fileStartsAt: start))
             }
             loopbackClicks = try track(loopback).map(clickStarts) ?? []
-            if audioNotJudged == nil, calibratedTapOffset == nil {
-                // The rig's own evidence, as before a calibration run: the rig alone plays and hears the marks.
-                audioNotJudged = "the audio relay's tap did not hear its marks alike (marks-recording.out)"
-                skippedByTheRecording = true
-            }
             switch try systemOriginals(track(system), helper: helper) {
             case _ where audioNotJudged != nil:
                 clickLineUp.skip(audioNotJudged!)
                 details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(audioNotJudged!), not judged")
+            case .marksUnheard:
+                // The rig's own evidence, as before a calibration run: the rig alone plays and hears the marks. Only the
+                // click line-up needs the tap offset; lip sync stays judged.
+                let why = "the audio relay's tap did not hear its marks alike (marks-recording.out)"
+                skippedByTheRecording = true
+                clickLineUp.skip(why)
+                details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(why), not judged")
             case .heard(let clicks, let tapOffset, let shift):
                 // The relay's sounds' delays disagree during the recording (a slip that moved them, as a calibration
                 // run's varied relay delay), or a click of the system audio file moved apart from the others and the relay shows it too
@@ -530,6 +533,8 @@ extension Driver {
     enum SystemClicks {
         /// The clicks, the tap offset, and how far a click moved apart from the others beyond `AudioShift.limit`, if any.
         case heard([Double], tapOffset: Double, shift: Double?)
+        /// The relay's tap did not hear the marks before the recording alike: no tap offset to place the clicks by.
+        case marksUnheard
         case unknown(String)
     }
 
@@ -542,7 +547,7 @@ extension Driver {
         guard let toneStart = helper.toneStart, let last = helper.flashes.max() else {
             return .unknown("the flash helper told no tone start or no flash's time (flash.out)")
         }
-        guard let tapOffset = calibratedTapOffset else { return .unknown("the audio relay's tap did not hear its marks alike (marks-recording.out)") }
+        guard let tapOffset = calibratedTapOffset else { return .marksUnheard }
         let played = (0..<Int((last - toneStart).rounded(.up))).map { timeOfDay(hostTime: toneStart + Double($0)) }
         let clicks = clickStarts(system)
         return .heard(AudioShift.heard(aimed: played, onsets: clicks, tapOffset: tapOffset, from: system.startsAt), tapOffset: tapOffset,

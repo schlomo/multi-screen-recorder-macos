@@ -139,7 +139,7 @@ extension GlobalRecordingLog {
                 formats: [Self.cameraFile: CameraFormat(size: Self.frameSize, maxFramesPerSecond: framesPerSecond)], day: "2026-12-03")
         }
 
-        /// A microphone's audio input delay is where its calibration tones come against their aimed times, to the sample:
+        /// A microphone's audio input delay is where its calibration tones come against their aimed times, to the millisecond:
         /// its file carries each tone 0.2 s after its flash. The system audio's delay is where its tones come against the
         /// screens' flashes: its file carries each tone 0.12 s after its flash.
         @Test func eachAudioDelayIsWhereItsTonesCome() async throws {
