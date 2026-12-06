@@ -424,6 +424,24 @@ import Testing
         #expect(ScreenshotPace.lead(late: [-0.2], interval: interval) == -interval)
     }
 
+    /// The feed asks for each screenshot `lead` before its aim, never before now, never twice for one feed frame, and
+    /// not past the start of a back-to-back window.
+    @Test func theFeedAsksForEachFeedFramesScreenshotOnceAndNeverBeforeNow() {
+        let interval = 1.0 / 30, feedDelay = 0.117
+        for lead in [-interval, -0.01, 0, 0.026, interval] {
+            var aimed = -Double.infinity, now = 100.0
+            for _ in 0..<60 {
+                let next = ScreenshotPace.ask(now: now, aimed: aimed, lead: lead, feedDelay: feedDelay, interval: interval, windowStart: nil)
+                #expect(next.at >= now - 1e-9 && abs(next.aim - next.at - lead) < 1e-9, "lead \(lead): asked at \(next.at) for \(next.aim) at \(now)")
+                #expect(next.aim - aimed > interval / 2, "lead \(lead): \(next.aim) after \(aimed) is one feed frame's twice")
+                aimed = next.aim
+                now = next.at + 0.012
+            }
+        }
+        let capped = ScreenshotPace.ask(now: 100, aimed: -.infinity, lead: 0, feedDelay: feedDelay, interval: interval, windowStart: 100.005)
+        #expect(capped.at == 100.005)
+    }
+
     /// One screenshot stamp aimed per feed frame, half a frame before the screen time it shows: feed frames lie on whole
     /// multiples of the frame interval and each shows the screen `feedDelay` earlier, so a screenshot stamped up to half
     /// a frame off its aim still belongs to its own feed frame. Feed delays off the frame grid, so a wrong delay term fails.

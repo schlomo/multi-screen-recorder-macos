@@ -65,6 +65,15 @@ public enum ScreenshotPace {
         clicks.contains { time >= $0 - EndToEndValues.lipSyncDenseBefore && time <= $0 + EndToEndValues.lipSyncDenseAfter }
     }
 
+    /// When the feed asks for its next screenshot (`at`) and the stamp it aims at (`aim`): the next feed frame's aim
+    /// (`next`) not yet taken (at least half a frame past the last, `aimed`), asked for `lead` early, never before
+    /// `now`, and not past the start of the next back-to-back window (`windowStart`).
+    public static func ask(now: Double, aimed: Double, lead: Double, feedDelay: Double, interval: Double,
+                           windowStart: Double?) -> (aim: Double, at: Double) {
+        let aim = next(atOrAfter: max(now + lead, aimed + interval / 2), feedDelay: feedDelay, interval: interval)
+        return (aim, min(aim - lead, windowStart ?? .infinity))
+    }
+
     /// How much earlier than its aim the feed asks for a screenshot: the median of how long the recent stamps came after
     /// their asking (`late`), within a frame either way, so the stamps land on their aims; 0 before any.
     public static func lead(late: [Double], interval: Double) -> Double {

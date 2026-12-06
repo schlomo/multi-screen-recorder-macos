@@ -43,7 +43,9 @@ final class TestCameraFeed: @unchecked Sendable {
     var unsent: Set<Int> { lock.withLock { unsentFeedFrames } }
     /// How many screen frames the feed captured.
     private(set) var captures = 0
-    /// How many feed frames showed no new screen frame: with one screenshot per feed frame, each should show its own.
+    /// How many feed frames showed a screen frame, and how many of them no new one: with one screenshot per feed
+    /// frame, each should show its own.
+    private(set) var feedFramesShowing = 0
     private(set) var feedFramesWithoutNew = 0
     private let capture: ScreenFeed
     private var thread: Thread?
@@ -200,11 +202,14 @@ final class TestCameraFeed: @unchecked Sendable {
         let (shown, second, sinceFlash) = lock.withLock {
             let times = captured.map(\.time)
             let shown = FeedFrameSchedule.shown(at: screenTime, captured: times).map { captured[$0] }
-            if let shown, shown.time > lastShown {
-                if flashes.onsets.contains(where: { $0 > lastShown && $0 <= shown.time }) { flashFeedFrameList.append(index) }
-                lastShown = shown.time
-            } else {
-                feedFramesWithoutNew += 1
+            if let shown {
+                feedFramesShowing += 1
+                if shown.time > lastShown {
+                    if flashes.onsets.contains(where: { $0 > lastShown && $0 <= shown.time }) { flashFeedFrameList.append(index) }
+                    lastShown = shown.time
+                } else {
+                    feedFramesWithoutNew += 1
+                }
             }
             return (shown,
                     effect?.secondPicture.flatMap { FeedFrameSchedule.shown(at: screenTime - $0.lag, captured: times) }.map { captured[$0].luma },
@@ -352,14 +357,11 @@ final class ScreenFeed: @unchecked Sendable {
             while lock.withLock({ running }) {
                 let now = TestCameraFeed.now(), clicks = self.clicks
                 if !ScreenshotPace.isDense(at: now, clicks: clicks) {
-                    // The next feed frame's aim not yet taken, asked for early by how late the stamps come, not past
-                    // the start of the next back-to-back window.
-                    let lead = ScreenshotPace.lead(late: late, interval: TestCameraFeed.frameInterval)
-                    aimed = ScreenshotPace.next(atOrAfter: max(now + lead, aimed + TestCameraFeed.frameInterval / 2), feedDelay: feedDelay,
-                                                interval: TestCameraFeed.frameInterval)
-                    let windowStart = clicks.map { $0 - EndToEndValues.lipSyncDenseBefore }.first { $0 > now }
-                    let ask = windowStart.map { min(aimed - lead, $0) } ?? aimed - lead
-                    Thread.sleep(forTimeInterval: max(0, ask - TestCameraFeed.now()))
+                    let next = ScreenshotPace.ask(now: now, aimed: aimed, lead: ScreenshotPace.lead(late: late, interval: TestCameraFeed.frameInterval),
+                                                  feedDelay: feedDelay, interval: TestCameraFeed.frameInterval,
+                                                  windowStart: clicks.map { $0 - EndToEndValues.lipSyncDenseBefore }.first { $0 > now })
+                    aimed = next.aim
+                    Thread.sleep(forTimeInterval: max(0, next.at - TestCameraFeed.now()))
                 }
                 let asked = TestCameraFeed.now()
                 do {

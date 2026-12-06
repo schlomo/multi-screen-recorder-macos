@@ -288,7 +288,7 @@ extension Driver {
         let feed = try TestCameraFeed(feedDelay: run.feedDelay, holding: .landscape, effect: run.scene)
         feed.start()
         defer { feed.stop() }
-        defer { seen = feed.flashesSeen; screenshots = ScreenshotPace.rate(times: feed.screenshotTimes, feedFramesWithoutNew: feed.feedFramesWithoutNew, feedFrames: feed.feedFrames); flashFeedFrames = feed.flashFeedFrames; stamps = feed.flashFeedFrameStamps }
+        defer { seen = feed.flashesSeen; screenshots = ScreenshotPace.rate(times: feed.screenshotTimes, feedFramesWithoutNew: feed.feedFramesWithoutNew, feedFrames: feed.feedFramesShowing); flashFeedFrames = feed.flashFeedFrames; stamps = feed.flashFeedFrameStamps }
         let relay = try AudioRelay(delay: run.relayDelay, effect: run.microphone, seed: seed &+ UInt64(number))
         defer { relaySlips = relay.slips; relay.stop() }
         try relay.start()
