@@ -1,8 +1,8 @@
 import Foundation
 
 /// Which of the click line-up and lip sync of the recording after `calibration` are skipped as the rig's, and why
-/// (docs/design/vm-test-devices.md, "Rig-skipped recording, extra recordings"). A fault of the system audio file (the
-/// recorder's: missing, or no audio) or of the flash helper's output fails the click line-up first, never a skip.
+/// (docs/design/vm-test-devices.md, "Rig-skipped recording, extra recordings"). A missing audio file or a system audio
+/// file without audio (the recorder's) or of the flash helper's output fails the click line-up first, never a skip.
 public struct RecordingRigSkip: Equatable, Sendable {
     /// Why the click line-up is not judged; nil when judged.
     public var clickLineUp: String?

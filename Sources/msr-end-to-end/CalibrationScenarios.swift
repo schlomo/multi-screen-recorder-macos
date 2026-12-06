@@ -114,8 +114,8 @@ extension Driver {
                                                    label, sceneName, Self.measured(judged.measured), pictureTruth))
                 }
             } else {
+                // A failure, never a skip: it may be the recorder's file.
                 outcome.failures.append("calibration \(label): no picture delay truth: \(pictures.why ?? "too few flashes marked in the camera file match the screen file's")")
-                cameraRuns.skip("\(label): no picture delay truth")
             }
 
             outcome.details.append(String(format: "calibration %@: the audio relay's time stamps slipped %d times, up to %.1f ms",
@@ -390,7 +390,8 @@ extension Driver {
     /// below it, the screenshots' spacing of the physical offset, the flashes as the test camera's feed first saw them
     /// against the helper's clicks as played (the loopback device's calibrated value takes the tap offset out); not
     /// judged without those, or when the screenshots' spacing is above `EndToEndValues.lipSyncSpacingLimit`. Which of
-    /// the two checks the rig's evidence skips, and a recorder fault in the system audio file, is `RecordingRigSkip`'s.
+    /// the two checks the rig's evidence skips, and the fault that fails the click line-up first (a missing audio file,
+    /// a system audio file without audio, the flash helper's missing output), is `RecordingRigSkip`'s.
     func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated, feed: TestCameraFeed?) throws -> [String] {
         var failures: [String] = []
         func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }
@@ -413,8 +414,8 @@ extension Driver {
         }
 
         var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], loopbackClicks: [Double] = []
-        // Lip sync's skip; the last calibration run's until the recording's own evidence decides (`RecordingRigSkip`).
-        var lipSyncSkip = calibrated.microphoneSkipped.map(RecordingRigSkip.lastRunReason)
+        // Why lip sync is not judged, if so; `RecordingRigSkip` decides on every path.
+        let lipSyncSkip: String?
         var clickLineUp = JudgedCount(.clickLineUp), lipSync = JudgedCount(.lipSync)
         var skippedByTheRecording = false
         let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")

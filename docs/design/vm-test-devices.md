@@ -251,8 +251,8 @@ or just before it (the relay's sounds' delays more than half a frame
 apart or a shifted click with `rigMoved`, which skip lip sync too; or
 the marks before it not heard alike, which skip lip sync too only when
 the relay's delays also varied, as lip sync needs no tap offset;
-`RecordingRigSkip`, tested; a missing system audio file or one without
-audio, the recorder's, or a flash helper without output, the rig's,
+`RecordingRigSkip`, tested; a missing audio file or a system audio file
+without audio, the recorder's, or a flash helper without output, the rig's,
 fails the click line-up first, never a skip, and lip sync then is
 judged unless the last run's skip or a varied relay delay skips it),
 and their too-few-judged
@@ -265,11 +265,14 @@ fails as too few judged. Found in the two runs on 18e1089 (2026-12-06):
 the recording's single click line-up was skipped in both, by stalls of
 the VM's audio, while every value judged was right (the owner's ruling).
 
-**A skip never passes.** A check the VM test devices could not judge
-(the VM's audio shifted with the rig's own evidence, the relay heard
-nothing) is skipped, and too
+**A skip never passes.** A check the VM test devices could not judge on
+the rig's own evidence (the VM's audio shifted with that evidence, the
+relay's delays varied, the marks not heard alike) is skipped, and too
 few judged fails the scenario: `too few judged: N of M, at least L, the
-rig's: …` (`JudgedCount`, `EndToEndValues.leastJudged`). At least:
+rig's: …` (`JudgedCount`, `EndToEndValues.leastJudged`). A check that
+failed on its own reason (a relay that copied no sound, no picture
+delay truth, a missing or silent audio file) is a failure, never a
+skip; with nothing skipped the line ends `none skipped`. At least:
 every camera run; 4 of 6 test-microphone runs in the fuzz, 1 of its 2 to 4 in
 `calibration`; the recording's click line-up and lip sync once each.
 
@@ -350,9 +353,11 @@ than the recorder; its messages call that "the rig's":
 - **`calibration run 0: the rig's: the relay's delay varied 37.8 ms
   between its 10 sounds, so the audio input delay (saved 0.3582 s) is
   not judged`.** A slip moved the relay mid-run; no truth.
-- **`microphone runs: too few judged: 0 of 2, at least 1, the rig's: run
-  0: the relay copied no sound; run 1: the relay copied no sound`.**
-  The scenario fails; the skips say why. Rerun on an idle host.
+- **`calibration run 0: the audio relay copied no sound, so no
+  microphone is judged; …`**, one per such run, then `microphone runs:
+  too few judged: 0 of 0, at least 1, none skipped`. A failure, never a
+  skip (before 2026-12-06 the too-few line listed them as the rig's).
+  Rerun on an idle host.
 - **A wrong value ending in `the tap offset moved or went unheard by
   the run's end (…): maybe the rig's`** is a hint, not a verdict: rerun
   the seed on an idle host; still wrong, it is the recorder.
