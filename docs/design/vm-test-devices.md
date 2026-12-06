@@ -241,6 +241,19 @@ and the scenario fails as too few judged. No check is dropped and every
 extra run is judged, but a scenario red only for a rig-skipped last
 microphone can now go green on an extra run. The fuzz makes no extra runs.
 
+**Rig-set-aside recording, extra recordings.** In `calibration`, when the
+recording's click line-up and lip sync were set aside on the rig's own
+evidence during it (the relay's sounds' delays more than half a frame
+apart, or a shifted click with `rigMoved`), and their too-few-judged
+failures are all that failed, up to 2 extra recordings are made with the
+same calibration (`EndToEndValues.extraRecordings`,
+`Scenario.Calibrates.wantsAnExtraRecording`), each judged in full and
+logged `extra recording N of 2 is made`. Any other failure, judged or
+not, ends the scenario red at once; if the last is still set aside, it
+fails as too few judged. Found in the two runs on 18e1089 (2026-12-06):
+the recording's single click line-up was set aside in both, by stalls of
+the VM's audio, while every value judged was right (the owner's ruling).
+
 **A skip never passes.** A check the VM test devices could not judge
 (the VM's audio shifted with the rig's own evidence, the relay heard
 nothing) is skipped, and too
@@ -364,7 +377,9 @@ than the recorder; its messages call that "the rig's":
 
 Kept per run: `calibration-<n>/` (the recording), `calibration-<n>.err`,
 `marks-<n>.out`, `marks-<n>-after.out`; after `calibration` also
-`flash.out`, `marks-recording.out` and `marks-recording-after.out`; in a `calibration` with extra runs, `calibration-<n>/` goes up to 3. A failed scenario keeps `logs/system.log`: dozens
+`flash.out`, `marks-recording.out` and `marks-recording-after.out`; in a `calibration` with extra runs, `calibration-<n>/` goes up to 3; each
+extra recording has its own `recordings-extra-<n>/`, `logs-extra-<n>/`
+and review folder `calibration-extra-<n>`. A failed scenario keeps `logs/system.log`: dozens
 of `Audio IO Overload` in a run's 25 s mean a loaded host.
 
 ## Known limits

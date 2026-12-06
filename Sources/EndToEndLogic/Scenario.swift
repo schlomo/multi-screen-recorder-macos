@@ -108,6 +108,14 @@ public struct Scenario: Sendable {
             return extraRuns < EndToEndValues.extraCalibrationRuns
         }
 
+        /// Whether the recording is made again: its audio checks were set aside on the rig's own evidence during it, and
+        /// the failures that left (too few judged, `setAsideFailures`) are all that failed; fewer than
+        /// `EndToEndValues.extraRecordings` were made. Each is judged like the first, with the same calibration.
+        public func wantsAnExtraRecording(setAsideFailures: [String]?, failures: [String], extraRecordings: Int) -> Bool {
+            guard case .thenRecords = self, let setAsideFailures, !failures.isEmpty, Set(failures).isSubset(of: setAsideFailures) else { return false }
+            return extraRecordings < EndToEndValues.extraRecordings
+        }
+
         /// Whether a refused value fails the run: always when the recording needs it, in the fuzz only on its clean run.
         public func failsOnRefusal(runNumber: Int) -> Bool {
             switch self {

@@ -409,6 +409,7 @@ extension Driver {
         var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], loopbackClicks: [Double] = []
         var audioNotJudged = calibrated.microphoneSkipped.map { "the last calibration run's microphone not judged (\($0))" }
         var clickLineUp = JudgedCount(.clickLineUp), lipSync = JudgedCount(.lipSync)
+        var setAsideByTheRecording = false
         let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")
         let screen = files.first { if case .screen = $0.source { true } else { false } }
         let camera = files.first { if case .camera(TestCameraProtocol.camera.uniqueID, _, _, _) = $0.source { true } else { false } }
@@ -481,6 +482,7 @@ extension Driver {
                         ? String(format: "the relay's sounds' delays varied %.1f ms during the recording", (recordingRelay?.spread ?? 0) * 1000)
                         : "the VM's audio shifted during the recording (\(moved!); the relay's stamps or the tap offset moved too)"
                     audioNotJudged = why
+                    setAsideByTheRecording = true
                     clickLineUp.skip(why)
                     details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(why), not judged")
                     break
@@ -506,11 +508,13 @@ extension Driver {
         }
         failures += lipSyncFailures(helper: helper, cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks,
                                     screenFlashes: screenFlashes, notJudged: audioNotJudged, feed: feed, count: &lipSync)
+        var tooFew: [String] = []
         for count in [clickLineUp, lipSync] {
             details.append("judged: \(count.line)")
-            if let failure = count.failure(least: EndToEndValues.leastJudged(count.kind, runs: 2, records: true)) { failures.append(failure) }
+            if let failure = count.failure(least: EndToEndValues.leastJudged(count.kind, runs: 2, records: true)) { tooFew.append(failure) }
         }
-        return failures
+        recordingSetAside = setAsideByTheRecording ? tooFew : nil
+        return failures + tooFew
     }
 
     enum SystemClicks {

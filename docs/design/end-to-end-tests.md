@@ -427,7 +427,7 @@ the truth, only from outside (the decision above): a value within one
 frame of a 30 fps camera (picture delay) or half of one (audio input
 delay), each plus a millisecond for rounding, is right; none saved is
 refused; any other is wrong and fails the scenario (`CalibrationJudge`);
-in `calibration` a refusal fails too, and, only while nothing has failed and the last run's microphone is skipped for `rigMoved` or a varied relay delay, up to 2 extra runs are made before the recording (`EndToEndValues.extraCalibrationRuns`; [vm-test-devices.md](vm-test-devices.md)), and in `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) does. The truths and their bounds, the
+in `calibration` a refusal fails too, and, only while nothing has failed and the last run's microphone is skipped for `rigMoved` or a varied relay delay, up to 2 extra runs are made before the recording (`EndToEndValues.extraCalibrationRuns`; [vm-test-devices.md](vm-test-devices.md)), and when the recording's audio checks were set aside on the rig's evidence and nothing else failed, up to 2 extra recordings (`EndToEndValues.extraRecordings`), and in `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) does. The truths and their bounds, the
 scene and microphone effects, the flash helper and the lip-sync check
 are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
 the history of how they were found. The recording that follows

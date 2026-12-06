@@ -111,6 +111,9 @@ public enum EndToEndValues {
     /// How many extra calibration runs `calibration` makes before its recording, only while nothing has failed and its
     /// last run's microphone is skipped for `rigMoved` or a varied relay delay (`RigSkip`) (`Scenario.Calibrates.wantsAnExtraRun`).
     public static let extraCalibrationRuns = 2
+    /// How many more recordings `calibration` makes when its recording's audio checks were set aside on the rig's own
+    /// evidence and nothing else failed (`Scenario.Calibrates.wantsAnExtraRecording`), with the same calibration.
+    public static let extraRecordings = 2
     /// How many calibration runs `calibration-fuzz` makes in one boot of the VM.
     public static let calibrationFuzzRuns = 5
     /// The ranges each scene effect's strength (0 to 1) and time (seconds) are drawn from.

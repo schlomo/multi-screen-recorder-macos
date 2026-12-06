@@ -1031,6 +1031,13 @@ two, when the last run's microphone was skipped on the rig's evidence
 failed; at most 2, each judged like any run
 ([design/vm-test-devices.md](design/vm-test-devices.md)).
 
+## Extra recording
+
+A recording `calibration` makes again, with the same calibration, when
+its recording's click line-up and lip sync were set aside on the rig's
+evidence during it and nothing else failed; at most 2, each judged in
+full ([design/vm-test-devices.md](design/vm-test-devices.md)).
+
 ## Not run
 
 A scenario the end-to-end driver did not run because the host was busy
