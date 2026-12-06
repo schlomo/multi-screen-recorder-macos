@@ -407,23 +407,36 @@ import Testing
         #expect(ScreenshotPace.spacing(times: [5, 6], clicks: clicks) == nil)
     }
 
-    /// One screenshot per feed frame, half a frame before the screen time it shows: feed frames lie on whole multiples
-    /// of the frame interval and each shows the screen `feedDelay` earlier, so a screenshot stamped up to half a frame
-    /// off its aim still belongs to its own feed frame, and a flash reaches the camera 0 to 1 frame after the screen
-    /// showed it, as a real camera's does.
+    /// The run log says how fast the feed took its screenshots and how many feed frames showed no new one.
     @Test func theRunLogSaysHowFastTheFeedTookItsScreenshots() {
-        #expect(ScreenshotPace.rate(times: [1.0, 1.1, 1.2, 1.5]) == "4 screen frames, 6.0 a second, at most 300 ms apart")
-        #expect(ScreenshotPace.rate(times: [1.0]) == "1 screen frames")
+        #expect(ScreenshotPace.rate(times: [1.0, 1.1, 1.2, 1.5], feedFramesWithoutNew: 3, feedFrames: 15)
+                == "4 screen frames, 6.0 a second, at most 300 ms apart, 3 of 15 feed frames showed no new one")
+        #expect(ScreenshotPace.rate(times: [1.0], feedFramesWithoutNew: 0, feedFrames: 0) == "1 screen frames, 0 of 0 feed frames showed no new one")
     }
 
+    /// The feed asks for a screenshot earlier than its aim by the median of how late the recent stamps came after
+    /// their asking, so a steady lag of the stamp does not push it into the next feed frame's slot.
+    @Test func theFeedAsksEarlierByHowLateTheStampsCome() {
+        let interval = 1.0 / 30
+        #expect(ScreenshotPace.lead(late: [], interval: interval) == 0)
+        #expect(ScreenshotPace.lead(late: [0.025, 0.030, 0.026, 0.090, 0.024], interval: interval) == 0.026)
+        #expect(ScreenshotPace.lead(late: [0.2, 0.2, 0.2], interval: interval) == interval)
+        #expect(ScreenshotPace.lead(late: [-0.2], interval: interval) == -interval)
+    }
+
+    /// One screenshot stamp aimed per feed frame, half a frame before the screen time it shows: feed frames lie on whole
+    /// multiples of the frame interval and each shows the screen `feedDelay` earlier, so a screenshot stamped up to half
+    /// a frame off its aim still belongs to its own feed frame. Feed delays off the frame grid, so a wrong delay term fails.
     @Test func theFeedsScreenshotsAimHalfAFrameBeforeTheScreenTimeOfEachFeedFrame() {
-        let interval = 1.0 / 30, feedDelay = 0.1
-        for step in 0..<90 {
-            let now = 100 + Double(step) * 0.01
-            let aim = ScreenshotPace.next(atOrAfter: now, feedDelay: feedDelay, interval: interval)
-            let frames = (aim + feedDelay + interval / 2) / interval
-            #expect(abs(frames - frames.rounded()) < 1e-6, "\(aim) is not half a frame before a feed frame's screen time")
-            #expect(aim >= now && aim - now < interval + 1e-9, "\(aim) is not the next aim at or after \(now)")
+        let interval = 1.0 / 30
+        for feedDelay in [0.117, 0.252] {
+            for step in 0..<90 {
+                let now = 100 + Double(step) * 0.01
+                let aim = ScreenshotPace.next(atOrAfter: now, feedDelay: feedDelay, interval: interval)
+                let frames = (aim + feedDelay + interval / 2) / interval
+                #expect(abs(frames - frames.rounded()) < 1e-6, "\(aim) is not half a frame before a feed frame's screen time")
+                #expect(aim >= now && aim - now < interval + 1e-9, "\(aim) is not the next aim at or after \(now)")
+            }
         }
     }
 
@@ -537,7 +550,7 @@ import Testing
     }
 
     /// The screen file's lag, against the flashes the feed saw in its own screenshots: each seen flash's nearest screen
-    /// flash within half a second, less it, their median; either side may come first (a screenshot is up to 1/15 s late).
+    /// flash within half a second, less it, their median; either side may come first (a screenshot may come up to a frame late).
     @Test func theScreenFilesLagIsTheMedianOfItsFlashesLessTheNearestSeenOnes() {
         let seen = [10.0, 11.5, 13.0, 14.5]
         let screen = [10.02, 11.49, 13.03, 16.0]

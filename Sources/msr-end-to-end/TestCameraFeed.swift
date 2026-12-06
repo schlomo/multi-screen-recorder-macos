@@ -43,6 +43,8 @@ final class TestCameraFeed: @unchecked Sendable {
     var unsent: Set<Int> { lock.withLock { unsentFeedFrames } }
     /// How many screen frames the feed captured.
     private(set) var captures = 0
+    /// How many feed frames showed no new screen frame: with one screenshot per feed frame, each should show its own.
+    private(set) var feedFramesWithoutNew = 0
     private let capture: ScreenFeed
     private var thread: Thread?
     private var startedAt = 0.0
@@ -201,6 +203,8 @@ final class TestCameraFeed: @unchecked Sendable {
             if let shown, shown.time > lastShown {
                 if flashes.onsets.contains(where: { $0 > lastShown && $0 <= shown.time }) { flashFeedFrameList.append(index) }
                 lastShown = shown.time
+            } else {
+                feedFramesWithoutNew += 1
             }
             return (shown,
                     effect?.secondPicture.flatMap { FeedFrameSchedule.shown(at: screenTime - $0.lag, captured: times) }.map { captured[$0].luma },
@@ -321,6 +325,8 @@ final class ScreenFeed: @unchecked Sendable {
     }
     private let stopped = DispatchSemaphore(value: 0)
     private let feedDelay: Double
+    /// How many recent screenshots' lateness the lead is the median of: half a second's.
+    private static let lateKept = 15
 
     init(size: ScreenSize, feedDelay: Double) {
         self.size = size
@@ -342,17 +348,24 @@ final class ScreenFeed: @unchecked Sendable {
         try keep(Self.screenshot(filter, configuration))
         lock.withLock { running = true }
         let thread = Thread { [self] in
-            var aimed = -Double.infinity
+            var aimed = -Double.infinity, late: [Double] = []
             while lock.withLock({ running }) {
                 let now = TestCameraFeed.now(), clicks = self.clicks
                 if !ScreenshotPace.isDense(at: now, clicks: clicks) {
-                    // The next feed frame's aim not yet taken, not past the start of the next back-to-back window.
-                    aimed = ScreenshotPace.next(atOrAfter: max(now, aimed + TestCameraFeed.frameInterval / 2), feedDelay: feedDelay,
+                    // The next feed frame's aim not yet taken, asked for early by how late the stamps come, not past
+                    // the start of the next back-to-back window.
+                    let lead = ScreenshotPace.lead(late: late, interval: TestCameraFeed.frameInterval)
+                    aimed = ScreenshotPace.next(atOrAfter: max(now + lead, aimed + TestCameraFeed.frameInterval / 2), feedDelay: feedDelay,
                                                 interval: TestCameraFeed.frameInterval)
                     let windowStart = clicks.map { $0 - EndToEndValues.lipSyncDenseBefore }.first { $0 > now }
-                    Thread.sleep(forTimeInterval: max(0, min(aimed, windowStart ?? aimed) - TestCameraFeed.now()))
+                    let ask = windowStart.map { min(aimed - lead, $0) } ?? aimed - lead
+                    Thread.sleep(forTimeInterval: max(0, ask - TestCameraFeed.now()))
                 }
-                do { try keep(Self.screenshot(filter, configuration)) } catch {
+                let asked = TestCameraFeed.now()
+                do {
+                    late.append(try keep(Self.screenshot(filter, configuration)) - asked)
+                    if late.count > Self.lateKept { late.removeFirst() }
+                } catch {
                     FileHandle.standardError.write(Data("msr-end-to-end: a screenshot for the test camera failed: \(error)\n".utf8))
                 }
             }
@@ -378,8 +391,9 @@ final class ScreenFeed: @unchecked Sendable {
         return try result!.get()
     }
 
-    /// Hands on a screenshot timed by its stamp, the host clock.
-    private func keep(_ sample: CMSampleBuffer) throws {
+    /// Hands on a screenshot timed by its stamp, the host clock; returns the stamp.
+    @discardableResult
+    private func keep(_ sample: CMSampleBuffer) throws -> Double {
         guard let buffer = CMSampleBufferGetImageBuffer(sample),
               CVPixelBufferGetWidth(buffer) == size.width, CVPixelBufferGetHeight(buffer) == size.height else {
             throw DriverError("a screenshot is not \(size)")
@@ -388,7 +402,9 @@ final class ScreenFeed: @unchecked Sendable {
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let luma = Self.copy(buffer, plane: 0, width: size.width, height: size.height)
         let chroma = Self.copy(buffer, plane: 1, width: size.width, height: size.height / 2)
-        frame?(CMSampleBufferGetPresentationTimeStamp(sample).seconds, luma, chroma)
+        let stamp = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+        frame?(stamp, luma, chroma)
+        return stamp
     }
 
     private static func copy(_ buffer: CVPixelBuffer, plane: Int, width: Int, height: Int) -> [UInt8] {

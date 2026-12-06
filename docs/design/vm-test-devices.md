@@ -496,15 +496,19 @@ the protocol number.
 
 - `TestCameraFeed.swift`: the feed.
   - `ScreenCaptureKit` screenshots (`SCScreenshotManager`) at
-    640 × 360, one per feed frame, aimed half a frame before the
-    screen time that feed frame shows (`ScreenshotPace.next`), so a
-    flash reaches the test camera 0 to 1 frame after the screen
-    showed it, as a real camera's does (before 2026-12-06 at most 15
+    640 × 360, one per feed frame, its stamp aimed half a frame
+    before the screen time that feed frame shows (`ScreenshotPace.next`),
+    asked for earlier by the median of how late the last 15 stamps came
+    after their asking (`ScreenshotPace.lead`), so a flash reaches the
+    test camera the feed delay plus half a frame to one and a half
+    frames after the screen showed it, a spread of one frame, as a real
+    camera's (before 2026-12-06 at most 15
     a second, unaligned: a flash took 0 to 3 frames, 50 to 117 ms of
     spread across the flashes of one run, more than a camera's
     agreement span on capture times admits). Each one is timed by its
     stamp on the VM's clock and kept for 1 s beyond the longest feed
-    delay. The run log gives how many a second came.
+    delay. The run log gives how many a second came and how many feed
+    frames showed no new one (each should show its own).
   - Every 1/30 s, feed frame `index` stamped t shows the newest capture
     at or before t − D. Held portrait, it shows the screen's middle in
     9:16, boxed (D76).

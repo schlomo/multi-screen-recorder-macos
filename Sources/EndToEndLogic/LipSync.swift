@@ -49,13 +49,13 @@ public enum LipSync {
 }
 
 /// When the test camera's feed takes its screenshots: back to back around each click the flash helper flashes at, so a
-/// flash's first sight is precise, and `ScreenFeed.interval` apart elsewhere, as back to back starves the VM's audio.
+/// flash's first sight is precise, and one per feed frame elsewhere (`next`).
 public enum ScreenshotPace {
-    /// When the test camera's feed takes its next screenshot, at or after `now` (host clock): one per feed frame, half
-    /// a frame (`interval`) before the screen time that frame shows. Feed frames lie on whole multiples of `interval`
-    /// and each shows the screen `feedDelay` earlier, so a screenshot stamped up to half a frame off its aim still
-    /// belongs to its own feed frame: a flash reaches the camera 0 to 1 frame after the screen showed it, as a real
-    /// camera's does.
+    /// Where the test camera's feed aims its next screenshot's stamp, at or after `now` (host clock): one per feed
+    /// frame, half a frame (`interval`) before the screen time that frame shows. Feed frames lie on whole multiples of
+    /// `interval` and each shows the screen `feedDelay` earlier, so a screenshot stamped up to half a frame off its aim
+    /// still belongs to its own feed frame: a flash reaches the camera the feed delay plus half a frame to one and a
+    /// half frames after the screen showed it, a spread of one frame, as a real camera's.
     public static func next(atOrAfter now: Double, feedDelay: Double, interval: Double) -> Double {
         let phase = -feedDelay - interval / 2
         return ((now - phase) / interval).rounded(.up) * interval + phase
@@ -65,12 +65,21 @@ public enum ScreenshotPace {
         clicks.contains { time >= $0 - EndToEndValues.lipSyncDenseBefore && time <= $0 + EndToEndValues.lipSyncDenseAfter }
     }
 
-    /// How many screenshots were taken, how many a second, and the longest gap between two, for the run log.
-    public static func rate(times: [Double]) -> String {
-        guard let first = times.first, let last = times.last, last > first else { return "\(times.count) screen frames" }
+    /// How much earlier than its aim the feed asks for a screenshot: the median of how long the recent stamps came after
+    /// their asking (`late`), within a frame either way, so the stamps land on their aims; 0 before any.
+    public static func lead(late: [Double], interval: Double) -> Double {
+        guard !late.isEmpty else { return 0 }
+        return min(max(late.sorted()[late.count / 2], -interval), interval)
+    }
+
+    /// For the run log: how many screenshots were taken, how many a second, the longest gap between two, and how many
+    /// feed frames showed no new one (each feed frame should show its own).
+    public static func rate(times: [Double], feedFramesWithoutNew: Int, feedFrames: Int) -> String {
+        let shown = String(format: "%d of %d feed frames showed no new one", feedFramesWithoutNew, feedFrames)
+        guard let first = times.first, let last = times.last, last > first else { return "\(times.count) screen frames, \(shown)" }
         let longest = zip(times, times.dropFirst()).map { $1 - $0 }.max() ?? 0
-        return String(format: "%d screen frames, %.1f a second, at most %.0f ms apart", times.count,
-                      Double(times.count - 1) / (last - first), longest * 1000)
+        return String(format: "%d screen frames, %.1f a second, at most %.0f ms apart, %@", times.count,
+                      Double(times.count - 1) / (last - first), longest * 1000, shown)
     }
 
     /// The largest gap between screenshots next to each other both taken back to back: how late a flash there may

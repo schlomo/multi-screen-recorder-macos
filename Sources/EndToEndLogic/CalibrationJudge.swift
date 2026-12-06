@@ -89,7 +89,7 @@ public enum PictureDelayTruth {
 
     /// The screen file's lag behind the flashes the feed saw in its own screenshots, which no recorder code times: the
     /// median over the seen flashes within `span` (the file's first to last frame time) of the nearest screen flash
-    /// within `nearest`, less the seen one; nil when fewer than half have one. A screenshot is up to 1/15 s late, so it
+    /// within `nearest`, less the seen one; nil when fewer than half have one. A screenshot may come up to a frame late, so it
     /// may be negative.
     public static func screenFileLag(screenFlashes: [Double], seen: [Double], within span: ClosedRange<Double>) -> Double? {
         let seen = seen.filter(span.contains)
