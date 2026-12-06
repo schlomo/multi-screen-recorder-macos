@@ -41,7 +41,7 @@ One row per entry, the error text exactly as in the entry.
 | `Audio 0 - System: clock drift -1000.0 ppm, corrected +12.00 ms so far, 8.17 ms off`, then a lasting correction of about +20 ms at about 0 ppm | [The system audio is corrected by about 20 ms for good](#the-system-audio-is-corrected-by-about-20-ms-for-good) |
 | `Expectation failed: (end → 0.1) <= (asked + 1.0 / 30 → 0.09997991733333333)`, later `Expectation failed: (end → 0.16666666666666666) <= (stopped - 1 → 0.15834970800000003)` | [A camera file's end is checked against a clock reading taken before Stop](#a-camera-files-end-is-checked-against-a-clock-reading-taken-before-stop) |
 | `camera stalled: FaceTime HD Camera (the camera delivered no frame for 2 s` | [A camera stalls while another camera starts](#a-camera-stalls-while-another-camera-starts) |
-| `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's` (up to 8d2cccf), from e590c1c `microphone runs: too few judged: 0 of 2, at least 1, the rig's: …`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`, from 2026-12-06 `the rig's: the audio relay's tap did not hear its marks alike (marks-…)` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
+| `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's` (up to 8d2cccf), from e590c1c `microphone runs: too few judged: 0 of 2, at least 1, the rig's: …`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`, from 2026-12-06 `click line-up: too few judged: 0 of 1, at least 1, the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out)` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
 | `503 frames decoded, 494 timed` (after a file's name; the numbers differ) | [ffprobe's key frame lines drop frames from the timing](#ffprobes-key-frame-lines-drop-frames-from-the-timing) |
 | `The job has exceeded the maximum execution time of 20m0s`, after the tests' first passes no test reports again | [Calibration file reads hold the cooperative pool on CI](#calibration-file-reads-hold-the-cooperative-pool-on-ci) |
 
@@ -659,7 +659,7 @@ One row per entry, the error text exactly as in the entry.
 
 - **Error:** `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`;
   also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`,
-  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged` (a failure until 2026-12-06, since then a detail line `calibration run N: the rig's: …`; before the recording `the clicks of BlackHole 2ch against <file>: the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out), not judged`, lip sync still judged), and detail
+  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged` (a failure until 2026-12-06, since then a detail line `calibration run N: the rig's: …`; before the recording `the clicks of BlackHole 2ch against <file>: the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out), not judged`, lip sync still judged; the scenario's own line, when no extra recording cures it, `click line-up: too few judged: 0 of 1, at least 1, the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out)`), and detail
   lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms, the relay's stamps or the tap offset moved too), so the audio input delay (…) is not judged`.
   From e590c1c the same load shows as `microphone runs: too few judged: 0 of 2, at least 1, the rig's: run 0: …`
   and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
@@ -693,7 +693,8 @@ One row per entry, the error text exactly as in the entry.
   unnoticed: the run is not judged instead. Since 2026-12-06 a last
   calibration run skipped on the rig's evidence (marks not heard alike
   included) gets up to 2 extra runs, and a recording whose click line-up
-  and lip sync were skipped on it up to 2 extra recordings; the run log
+  was skipped on it up to 2 extra recordings (lip sync is skipped too,
+  unless only the marks before it were not heard alike); the run log
   says `extra run N of 2 is made before the recording` or `extra
   recording N of 2 is made`.
 - **Verify:** `uptime` well below the number of cores before and after;

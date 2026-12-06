@@ -208,7 +208,7 @@ import Testing
         #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRun(lastMicrophoneSkip: .audioShifted, extraRuns: 0, failed: false))
     }
 
-    /// A recording whose audio checks were skipped on the rig's own evidence is made again, up to twice, only when that is
+    /// A recording whose click line-up was skipped on the rig's own evidence is made again, up to twice, only when that is
     /// all that failed: a failure of its own, judged or not, ends the scenario red.
     @Test func aRecordingTheRigSkippedIsMadeAgainUpToTwiceWhenNothingElseFailed() {
         let records = Scenario.Calibrates.thenRecords

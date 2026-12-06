@@ -38,7 +38,7 @@ final class Driver {
     /// sounds' delays lie apart and its tap offset measured after the recording (nil: not heard alike), as a
     /// calibration run's (`AudioShift.rigMoved`).
     var recordingRelay: (slipLargest: Double, spread: Double, tapOffsetAfter: Double?)?
-    /// The recording's too-few-judged failures when its audio checks were skipped on the rig's evidence during or just before it.
+    /// The recording's too-few-judged failures when its click line-up was skipped on the rig's evidence during or just before it.
     var recordingRigSkipped: [String]?
     /// The run's seed: every draw comes from it (`SeededDraws`).
     let seed: UInt64
@@ -166,7 +166,7 @@ final class Driver {
             guard outcome.failures.isEmpty, let measured = outcome.calibrated else { return outcome.failures }
             calibrated = measured
         }
-        // A recording whose audio checks were skipped on the rig's own evidence is made again with the same calibration
+        // A recording whose click line-up was skipped on the rig's own evidence is made again with the same calibration
         // (`Scenario.Calibrates.wantsAnExtraRecording`), each in folders of its own, so every recording is kept.
         var extraRecordings = 0
         while true {
@@ -180,7 +180,7 @@ final class Driver {
                   calibrates.wantsAnExtraRecording(rigSkippedFailures: recordingRigSkipped, failures: failures, extraRecordings: extraRecordings)
             else { return failures }
             extraRecordings += 1
-            details.append("the recording's audio checks were skipped on the rig's evidence (\(failures.joined(separator: "; "))), so extra recording \(extraRecordings) of \(EndToEndValues.extraRecordings) is made")
+            details.append("the recording's click line-up was skipped on the rig's evidence (\(failures.joined(separator: "; "))), so extra recording \(extraRecordings) of \(EndToEndValues.extraRecordings) is made")
         }
 
         /// One recording into `output`, its logs into `logs`, its review files under `review`: its failures.
