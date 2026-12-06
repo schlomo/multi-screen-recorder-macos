@@ -123,7 +123,9 @@ extension Driver {
             // The truth by the relay's own time stamps, per sound heard during the run (`RelayDelay`).
             let relayMeasured = RelayDelay.measure(onsets: relaySounds.onsets, copies: relaySounds.copies)
             let microphone = CalibrationJudge.microphone(calibration, uid: Machine.loopbackUID, truth: (relayMeasured.delay ?? 0) + (tapOffset ?? 0))
-            if let tapOffset, let measuredRelay = relayMeasured.delay {
+            let evidence = MicrophoneRunEvidence.of(tapOffsetMeasured: tapOffset != nil, copiedAnySound: !relaySounds.copies.isEmpty,
+                                                    relayDelayMeasured: relayMeasured.delay != nil)
+            if evidence == .judged, let tapOffset, let measuredRelay = relayMeasured.delay {
                 let truth = measuredRelay + tapOffset
                 let shift = try audioShift(logs.appending(path: "calibration-\(number)"), err: logs.appending(path: "calibration-\(number).err"),
                                            tapOffset: tapOffset)
@@ -151,13 +153,11 @@ extension Driver {
                                                        moved ? "; the tap offset moved or went unheard by the run's end (\(after)): maybe the rig's" : ""))
                     }
                 }
-            } else if relaySounds.copies.isEmpty {
-                // Always a failure, never a skip: only the recorder's own files could show that `msr calibrate` played its
-                // tones, and the rig cannot yet tell a deaf tap from a recorder that played none.
+            } else if evidence == .copiedNoSound {
                 outcome.failures.append("calibration \(label): the audio relay copied no sound, so no microphone is judged; the VM's tap may be deaf or `msr calibrate` may have played no calibration tone")
                 microphoneRuns.skip("\(label): the relay copied no sound")
-            } else if tapOffset == nil {
-                // The rig's own evidence, the relay having copied the run's sounds: the rig alone plays and hears the marks, before `msr calibrate` starts.
+            } else if evidence == .skipped(.marksUnheard) {
+                // The rig's own evidence: the rig alone plays and hears the marks, before `msr calibrate` starts.
                 outcome.details.append("calibration \(label): the rig's: the audio relay's tap did not hear its marks alike (marks-\(number).out), so no microphone is judged")
                 skipReason = .marksUnheard
                 microphoneRuns.skip("\(label): the relay's tap did not hear its marks alike")
@@ -388,9 +388,8 @@ extension Driver {
     /// Lip sync (`LipSync`): the test camera's flashes against the loopback device's clicks lie within one frame and,
     /// below it, the screenshots' spacing of the physical offset, the flashes as the test camera's feed first saw them
     /// against the helper's clicks as played (the loopback device's calibrated value takes the tap offset out); not
-    /// judged without those, when the screenshots' spacing is above `EndToEndValues.lipSyncSpacingLimit`, or when the
-    /// system audio's clicks moved against the clicks played plus the tap offset and the recording's relay shows the
-    /// VM's audio moved too (`AudioShift.rigMoved`); a moved click without that evidence is judged.
+    /// judged without those, or when the screenshots' spacing is above `EndToEndValues.lipSyncSpacingLimit`. Which of
+    /// the two checks the rig's evidence skips, and a recorder fault in the system audio file, is `RecordingRigSkip`'s.
     func lineUpFailures(_ files: [ListedFile], folder: URL, logs: URL, calibrated: Calibrated, feed: TestCameraFeed?) throws -> [String] {
         var failures: [String] = []
         func timeOfDay(_ file: ListedFile) -> Double? { TimecodeValue(file.timecode)?.seconds }
@@ -413,8 +412,8 @@ extension Driver {
         }
 
         var screenFlashes: [Double] = [], cameraFlashes: [Double] = [], loopbackClicks: [Double] = []
-        // Lip sync's skip; the last calibration run's until the recording's own evidence decides (`RecordingAudioSkip`).
-        var lipSyncSkip = calibrated.microphoneSkipped.map { "the last calibration run's microphone not judged (\($0))" }
+        // Lip sync's skip; the last calibration run's until the recording's own evidence decides (`RecordingRigSkip`).
+        var lipSyncSkip = calibrated.microphoneSkipped.map(RecordingRigSkip.lastRunReason)
         var clickLineUp = JudgedCount(.clickLineUp), lipSync = JudgedCount(.lipSync)
         var skippedByTheRecording = false
         let helper = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "")
@@ -471,12 +470,6 @@ extension Driver {
             }
             loopbackClicks = try track(loopback).map(clickStarts) ?? []
             let originals = try systemOriginals(track(system), helper: helper)
-            if case .unknown(let why) = originals {
-                // A recorder fault (or the flash helper's), whatever the rig's evidence.
-                failures.append("the clicks of \(loopback.name) against \(system.name): \(why)")
-                clickLineUp.skip(why)
-                return failuresWithLipSync()
-            }
             var heard: (clicks: [Double], tapOffset: Double)?, moved: String?, rigMoved = false
             if case .heard(let clicks, let tapOffset, let shift) = originals {
                 heard = (clicks, tapOffset)
@@ -485,11 +478,15 @@ extension Driver {
                     AudioShift.rigMoved(slipLargest: $0.slipLargest, tapOffset: tapOffset, tapOffsetAfter: $0.tapOffsetAfter)
                 } ?? false
             }
-            let skip = RecordingAudioSkip.decide(lastRunSkipped: calibrated.microphoneSkipped, relaySpread: recordingRelay?.spread,
+            var recorderFault: String?
+            if case .unknown(let why) = originals { recorderFault = why }
+            let skip = RecordingRigSkip.decide(recorderFault: recorderFault, lastRunSkipped: calibrated.microphoneSkipped, relaySpread: recordingRelay?.spread,
                                                  marksHeard: heard != nil, movedClick: moved, rigMoved: rigMoved)
             lipSyncSkip = skip.lipSync
             skippedByTheRecording = skip.byTheRecording
-            if let why = skip.clickLineUp {
+            if let failure = skip.failure {
+                failures.append("the clicks of \(loopback.name) against \(system.name): \(failure)")
+            } else if let why = skip.clickLineUp {
                 clickLineUp.skip(why)
                 details.append("the clicks of \(loopback.name) against \(system.name): the rig's: \(why), not judged")
             } else if let heard {
@@ -509,21 +506,17 @@ extension Driver {
         } else {
             failures.append("the recording has no file of \(Machine.loopbackName) or no system audio file to line up")
         }
-        return failuresWithLipSync()
-
-        /// The failures with lip sync's and the two checks' too-few-judged ones; those alone, when the recording's own
-        /// evidence skipped them, may get an extra recording (`recordingRigSkipped`).
-        func failuresWithLipSync() -> [String] {
-            failures += lipSyncFailures(helper: helper, cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks,
-                                        screenFlashes: screenFlashes, notJudged: lipSyncSkip, feed: feed, count: &lipSync)
-            var tooFew: [String] = []
-            for count in [clickLineUp, lipSync] {
-                details.append("judged: \(count.line)")
-                if let failure = count.failure(least: EndToEndValues.leastJudged(count.kind, runs: 2, records: true)) { tooFew.append(failure) }
-            }
-            recordingRigSkipped = skippedByTheRecording ? tooFew : nil
-            return failures + tooFew
+        failures += lipSyncFailures(helper: helper, cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks,
+                                    screenFlashes: screenFlashes, notJudged: lipSyncSkip, feed: feed, count: &lipSync)
+        // The too-few-judged failures alone, when the recording's own evidence skipped the checks, may get an extra
+        // recording (`recordingRigSkipped`).
+        var tooFew: [String] = []
+        for count in [clickLineUp, lipSync] {
+            details.append("judged: \(count.line)")
+            if let failure = count.failure(least: EndToEndValues.leastJudged(count.kind, runs: 2, records: true)) { tooFew.append(failure) }
         }
+        recordingRigSkipped = skippedByTheRecording ? tooFew : nil
+        return failures + tooFew
     }
 
     enum SystemClicks {

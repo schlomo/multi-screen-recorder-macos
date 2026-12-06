@@ -236,7 +236,7 @@ value fails) and logged `extra run N of 2 is made before the recording`.
 Marks not heard alike are the rig's own evidence: the rig alone plays
 and hears them, before `msr calibrate` starts (a failure until
 2026-12-06). No extra run when the relay copied no sound, checked before the marks
-(a deaf tap hears neither): always a failure, never a skip (the deciding evidence for a deaf tap
+(a deaf tap hears neither; `MicrophoneRunEvidence`, tested): always a failure, never a skip (the deciding evidence for a deaf tap
 against a recorder that played no tone would be the recorder's own file,
 and "the rig's" needs the rig's own evidence); nor when something
 already failed. If the last run is
@@ -249,10 +249,11 @@ microphone can now go green on an extra run. The fuzz makes no extra runs.
 recording's click line-up was skipped on the rig's own evidence during
 or just before it (the relay's sounds' delays more than half a frame
 apart or a shifted click with `rigMoved`, which skip lip sync too; or
-the marks before it not heard alike, which leave lip sync judged, as
-it needs no tap offset; `RecordingAudioSkip`, tested; a system audio
-file without audio or a flash helper without output fails first, as the
-recorder's or the helper's), and their too-few-judged
+the marks before it not heard alike, which skip lip sync too only when
+the relay's delays also varied, as lip sync needs no tap offset;
+`RecordingRigSkip`, tested; a system audio file without audio or a
+flash helper without output fails the click line-up first, never as
+the rig's), and their too-few-judged
 failures are all that failed, up to 2 extra recordings are made with the
 same calibration (`EndToEndValues.extraRecordings`,
 `Scenario.Calibrates.wantsAnExtraRecording`), each judged in full and

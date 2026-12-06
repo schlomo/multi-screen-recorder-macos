@@ -340,6 +340,21 @@ extension Scenario {
     }
 }
 
+/// What a calibration run's audio relay and marks let be done with its microphone (docs/design/vm-test-devices.md,
+/// "Rig-skipped microphone, extra runs"). A relay that copied no sound fails first: a deaf tap hears neither the marks nor
+/// the tones, and only the recorder's own files could show `msr calibrate` played them.
+public enum MicrophoneRunEvidence: Sendable, Equatable {
+    case judged
+    case copiedNoSound
+    case skipped(RigSkip)
+
+    public static func of(tapOffsetMeasured: Bool, copiedAnySound: Bool, relayDelayMeasured: Bool) -> MicrophoneRunEvidence {
+        if tapOffsetMeasured, relayDelayMeasured { return .judged }
+        if !copiedAnySound { return .copiedNoSound }
+        return .skipped(tapOffsetMeasured ? .relayDelayVaried : .marksUnheard)
+    }
+}
+
 /// Why a calibration run's microphone was not judged on the rig's own evidence: the reasons an extra run may cure.
 public enum RigSkip: Sendable, Equatable {
     /// A tone of the system audio file shifted and the relay's stamps or the tap offset moved too (`AudioShift.rigMoved`).
