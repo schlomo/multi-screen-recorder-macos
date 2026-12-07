@@ -10,9 +10,8 @@ extension Simulations {
         private let second = 1_000_000_000.0
         /// How long each flash lights the picture.
         private let lit = 0.2
-        /// Flashes spread evenly over a frame interval: many, so their median halfway delay is their middle phase's
-        /// (the median of an even group is the mean of its two middle delays; the upper of them was up to a twentieth of an
-        /// interval off for a calibration run's 10).
+        /// Flashes spread evenly over a frame interval at 101 phases, an odd count, so their median halfway delay is
+        /// exactly the middle phase's.
         private let flashCount = 101
 
         /// The camera frame each written tick shows, by its index into `stamps`, with the tick.

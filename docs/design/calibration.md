@@ -308,12 +308,15 @@ never stop a person", D95).
 - **A very faint, noisy camera** can be refused where a person sees the
   flashes; the white sheet of paper is the remedy.
 - **A built-in FaceTime camera's per-flash delays scatter wider than the
-  span rule** (found 2026-12-07): about 1.6 frames even with a white
-  sheet of paper (cal7 4 to 57 ms, cal8 8 to 62 ms), and the span rule
-  keeps a group within 1.25 frames, so the agreeing group drops one
-  side and a laptop-only run can save a value about a frame off (cal7:
-  58 ms saved, the picture 18 to 35 ms early by claps). Resampling
-  cal8's flashes puts about 15% of runs 15 ms or more late. No measure
+  span rule** (found 2026-12-07): about 1.6 frames, with or without a
+  white sheet of paper. The run without a sheet (the owner sitting back)
+  scattered 4 to 57 ms and saved 58 ms, the picture 18 to 35 ms early by
+  claps; the run with a white sheet 20 to 30 cm away scattered 8 to 62
+  ms and saved 35 ms, within a frame on all 16 claps. The span rule keeps
+  a group within 1.25 frames, so the agreeing group drops one side and a
+  laptop-only run can save a value about a frame off. Resampling the
+  flashes of the run with a sheet puts about 15% of runs at a saved delay
+  15 ms or more too long. No measure
   told the bad run from the good ones with margin: signal strength,
   noise, regions used and rise time were all tried (a 3 times rule
   would refuse accepted, proven-right fixtures at 1.45 to 2.16 times,

@@ -319,6 +319,9 @@ import Testing
         #expect(TapOffset.measure(played: played, heard: played.dropLast().map { $0 + 0.0213 }) == nil, "a mark unheard")
         #expect(TapOffset.measure(played: played, heard: [10.0213, 10.2713, 10.5233, 10.7713]) == nil, "the marks disagree by 2 ms")
         #expect(TapOffset.measure(played: [], heard: []) == nil)
+        let offsets = [0.0100, 0.0100, 0.0104, 0.0104]
+        let even = TapOffset.measure(played: played, heard: zip(played, offsets).map { $0 + $1 })
+        #expect(even.map { abs($0 - 0.0102) < 1e-9 } == true, "an even count: the mean of the middle two, \(String(describing: even))")
     }
 
     /// A sound starts at the first sample at the threshold or above after a quiet span below it.
@@ -366,6 +369,8 @@ import Testing
         #expect(AudioShift.movedApart([-0.0267, -0.0265, -0.0268]) == nil)
         #expect(AudioShift.movedApart([-0.0267, -0.0265, 0.0100]).map { abs($0 - 0.0365) < 1e-9 } == true)
         #expect(AudioShift.movedApart([]) == nil)
+        let even = AudioShift.movedApart([0, 0, 0.03, 0.05])
+        #expect(even.map { abs($0 - 0.035) < 1e-9 } == true, "an even count: from the mean of the middle two, \(String(describing: even))")
     }
 
     /// The helper's output: when its tone's first sample played, and for each flash when its first frame went out and

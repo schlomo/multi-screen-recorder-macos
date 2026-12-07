@@ -367,6 +367,12 @@ import Testing
         #expect(CalibrationAnalysis.halfwayCrossing(times: times, lumas: [0.2, 1.0, 1.0], at: 0, level: 0.6) == times[0])
     }
 
+    /// The median gap of an even number is the mean of its two middle gaps (30, 40, 50 and 60 ms: 45 ms).
+    @Test func theGapLimitOfAnEvenNumberOfGapsIsFromTheMeanOfTheMiddleTwo() {
+        let times = [0.0, 0.03, 0.07, 0.12, 0.18]
+        #expect(abs(CalibrationAnalysis.halfwayGapAtMost(times: times) - 1.5 * 0.045) < 1e-12)
+    }
+
     /// The gap limit is relative to the camera's own frame interval: a 15 fps camera's flash is interpolated too, and
     /// a frame it dropped (a gap of two of its intervals) is not.
     @Test func aSlowCamerasFlashIsInterpolatedAndItsDroppedFrameIsNot() {

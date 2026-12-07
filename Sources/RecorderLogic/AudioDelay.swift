@@ -45,9 +45,9 @@ public enum AudioDelay {
         let (best, peak) = vDSP.indexOfMaximum(magnitudes)
         var sorted = magnitudes
         vDSP.sort(&sorted, sortOrder: .ascending)
-        let median = Double(sorted[sorted.count / 2])
-        guard median > 0 else { return nil }
-        return Window(lag: Double(Int(best) - reach) / Double(sampleRate), clarity: Float(Double(peak) / median))
+        let middleMagnitude = Double(sorted[sorted.count / 2])
+        guard middleMagnitude > 0 else { return nil }
+        return Window(lag: Double(Int(best) - reach) / Double(sampleRate), clarity: Float(Double(peak) / middleMagnitude))
     }
 
     /// An audio input file's audio delay against the recording's anchor (D80): set by its first counted

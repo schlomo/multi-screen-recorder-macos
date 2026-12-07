@@ -66,6 +66,11 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .testTarget(
+            name: "StatisticsTests",
+            dependencies: ["Statistics"],
+            swiftSettings: strictSettings
+        ),
+        .testTarget(
             name: "RecorderLogicTests",
             dependencies: ["RecorderLogic", "Statistics"],
             exclude: ["Fixtures"],
