@@ -13,11 +13,15 @@ public enum CalibrationJudge {
         public var measured: Double?
     }
 
-    /// The test camera's picture delay in the calibration file: within one frame of `truth`.
+    /// The test camera's picture delay in the calibration file: within one frame of `truth` (picture against
+    /// picture) plus half the feed's frame interval, the half frame the saved value carries (calibration.md).
     public static func camera(_ calibration: JSONValue?, uniqueID: String, truth: Double) -> Judged {
         let entry = calibration?["cameras"]?.array?.first { $0["uniqueID"]?.string == uniqueID }
-        return judge(entry?["pictureDelay"]?.number, truth: truth, within: EndToEndValues.cameraCalibrationTolerance)
+        return judge(entry?["pictureDelay"]?.number, truth: truth + halfFeedFrame, within: EndToEndValues.cameraCalibrationTolerance)
     }
+
+    /// Half the test camera's frame interval.
+    public static let halfFeedFrame = 0.5 / Double(TestCameraProtocol.framesPerSecond)
 
     /// A microphone's audio input delay in the calibration file: within half a frame of `truth`; an entry the run
     /// heard nothing from has none.
@@ -164,18 +168,17 @@ public enum PictureDelayTruth {
         }
     }
 
-    /// The first flash whose feed frame (`placements`) does not lie from 1 ms before its stamp less the picture delay
-    /// to `cameraCalibrationTolerance` after (a frame waits for the next tick of the recording, a millisecond either
-    /// way for rounding), or fewer than `lineUpLeast` flashes; nil when every one does. Each flash is judged against its
-    /// own stamp, no other file's.
+    /// The first flash whose feed frame (`placements`) does not lie within `cameraPlacementTolerance` either way of its
+    /// stamp less the picture delay (a frame shows at the tick nearest it), or fewer than `lineUpLeast` flashes; nil
+    /// when every one does. Each flash is judged against its own stamp, no other file's.
     public static func placementFailure(_ placements: [Double], pictureDelay: Double) -> String? {
         guard placements.count >= EndToEndValues.lineUpLeast else {
             return "\(placements.count) flashes' feed frames in the camera file, fewer than \(EndToEndValues.lineUpLeast)"
         }
         for (index, placement) in placements.enumerated() {
             let placed = placement + pictureDelay
-            if placed < -0.001 || placed > EndToEndValues.cameraCalibrationTolerance {
-                return String(format: "flash %d of %d: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 1 ms early to one frame late",
+            if abs(placed) > EndToEndValues.cameraPlacementTolerance {
+                return String(format: "flash %d of %d: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside half a frame either way",
                               index + 1, placements.count, placed * 1000)
             }
         }
@@ -198,7 +201,7 @@ public struct JudgedCount: Sendable, Equatable {
         case cameraRuns = "camera runs"
         case microphoneRuns = "microphone runs"
         case clickLineUp = "click line-up"
-        case lipSync = "lip sync"
+        case playedClicks = "played clicks"
     }
 
     public var kind: Kind

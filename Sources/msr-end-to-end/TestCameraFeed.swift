@@ -73,9 +73,6 @@ final class TestCameraFeed: @unchecked Sendable {
     var screenshotTimes: [Double] { lock.withLock { screenshotList } }
     private var screenshotList: [Double] = []
 
-    /// Takes the screenshots back to back around each of `clicks` (host clock, `ScreenshotPace`).
-    func screenshotsDense(around clicks: [Double]) { capture.clicks = clicks }
-
     /// The feed frames that first showed a flash the feed saw: their frame counters mark the flashes in the camera's file
     /// whatever a scene effect does to its picture.
     var flashFeedFrames: [Int] { lock.withLock { flashFeedFrameList } }
@@ -316,18 +313,12 @@ final class TestCameraFeed: @unchecked Sendable {
 /// The VM's main screen through ScreenCaptureKit, each frame's planes copied out with its capture time on the host
 /// clock. Screenshots, not a stream: in the VM a stream delivers 3 to 5 frames a second and almost never the flashes,
 /// while screenshots come 12 to 40 a second back to back, each stamped 10 to 20 ms before it is handed on
-/// (vm-test-devices.md). One per feed frame (`ScreenshotPace.next`), back to back around the clicks.
+/// (vm-test-devices.md). One per feed frame (`ScreenshotPace.next`).
 final class ScreenFeed: @unchecked Sendable {
     let size: ScreenSize
     var frame: ((Double, [UInt8], [UInt8]) -> Void)?
     private let lock = NSLock()
     private var running = false
-    private var denseClicks: [Double] = []
-    /// The clicks around which the screenshots come back to back.
-    var clicks: [Double] {
-        get { lock.withLock { denseClicks } }
-        set { lock.withLock { denseClicks = newValue } }
-    }
     private let stopped = DispatchSemaphore(value: 0)
     private let feedDelay: Double
     /// How many recent screenshots' lateness the lead is the median of: half a second's.
@@ -355,14 +346,11 @@ final class ScreenFeed: @unchecked Sendable {
         let thread = Thread { [self] in
             var aimed = -Double.infinity, late: [Double] = []
             while lock.withLock({ running }) {
-                let now = TestCameraFeed.now(), clicks = self.clicks
-                if !ScreenshotPace.isDense(at: now, clicks: clicks) {
-                    let next = ScreenshotPace.ask(now: now, aimed: aimed, lead: ScreenshotPace.lead(late: late, interval: TestCameraFeed.frameInterval),
-                                                  feedDelay: feedDelay, interval: TestCameraFeed.frameInterval,
-                                                  windowStart: clicks.map { $0 - EndToEndValues.lipSyncDenseBefore }.first { $0 > now })
-                    aimed = next.aim
-                    Thread.sleep(forTimeInterval: max(0, next.at - TestCameraFeed.now()))
-                }
+                let next = ScreenshotPace.ask(now: TestCameraFeed.now(), aimed: aimed,
+                                              lead: ScreenshotPace.lead(late: late, interval: TestCameraFeed.frameInterval),
+                                              feedDelay: feedDelay, interval: TestCameraFeed.frameInterval)
+                aimed = next.aim
+                Thread.sleep(forTimeInterval: max(0, next.at - TestCameraFeed.now()))
                 let asked = TestCameraFeed.now()
                 do {
                     late.append(try keep(Self.screenshot(filter, configuration)) - asked)

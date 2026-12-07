@@ -72,12 +72,12 @@ public enum EndToEndValues {
     /// The least of a calibration scenario's checks of `kind` that must be judged, of `runs` runs, so a scenario the
     /// rig skipped proves nothing and fails: every camera run (one without a truth fails on its own); the microphone
     /// runs less 2, as the VM's audio shifted in 1 run of 6 under load (seeds 11, 12 and 20261204, 2026-12-04), and
-    /// 1 of a scenario that records, which has 2 to 4 runs (`Scenario.Calibrates.wantsAnExtraRun`); the recording's click line-up and lip sync, one each, where it records.
+    /// 1 of a scenario that records, which has 2 to 4 runs (`Scenario.Calibrates.wantsAnExtraRun`); the recording's click line-up and played clicks, one each, where it records.
     public static func leastJudged(_ kind: JudgedCount.Kind, runs: Int, records: Bool) -> Int {
         switch kind {
         case .cameraRuns: runs
         case .microphoneRuns: records ? 1 : runs - 2
-        case .clickLineUp, .lipSync: records ? 1 : 0
+        case .clickLineUp, .playedClicks: records ? 1 : 0
         }
     }
     /// The host's 1-minute load above which no VM starts (`HostBusy`): half the owner's Mac's 12 cores. The run whose
@@ -95,14 +95,6 @@ public enum EndToEndValues {
     /// How often the probe is tried, `probeRetryWait` apart, before the scenario is not run.
     public static let probeTries = 3
     public static let probeRetryWait = 20.0
-    /// Around each of the flash helper's flashing clicks, from this much before to this much after, the test camera's feed takes
-    /// its screenshots back to back: a flash comes 0 to 60 ms after its click in the VM (2026-12-04), so its first
-    /// screenshot falls inside, and lip sync's tolerance is one frame and the largest gap reached there.
-    public static let lipSyncDenseBefore = 0.05
-    public static let lipSyncDenseAfter = 0.15
-    /// The widest spacing of those screenshots lip sync judges with: measured 68 to 78 ms (2026-12-04); a wider one is
-    /// not judged, as its window would hide a fault.
-    public static let lipSyncSpacingLimit = 0.1
     /// The most feed frame numbers the test camera's feed may leave unsent (not sent, or skipped when it fell behind), as
     /// a share of those it went through, for a camera scenario's frame counter to be judged: the unsent ones excuse repeats
     /// and gaps as the rig's, so more would leave a thin record. The `camera` scenario's 12 s are about 377 feed frames:
@@ -131,6 +123,10 @@ public enum EndToEndValues {
     /// click must line up across the files of a recording on full calibration. A millisecond on top for rounding.
     public static let cameraCalibrationTolerance = 1.0 / 30 + 0.001
     public static let microphoneCalibrationTolerance = 1.0 / 60 + 0.001
+    /// How far, either way, each flash's feed frame in the recording's camera file may lie from where the feed stamped
+    /// it less the picture delay: half a frame, as a frame shows at the tick nearest it and the saved picture delay
+    /// carries the camera's half frame (the owner's ruling, 2026-12-06), and a millisecond for rounding.
+    public static let cameraPlacementTolerance = 1.0 / 60 + 0.001
     /// How far the screen file's flashes may lie from those the feed saw in its own screenshots: two frames, as a
     /// screenshot may come up to a frame late (before 2026-12-06 up to 1/15 s); the medians of 36 runs lay between −20 and +25 ms (2026-12-04).
     public static let screenFileLagLimit = 2.0 / 30

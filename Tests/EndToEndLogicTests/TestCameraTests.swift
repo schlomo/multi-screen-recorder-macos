@@ -377,41 +377,33 @@ import Testing
         #expect(helper.sources == ["presented", "display-link"])
     }
 
-    /// The physical offset: each flash as the test camera's input first saw it (the feed's screenshot) less the click
-    /// it was flashed at, the latest at or before it, as played, with no tap offset: the microphone's calibrated value
-    /// takes the tap offset out, so its clicks land at the played time; lip sync holds when the recording's offset is
-    /// within one frame and the screenshots' spacing of it.
-    @Test func lipSyncComparesTheRecordingsOffsetWithTheFeedsFirstSightLessTheSoundsPlayedTime() {
+    /// Each click of the loopback device's file, placed by `recording.json`'s `started` and its `start`, must lie
+    /// within half a frame and 1 ms either way (`microphoneCalibrationTolerance`) of when the flash helper played it;
+    /// every click must have a played one within half a second, and at least `lineUpLeast` be found.
+    @Test func eachLoopbackClickIsJudgedAgainstWhenItPlayed() {
+        let half = EndToEndValues.microphoneCalibrationTolerance
+        let played = (0..<10).map { 100.5 + Double($0) }
+        #expect(PlayedClicks.failure(heard: [101.5 - half + 1e-9, 102.5 + half - 1e-9, 103.5, 104.501], played: played) == nil, "both edges pass")
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5 + half + 0.0005, 103.5], played: played)
+            == String(format: "click 2 of 3 lies %+.1f ms from when it played, outside half a frame either way", (half + 0.0005) * 1000))
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5 - half - 0.0005], played: played)
+            == String(format: "click 3 of 3 lies %+.1f ms from when it played, outside half a frame either way", -(half + 0.0005) * 1000))
+        // Fault c (an audio input delay a frame too long) and g (applied twice, a relay delay of 0.25 s and more) stay red.
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5].map { $0 - 1.0 / 30 }, played: played) != nil)
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5].map { $0 - 0.271 }, played: played) != nil)
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5], played: played)
+            == "2 of 2 clicks lie within half a second of a played one, fewer than \(EndToEndValues.lineUpLeast)")
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5, 200], played: played)
+            == "3 of 4 clicks lie within half a second of a played one")
+    }
+
+    /// The physical offset, reported beside the recording's: each flash as the test camera's input first saw it (the
+    /// feed's screenshot) less the click it was flashed at, the latest at or before it, as played, with no tap offset:
+    /// the microphone's calibrated value takes the tap offset out, so its clicks land at the played time.
+    @Test func lipSyncsPhysicalOffsetIsTheFeedsFirstSightLessTheSoundsPlayedTime() {
         let physical = LipSync.physicalOffset(seen: [101.543, 103.541, 105.539], toneStart: 100.5)
         #expect(physical.map { abs($0 - 0.041) < 1e-9 } == true, "\(String(describing: physical))")
         #expect(LipSync.physicalOffset(seen: [], toneStart: 100.5) == nil)
-        #expect(LipSync.holds(recordingOffset: 0.05, physicalOffset: 0.0197, spacing: 0))
-        #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197, spacing: 0))
-        // The first sight is late, never early: the recording may lie below the physical offset by the spacing, not above.
-        #expect(!LipSync.holds(recordingOffset: 0.0956, physicalOffset: 0.0197, spacing: 0.045))
-        #expect(LipSync.holds(recordingOffset: -0.0559, physicalOffset: 0.0197, spacing: 0.045))
-        #expect(!LipSync.holds(recordingOffset: -0.0559, physicalOffset: 0.0197, spacing: 0))
-        #expect(!LipSync.holds(recordingOffset: -0.0850, physicalOffset: 0.0197, spacing: 0.045))
-    }
-
-    /// Screenshots next to the clicks 68 to 78 ms apart (measured) are judged with; one wider than the limit is not.
-    @Test func lipSyncIsNotJudgedWithScreenshotsFartherApartThanTheLimit() {
-        #expect(LipSync.judgeable(spacing: 0.078))
-        #expect(LipSync.judgeable(spacing: EndToEndValues.lipSyncSpacingLimit))
-        #expect(!LipSync.judgeable(spacing: 0.101))
-    }
-
-    /// The feed takes its screenshots back to back from `lipSyncDenseBefore` before each click to `lipSyncDenseAfter`
-    /// after, so a flash's first sight is precise there; elsewhere one per feed frame (`ScreenshotPace.next`).
-    @Test func theFeedsScreenshotsAreBackToBackAroundEachClick() {
-        let clicks = [10.0, 11.0]
-        #expect(ScreenshotPace.isDense(at: 9.96, clicks: clicks))
-        #expect(ScreenshotPace.isDense(at: 11.14, clicks: clicks))
-        #expect(!ScreenshotPace.isDense(at: 10.5, clicks: clicks))
-        #expect(!ScreenshotPace.isDense(at: 9.9, clicks: clicks))
-        let spacing = ScreenshotPace.spacing(times: [9.8, 9.96, 9.98, 10.01, 10.03, 10.3, 10.97, 11.0], clicks: clicks)
-        #expect(spacing.map { abs($0 - 0.03) < 1e-9 } == true, "the largest gap inside a window: 0.02, 0.03, 0.02, 0.03")
-        #expect(ScreenshotPace.spacing(times: [5, 6], clicks: clicks) == nil)
     }
 
     /// The run log says how fast the feed took its screenshots and how many feed frames showed no new one.
@@ -431,22 +423,19 @@ import Testing
         #expect(ScreenshotPace.lead(late: [-0.2], interval: interval) == -interval)
     }
 
-    /// The feed asks for each screenshot `lead` before its aim, never before now, never twice for one feed frame, and
-    /// not past the start of a back-to-back window.
+    /// The feed asks for each screenshot `lead` before its aim, never before now, never twice for one feed frame.
     @Test func theFeedAsksForEachFeedFramesScreenshotOnceAndNeverBeforeNow() {
         let interval = 1.0 / 30, feedDelay = 0.117
         for lead in [-interval, -0.01, 0, 0.026, interval] {
             var aimed = -Double.infinity, now = 100.0
             for _ in 0..<60 {
-                let next = ScreenshotPace.ask(now: now, aimed: aimed, lead: lead, feedDelay: feedDelay, interval: interval, windowStart: nil)
+                let next = ScreenshotPace.ask(now: now, aimed: aimed, lead: lead, feedDelay: feedDelay, interval: interval)
                 #expect(next.at >= now - 1e-9 && abs(next.aim - next.at - lead) < 1e-9, "lead \(lead): asked at \(next.at) for \(next.aim) at \(now)")
                 #expect(next.aim - aimed > interval / 2, "lead \(lead): \(next.aim) after \(aimed) is one feed frame's twice")
                 aimed = next.aim
                 now = next.at + 0.012
             }
         }
-        let capped = ScreenshotPace.ask(now: 100, aimed: -.infinity, lead: 0, feedDelay: feedDelay, interval: interval, windowStart: 100.005)
-        #expect(capped.at == 100.005)
     }
 
     /// One screenshot stamp aimed per feed frame, half a frame before the screen time it shows: feed frames lie on whole
@@ -485,13 +474,27 @@ import Testing
         #expect(noise.gain == 1 && noise.noise > 0)
     }
 
+    /// The saved picture delay carries the camera's half frame (calibration.md): it is judged against the truth,
+    /// picture against picture, plus half the feed's frame interval, within one frame either way.
+    @Test func theSavedPictureDelayIsJudgedAgainstTheTruthPlusHalfAFeedFrame() throws {
+        let half = 0.5 / Double(TestCameraProtocol.framesPerSecond), frame = EndToEndValues.cameraCalibrationTolerance
+        func saved(_ value: Double) throws -> JSONValue {
+            try JSONValue(json: Data(#"{"cameras": [{"uniqueID": "cam", "pictureDelay": \#(value)}]}"#.utf8))
+        }
+        let truth = 0.1
+        #expect(CalibrationJudge.camera(try saved(truth + half + frame - 0.0005), uniqueID: "cam", truth: truth).verdict == .right)
+        #expect(CalibrationJudge.camera(try saved(truth + half - frame + 0.0005), uniqueID: "cam", truth: truth).verdict == .right)
+        #expect(CalibrationJudge.camera(try saved(truth + half + frame + 0.0005), uniqueID: "cam", truth: truth).verdict == .wrong)
+        #expect(CalibrationJudge.camera(try saved(truth + half - frame - 0.0005), uniqueID: "cam", truth: truth).verdict == .wrong)
+    }
+
     @Test func aCalibrationValueIsRightWithinItsToleranceRefusedWhenAbsentElseWrong() throws {
         let file = try JSONValue(json: Data("""
             {"cameras": [{"uniqueID": "cam", "pictureDelay": 0.120}],
              "microphones": [{"uid": "mic", "audioInputDelay": 0.300}, {"uid": "deaf", "measurable": false}]}
             """.utf8))
-        #expect(CalibrationJudge.camera(file, uniqueID: "cam", truth: 0.150).verdict == .right)
-        #expect(CalibrationJudge.camera(file, uniqueID: "cam", truth: 0.160) == .init(verdict: .wrong, measured: 0.120))
+        #expect(CalibrationJudge.camera(file, uniqueID: "cam", truth: 0.100).verdict == .right)
+        #expect(CalibrationJudge.camera(file, uniqueID: "cam", truth: 0.150) == .init(verdict: .wrong, measured: 0.120))
         #expect(CalibrationJudge.camera(file, uniqueID: "other", truth: 0.1).verdict == .refused)
         #expect(CalibrationJudge.camera(nil, uniqueID: "cam", truth: 0.1).verdict == .refused)
         #expect(CalibrationJudge.microphone(file, uid: "mic", truth: 0.310).verdict == .right)
@@ -519,17 +522,21 @@ import Testing
         #expect(PictureDelayTruth.placements(ofFeedFrames: [11], stamps: [1], counters: [nil, nil], times: [1, 1.0333]).isEmpty)
     }
 
-    /// Every flash's feed frame must lie from 1 ms before its stamp less the picture delay to one frame and 1 ms later
-    /// (`cameraCalibrationTolerance`): one outside fails the recording and is named; fewer than `lineUpLeast` judged
-    /// fails too.
+    /// Every flash's feed frame must lie within half a frame and 1 ms either way of its stamp less the picture delay
+    /// (`cameraPlacementTolerance`): a frame shows at the tick nearest it, and the saved picture delay carries the
+    /// camera's half frame. One outside fails the recording and is named; fewer than `lineUpLeast` judged fails too.
     @Test func everyFlashIsJudgedAgainstItsStamp() {
-        let frame = EndToEndValues.cameraCalibrationTolerance
-        #expect(PictureDelayTruth.placementFailure([0.1, 0.12, 0.1333], pictureDelay: -0.1) == nil)
-        #expect(PictureDelayTruth.placementFailure([-0.001, frame, 0], pictureDelay: 0) == nil, "both edges pass")
-        #expect(PictureDelayTruth.placementFailure([0.1, 0.1 + frame + 0.0005, 0.1], pictureDelay: -0.1)
-            == String(format: "flash 2 of 3: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside 1 ms early to one frame late", (frame + 0.0005) * 1000))
-        #expect(PictureDelayTruth.placementFailure([0.1, 0.1, 0.0985], pictureDelay: -0.1)
-            == "flash 3 of 3: its feed frame lies -1.5 ms from where the feed stamped it less the picture delay, outside 1 ms early to one frame late")
+        let half = EndToEndValues.cameraPlacementTolerance
+        #expect(abs(half - (1.0 / 60 + 0.001)) < 1e-12)
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.11, 0.09], pictureDelay: -0.1) == nil)
+        #expect(PictureDelayTruth.placementFailure([-half, half, 0], pictureDelay: 0) == nil, "both edges pass")
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1 + half + 0.0005, 0.1], pictureDelay: -0.1)
+            == String(format: "flash 2 of 3: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside half a frame either way", (half + 0.0005) * 1000))
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1, 0.1 - half - 0.0005], pictureDelay: -0.1)
+            == String(format: "flash 3 of 3: its feed frame lies %+.1f ms from where the feed stamped it less the picture delay, outside half a frame either way", -(half + 0.0005) * 1000))
+        // Fault e (camera frames 2 ticks late) and fault d (a picture delay of at least 100 ms not applied) stay red.
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1 + 2.0 / 30, 0.1], pictureDelay: -0.1) != nil)
+        #expect(PictureDelayTruth.placementFailure([0.1, 0.1, 0.1], pictureDelay: 0) != nil)
         #expect(PictureDelayTruth.placementFailure([0.1, 0.1], pictureDelay: -0.1)
             == "2 flashes' feed frames in the camera file, fewer than \(EndToEndValues.lineUpLeast)")
     }
@@ -544,7 +551,7 @@ import Testing
         #expect(count.failure(least: 1) == nil)
         #expect(count.failure(least: 2) == "microphone runs: too few judged: 1 of 3, at least 2, the rig's: run 2: the VM's audio shifted; run 4: the relay's tap went unheard")
         // Nothing skipped is nothing of the rig's: a check that failed on its own reason was not judged either.
-        #expect(JudgedCount(.lipSync).failure(least: 1) == "lip sync: too few judged: 0 of 0, at least 1, none skipped")
+        #expect(JudgedCount(.playedClicks).failure(least: 1) == "played clicks: too few judged: 0 of 0, at least 1, none skipped")
     }
 
     /// Every kind has its least for each calibration scenario, never above the checks it makes.
@@ -555,7 +562,7 @@ import Testing
             let fuzz = EndToEndValues.leastJudged(kind, runs: 6, records: false)
             #expect(fuzz <= 6)
         }
-        #expect(EndToEndValues.leastJudged(.lipSync, runs: 6, records: false) == 0)
+        #expect(EndToEndValues.leastJudged(.playedClicks, runs: 6, records: false) == 0)
         #expect(EndToEndValues.leastJudged(.microphoneRuns, runs: 6, records: false) >= 3)
         #expect(EndToEndValues.leastJudged(.cameraRuns, runs: 6, records: false) >= 5)
     }
