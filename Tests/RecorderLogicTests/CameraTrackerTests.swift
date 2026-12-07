@@ -184,6 +184,19 @@ import Testing
         #expect(CameraFormat.frameRate(closestTo: 30, in: []) == nil)
     }
 
+    /// A camera's frame interval is one over the rate the recorder sets for its format, never its highest.
+    @Test func theFrameIntervalIsTheRateTheRecorderSets() {
+        func interval(_ rates: ClosedRange<Double>) -> Double {
+            CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: rates.upperBound, minFramesPerSecond: rates.lowerBound)
+                .frameInterval
+        }
+        #expect(interval(5...30) == 1.0 / 30)
+        #expect(interval(1...60) == 1.0 / 30)
+        #expect(interval(60...60) == 1.0 / 60)
+        #expect(interval(25...25) == 1.0 / 25)
+        #expect(interval(15...15) == 1.0 / 15)
+    }
+
     /// Of formats recording as much, the one turned as the camera's active format (D74).
     @Test func aTieGoesToTheActiveFormatsOrientationElseLandscape() {
         var faceTime = camera([format(1920, 1080, 30), format(1080, 1920, 30), format(1552, 1552, 30)])

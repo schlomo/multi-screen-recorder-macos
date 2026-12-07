@@ -335,9 +335,9 @@ extension GlobalRecordingLog {
         }
 
         /// The screens showing the flashes 0, 1 or 2 frames after their aimed times, unevenly, and the camera seeing each
-        /// 0.1 s after its screen does: its picture delay is that 0.1 s less half a frame, as a frame that jumps all the
-        /// way up is timed halfway from the frame before (see `CalibrationAnalysis.halfwayCrossing`), all 10 agreeing,
-        /// not its delay from the aimed times, which the screens' lag spreads.
+        /// 0.1 s after its screen does: its saved picture delay is that 0.1 s, its halfway delay (a frame that jumps all
+        /// the way up is timed halfway from the frame before, see `CalibrationAnalysis.halfwayCrossing`) plus half its
+        /// frame interval, all 10 agreeing, not its delay from the aimed times, which the screens' lag spreads.
         @Test func aCamerasPictureDelayIsMeasuredAgainstTheScreenFilesFlashes() async throws {
             let shown = zip(Self.flashes, [0, 1, 2, 1, 0, 1, 2, 1, 0, 1]).map { $0 + Double($1) / 30 }
             try await writeScreenFile(flashes: shown)
@@ -347,9 +347,9 @@ extension GlobalRecordingLog {
             manifest.audioFiles = []
             let outcome = await measure(manifest, from: 0)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows) \(outcome.details)")
-            #expect(outcome.rows.first?.cells[1...2] == ["83 ms", "10 of 10"], "\(outcome.rows)")
+            #expect(outcome.rows.first?.cells[1...2] == ["100 ms", "10 of 10"], "\(outcome.rows)")
             let delay = try #require(outcome.calibration.cameras.first?.pictureDelay)
-            #expect(abs(delay - (0.1 - 1.0 / 60)) < 0.001, "\(delay)")
+            #expect(abs(delay - 0.1) < 0.001, "\(delay)")
         }
 
         /// The files' frames captured after their ticks, a screen file's by 3 ms and the camera file's by 12 ms: the
@@ -364,7 +364,7 @@ extension GlobalRecordingLog {
             let outcome = await measure(manifest, from: 0, screenLag: 0.003, cameraLag: 0.012)
             #expect(outcome.rows.map(\.result) == [.calibrated], "\(outcome.rows) \(outcome.details)")
             let delay = try #require(outcome.calibration.cameras.first?.pictureDelay)
-            #expect(abs(delay - (0.1 - 1.0 / 60 + 0.009)) < 0.0005, "\(delay)")
+            #expect(abs(delay - (0.1 + 0.009)) < 0.0005, "\(delay)")
         }
 
         /// A file without its frames' capture times, or with fewer than its frames, is not measured: its error says which.

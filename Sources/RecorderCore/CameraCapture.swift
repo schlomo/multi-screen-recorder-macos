@@ -210,16 +210,17 @@ final class CameraCapture: @unchecked Sendable {
     /// The recording's stop moment, told as Stop is pressed.
     func stopping(at endAt: Int64) { feed.stopping(at: endAt) }
 
-    /// How long, in nanoseconds, a capture runs on after the stop moment `endAt` until its frames stamped up to it have
-    /// arrived: the picture delay and a margin; none for a camera without a picture delay.
+    /// How long, in nanoseconds, a capture runs on after the stop moment `endAt` until its frames stamped up to the
+    /// last tick's middle, half a tick after it at most, have arrived: half a tick, the picture delay and a margin; none
+    /// for a camera without a picture delay.
     static func runOnWait(endAt: Int64, pictureDelay: Int64, now: Int64) -> Int64 {
         guard pictureDelay > 0 else { return 0 }
-        return max(0, endAt + pictureDelay + RecorderValues.cameraEndMargin.nanoseconds - now)
+        return max(0, endAt + TickGrid.recording.halfTick + pictureDelay + RecorderValues.cameraEndMargin.nanoseconds - now)
     }
 
     /// Stops the capture at the recorder's request and finalizes its file;
     /// if the capture is already ending by itself, waits for that. With `endAt`, the recording's stop moment, a
-    /// calibrated camera runs on until its picture of that moment came (D94); its file ends at the stop moment.
+    /// calibrated camera runs on until its picture of the last tick's middle came (D94); its file ends at the stop moment.
     func stop(endAt: Int64? = nil) async -> VideoFileEnd<RecordingManifest.CameraFile>? {
         if let endAt {
             let waiting = Self.runOnWait(endAt: endAt, pictureDelay: pictureDelay, now: context.now())

@@ -117,7 +117,7 @@ import Testing
         guard case .fileStarted = ticker.startIfDue(now: grid.time(ofTick: 90)) else { Issue.record("no file"); return }
         #expect(writer()?.firstTick == 90)
         #expect(!ticker.waitsForTheCommonStart)
-        #expect(ticker.tick(now: grid.time(ofTick: 92)) == nil)
+        #expect(ticker.tick(now: grid.middle(ofTick: 92)) == nil)
         #expect(writer()?.written == [90, 91, 92])
     }
 
@@ -130,7 +130,7 @@ import Testing
         #expect(ticker.receive(frame, capturedAt: grid.time(ofTick: 90) + 10_000_000, arrivedAt: arrival) == .none)
         guard case .fileStarted = ticker.startIfDue(now: grid.time(ofTick: 90)) else { Issue.record("no file"); return }
         #expect(writer()?.firstTick == 90)
-        #expect(ticker.tick(now: grid.time(ofTick: 91)) == nil)
+        #expect(ticker.tick(now: grid.middle(ofTick: 91)) == nil)
         #expect(writer()?.written == [90, 91])
     }
 
@@ -160,12 +160,12 @@ import Testing
     @Test func theFileEndCarriesItsFramesCaptureTimesOnlyWhenAsked() async throws {
         for keeps in [true, false] {
             let (ticker, _) = ticker(keepsFrameCaptureTimes: keeps)
-            _ = ticker.receive(frame, capturedAt: 5_000_000, arrivedAt: 5_000_000)
+            _ = ticker.receive(frame, capturedAt: 20_000_000, arrivedAt: 20_000_000)
             _ = ticker.receive(frame, capturedAt: grid.time(ofTick: 2) - 1_000_000, arrivedAt: grid.time(ofTick: 2) - 1_000_000)
             #expect(ticker.tick(now: grid.time(ofTick: 2)) == nil)
             let end = try #require(await ticker.finish(now: grid.time(ofTick: 2), writeWaitingTicks: true))
-            // The file starts at tick 1, the first at or after the first frame.
-            let seconds = [0.005, grid.seconds(ofTick: 2) - 0.001]
+            // The file starts at tick 1, the nearest the first frame.
+            let seconds = [0.02, grid.seconds(ofTick: 2) - 0.001]
             #expect(end.file.frameCaptureTimes.map { $0.count == 2 && zip($0, seconds).allSatisfy { abs($0 - $1) < 1e-9 } } == (keeps ? true : nil))
         }
     }
@@ -336,7 +336,7 @@ import Testing
     @Test func aFailedWritersFileEndsAtOnceAfterItsLastTick() async throws {
         let (ticker, writer) = ticker(drainTimeout: .seconds(120))
         _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
-        #expect(ticker.tick(now: grid.time(ofTick: 9)) == nil)
+        #expect(ticker.tick(now: grid.middle(ofTick: 9)) == nil)
         let made = try #require(writer())
         made.isGuideReady = false
         _ = ticker.receiveGuide(.audioInputs, [[Float](repeating: 0.25, count: 4800)], positionFromStart: 0)

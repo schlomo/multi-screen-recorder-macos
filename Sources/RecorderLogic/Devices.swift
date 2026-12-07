@@ -194,6 +194,11 @@ public struct CameraFormat: Equatable, Sendable, CustomStringConvertible {
         }.sorted { ($0.size.pixelCount, $0.size.width, $0.size.height) < ($1.size.pixelCount, $1.size.width, $1.size.height) }
     }
 
+    /// Seconds between its frames at the rate the recorder sets (`frameRate(closestTo:in:)`).
+    public var frameInterval: Double {
+        1 / Self.frameRate(closestTo: Double(TickGrid.recording.framesPerSecond), in: [minFramesPerSecond...maxFramesPerSecond])!
+    }
+
     /// Whether it delivers the tick grid's frame rate, a rate rounded to whole frames per second.
     public var deliversTheTickRate: Bool { maxFramesPerSecond.rounded() >= Double(TickGrid.recording.framesPerSecond) }
 

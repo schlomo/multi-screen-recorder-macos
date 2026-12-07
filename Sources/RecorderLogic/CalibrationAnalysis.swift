@@ -596,6 +596,12 @@ public enum CalibrationAnalysis {
         return mapped
     }
 
+    /// A camera's saved picture delay: its flashes' halfway delay (see `halfwayCrossing`), measured to halfway between
+    /// a frame and the one before, plus half its frame interval, as a recording shows a flash from the frame after.
+    public static func pictureDelay(halfwayDelay: Double, of format: CameraFormat) -> Double {
+        halfwayDelay + format.frameInterval / 2
+    }
+
     /// Whether a value is kept: `signalsNeeded` agreeing, not `ambiguous`, its delay within `range`.
     public static func accepts(_ agreed: Agreement, within range: ClosedRange<Double>) -> Bool {
         agreed.agreeing >= signalsNeeded && !agreed.ambiguous && range.contains(agreed.delay)
