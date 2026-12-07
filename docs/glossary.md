@@ -294,6 +294,15 @@ even number (D11, D25, D30, D44).
 One of the instants, 1/30 s apart from the recording's start, at which
 every screen file and every camera file gets a frame (D11, D21, D74).
 
+## Tick middle
+
+Half a tick (1/60 s) after a tick's time. A tick shows the newest frame
+captured at or before its middle, so a frame first shows at the tick
+nearest its capture time, the earlier one when it lies exactly at a
+middle; a tick is decided once its middle has passed (with a camera's
+decision delay, counted from its middle). Frames keep their own capture
+times.
+
 ## Common start
 
 The moment from which a recording's screen files, camera files and
@@ -339,9 +348,9 @@ is included. A screen added later shows none.
 
 ## Decision delay
 
-How long after its time a camera file's tick waits for a frame captured
-after it before its frame is chosen: 0.5 s; a screen file's tick has
-none (D74).
+How long after its tick middle a camera file's tick waits for a frame
+captured after its middle before its frame is chosen: 0.5 s; a screen
+file's tick has none (D74).
 
 ## Placed late
 
@@ -611,7 +620,13 @@ failure.
 
 How much later a camera's picture arrives than the host clock says it
 was captured, in seconds, measured by a calibration run for a camera in
-the format it is recorded in, against the screen files' flashes: the
+the format it is recorded in: the median of its flashes' halfway delays
+(each flash timed where the brightness crossed halfway up, between a
+frame and the one before) plus half its frame interval (one over the
+frame rate the recorder sets for that format: 30 fps where the format
+allows it, otherwise its rate closest to 30), so its flashes land on
+their sound on average. The 0 to 400 ms a calibration run keeps applies
+to that saved value. Measured against the screen files' flashes: the
 screens, whose frames the host clock stamps, show a flash a frame or two
 after its aimed time, unevenly, and the camera sees what they show. A
 screen file's flash counts only up to 0.1 s after its aimed time; with
@@ -773,8 +788,8 @@ played only on a built-in or wired output (D94).
 
 After the stop moment, a calibrated source's capture runs on until its
 signal of that moment has come in, plus a margin of 200 ms: an audio
-input by its audio input delay, a camera on full calibration by its
-picture delay. Its file still ends at the stop moment; the run-on only
+input by its audio input delay, a camera on full calibration by half a
+tick (the last tick's middle) plus its picture delay. Its file still ends at the stop moment; the run-on only
 lets the last stretch be real sound and pictures, not silence or a
 repeated frame.
 
@@ -938,7 +953,8 @@ How far in the past the screen a feed frame shows is: the feed frame
 stamped t shows the screen as it was at t − the feed delay, drawn from
 the seed. Not the picture delay, which is what a camera's calibration
 measures; the test camera's picture delay is the feed delay plus the
-feed's own capture lag.
+feed's own capture lag plus half the feed's frame interval (1/60 s), as
+for any camera.
 
 ## Feed device
 

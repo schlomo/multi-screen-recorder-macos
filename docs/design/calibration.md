@@ -98,13 +98,28 @@ up.
 Both the camera's frames and the screen files' are measured at the time
 each frame was captured, which a calibration run's recording keeps
 (`frameCaptureTimes`), not at the tick of the recording that shows it.
-A frame waits 0 to 33 ms for its tick, a wait that changes from run to
-run; measured on the ticks, the owner's BRIO saved 33 or 67 ms and the
-Osmo 133 to 200 ms from one run to the next (8 runs, 2026-12-05).
+A frame lies up to half a tick, 17 ms, from the tick that shows it (up
+to 33 ms before 2026-12-06, when a frame waited for the tick after it),
+an offset that changes from run to run; measured on the ticks, the
+owner's BRIO saved 33 or 67 ms and the Osmo 133 to 200 ms from one run
+to the next (8 runs, 2026-12-05).
 
-The camera's picture delay is then the median of each flash's time in
+The camera's halfway delay is then the median of each flash's time in
 the camera file less the time the earliest screen file shows the same
-flash. Measuring against the screen files, not against the moment the
+flash, and the picture delay it saves is that plus half its frame
+interval (`CalibrationAnalysis.pictureDelay`): one over the frame rate
+the recorder sets for its format, 30 fps where the format allows it,
+otherwise its rate closest to 30 (`CameraFormat.frameInterval`). A
+recording shows a flash from the first frame lit, on average half a
+frame after the halfway crossing; with that half frame in the saved
+value, and each tick showing the frame nearest it (its tick middle, see
+recorder.md's "Constant 30 fps"), a calibrated camera's flashes land on
+their sound on average (owner's ruling, 2026-12-06): at 30 fps every
+flash within a frame of it, about 3 in 4 within half a frame, cameras at
+15 fps or slower up to about 1.5 frames either side (simulated with a
+sharp exposure; before, a camera's picture came on average about a frame
+after its sound, 0.5 to 1.5 frames). The plausible range applies to the
+saved value. Measuring against the screen files, not against the moment the
 program aimed the flash, matters: the screens show a flash 16 to 65 ms
 after it was aimed, unevenly from flash to flash, and the camera sees
 what the screens show. On the owner's two screens, in two runs, a
@@ -148,10 +163,13 @@ directly: does the frame where the hands meet line up with the clap?
   (10 of 10 each), the Osmo 139 to 149 ms (9 or 10 of 10). Timed on the
   ticks, as before, the same runs read the BRIO at 33 or 67 ms and the
   Osmo at 133 or 167 ms, and two earlier batches refused 3 of 16 values
-  as "two delays". In the end-to-end VM, the test camera's saved values
-  are judged within a frame of its true delay, picture against picture,
-  and the delayed test microphone's within 1.0 ms of its truth where
-  judged ([vm-test-devices.md](vm-test-devices.md)).
+  as "two delays". These are halfway delays: since 2026-12-06 the saved
+  value holds half the camera's frame interval too, about 17 ms more at
+  30 fps. In the end-to-end VM, the test camera's saved values are
+  judged within a frame of its true delay, picture against picture, plus
+  half the feed's frame interval, and the delayed test microphone's
+  within 1.0 ms of its truth where judged
+  ([vm-test-devices.md](vm-test-devices.md)).
 - **Verified on the owner's hardware, 2026-12-04 15:13:** after a
   calibration without paper (BRIO 33 ms, Osmo 167 ms), 4 claps in a
   normal recording: the three microphones agree within 5 to 15 ms, and
@@ -160,10 +178,11 @@ directly: does the frame where the hands meet line up with the clap?
   frame before the sound. Both cameras are within a frame of the sound;
   finer than a frame this method cannot tell.
 - **Not verified:** the VM cannot test the system audio's delay, nor
-  screens that flash apart. Its lip sync check is the test camera's feed's
-  first sight of each flash against the click played, one-sided and not
-  judged when the screenshots lie more than 0.1 s apart
-  ([vm-test-devices.md](vm-test-devices.md)).
+  screens that flash apart. It judges each file against the rig's own
+  records and reports the combined lip sync offset without judging it
+  ([vm-test-devices.md](vm-test-devices.md)). The centered lip sync
+  (2026-12-06) waits for a flash helper run and a clap test on the
+  owner's Mac.
 
 ## Why it refuses rather than guesses
 
@@ -301,6 +320,11 @@ never stop a person", D95).
 - **The reference per source:** cameras and the system audio against
   the screen files' flashes, microphones against the tones' aimed
   times.
+- **Half the camera's frame interval is added once,** in the saved
+  value (`CalibrationAnalysis.pictureDelay`), never at placement in the
+  recorder and never half a tick: the recorder's tick middle is the
+  other half; either twice puts the picture early by as much
+  (`aCalibratedCamerasFlashLandsOnItsSoundOnAverage`).
 - **Same seeds, same results.** A change that only simplifies must give
   equal results on the labs' and the end-to-end VM's seeds before and
   after.
@@ -368,7 +392,8 @@ is 1/30 s.
 | `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on capture times since 2026-12-05 (set when both were on ticks, where two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start); a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now the largest group, 3 and 4, has 6 and still saves 4 frames: it is calibrated, as the largest group is the delay; the lower group of 5 does not win). Two equally large largest groups whose medians lie more than half a frame apart (2, 2, 2, 2, 3, 3, 4, 4, 4, 4 frames: 6 at 2 and 3, 6 at 3 and 4) are no agreement, `Agreement.ambiguous` (groups whose medians are at the same frame are not: 2, 2, 2, 3, 3, 3, 3, 4, 4, 4 frames give 7 at 3, accepted): the row shows the flashes disagree (`saw too few flashes at one delay`) and nothing is saved, whatever the sort order. Only a camera's agreement has this rule; the system audio and the microphones keep the lowest of equal groups |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
-| `Calibration.pictureDelays` | 0 to 400 ms | a camera's frames wait at most this long for their tick |
+| a camera's saved picture delay | that median plus half its frame interval (`pictureDelay(halfwayDelay:of:)`, `CameraFormat.frameInterval`: one over the rate the recorder sets, 30 fps where the format allows it, otherwise its rate closest to 30) | the halfway crossing lies on average half a frame before the first frame lit, which a recording shows; with the recorder's tick middle the flashes land on their sound on average (owner's ruling, 2026-12-06) |
+| `Calibration.pictureDelays` | 0 to 400 ms, of the saved value | a camera's frames wait at most this long for their tick |
 | `Calibration.audioInputDelays` | -20 to 800 ms | a little below 0 is the speaker's reported latency being off; more means the reference is wrong |
 | `Calibration.systemAudioDelays` | -100 to 200 ms | the system audio hears the tone digitally, close to the flash; -100 ms is where the search starts |
 | in sync with the screens | system audio within 1 frame | told apart from a real shift |
@@ -603,6 +628,18 @@ on 2026-12-04 (BRIO 33 ms, Osmo 167 ms, system audio -33 ms, three
 microphones; the clap test of 4 claps, above) measured on the screen-file
 reference; it predates the 1.25-frame window and the span rule, so the
 live agree counts on the current rule are not measured.
+
+Centered lip sync (owner's ruling, 2026-12-06): a camera's picture came
+on average about a frame after its sound, half a frame as the delay was
+measured to the halfway crossing while a recording shows the first lit
+frame, and 0 to 1 frame as each frame showed from the first tick at or
+after its time. Both halves are gone: the saved picture delay adds half
+the camera's frame interval, and each tick shows the frame nearest it
+(recorder.md, "Constant 30 fps"). Simulated with a sharp exposure, a
+30 fps camera went from a mean of +1.04 frames (singles +0.04 to +1.98,
+11 % within half a frame) to -0.05 (singles -0.99 to +0.99, 76 %); 25 fps
+71 %, 60 fps 85 %, 15 fps 50 % within half a frame. Values saved before
+are about half a frame interval too short and are measured again.
 
 ### C. Hypotheses, proved and disproved
 

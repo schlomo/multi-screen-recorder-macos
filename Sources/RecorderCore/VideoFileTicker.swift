@@ -116,7 +116,7 @@ public final class VideoFileTicker<File: VideoFileEntry> {
 
     /// `captureStart` in nanoseconds from t0: the file's first tick is
     /// never before it; `decisionDelay`: how long a tick waits for a frame
-    /// captured after it (`TickLoop`), none for a screen, `RecorderValues.cameraDecisionDelay` for a camera.
+    /// captured after its middle (`TickLoop`), none for a screen, `RecorderValues.cameraDecisionDelay` for a camera.
     /// `startGate`: no file starts before the common start; until it is decided only the newest frame is kept (D94).
     /// `keepsFrameCaptureTimes`: each file's entry gets its frames' capture times (a calibration run's, `TickLoop`).
     public init(

@@ -12,12 +12,14 @@ struct CameraCaptureTests {
         #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: 0, now: stop) == 0)
     }
 
-    /// A camera on full calibration runs on until its picture of the stop moment came, plus the margin.
-    @Test func aCalibratedCameraRunsOnUntilItsPictureOfTheStopMomentCameAndTheMargin() {
+    /// A camera on full calibration runs on until its picture of the last tick's middle came, half a tick after the
+    /// stop moment at most, plus the margin.
+    @Test func aCalibratedCameraRunsOnUntilItsPictureOfTheLastTicksMiddleCameAndTheMargin() {
         let margin = RecorderValues.cameraEndMargin.nanoseconds
-        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop) == delay + margin)
-        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop + 100_000_000) == delay + margin - 100_000_000)
-        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop + delay + margin + 1) == 0)
+        let halfTick = TickGrid.recording.halfTick
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop) == halfTick + delay + margin)
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop + 100_000_000) == halfTick + delay + margin - 100_000_000)
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: delay, now: stop + halfTick + delay + margin + 1) == 0)
     }
 
     /// A camera's frames that come while its queue is busy, as when its file's writer is made, are queued, not

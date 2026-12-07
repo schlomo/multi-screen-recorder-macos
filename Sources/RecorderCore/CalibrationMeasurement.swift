@@ -88,7 +88,12 @@ public enum CalibrationMeasurement {
             let (signal, refusal, why) = CalibrationAnalysis.flashSignal(times: captured, regions: regions, aimed: flashes)
             if refusal != nil { outcome.details.append("\(file.name): \(why)") }
             let chosen = signal ?? refusal?.chosen
-            let agreement = chosen?.agreement(times: captured, aimed: flashes, screenFlashes: screenFlashes)
+            // Agreed on halfway delays; the row and the range judge the picture delay saved.
+            let agreement = chosen?.agreement(times: captured, aimed: flashes, screenFlashes: screenFlashes).map {
+                var saved = $0
+                saved.delay = CalibrationAnalysis.pictureDelay(halfwayDelay: $0.delay, of: format)
+                return saved
+            }
             if let chosen {
                 outcome.details.append(String(
                     format: "%@: brightness of %@, from %.2f to %.2f, a flash needs %.3f (quiet %.3f)", file.name, chosen.followingText,

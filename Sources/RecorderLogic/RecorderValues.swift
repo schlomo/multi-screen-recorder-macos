@@ -47,7 +47,7 @@ public enum RecorderValues {
     /// The largest a camera file is: a camera's box is the recording
     /// resolution's limited to this, turned upright for a portrait format (D74).
     public static let cameraLargestSize = FrameSize(width: 1920, height: 1080)
-    /// How long a camera file's tick waits for a frame captured after it (D74).
+    /// How long after its middle a camera file's tick waits for a frame captured after its middle (D74).
     public static let cameraDecisionDelay = Duration.milliseconds(500)
     /// The common start is not before this, nor before every source expected before it has delivered (D94).
     public static let commonStartMinimum = Duration.seconds(3)
