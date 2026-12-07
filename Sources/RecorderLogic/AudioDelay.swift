@@ -45,7 +45,7 @@ public enum AudioDelay {
         let (best, peak) = vDSP.indexOfMaximum(magnitudes)
         var sorted = magnitudes
         vDSP.sort(&sorted, sortOrder: .ascending)
-        let middleMagnitude = Double(sorted[sorted.count / 2])
+        let middleMagnitude = Double(sorted[sorted.count / 2])  // the median: 2·reach + 1 lags, an odd count
         guard middleMagnitude > 0 else { return nil }
         return Window(lag: Double(Int(best) - reach) / Double(sampleRate), clarity: Float(Double(peak) / middleMagnitude))
     }

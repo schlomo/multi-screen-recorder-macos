@@ -310,7 +310,8 @@ never stop a person", D95).
 - **A built-in FaceTime camera's per-flash delays scatter wider than the
   span rule** (found 2026-12-07): about 1.6 frames, with or without a
   white sheet of paper. The run without a sheet (the owner sitting back)
-  scattered 4 to 57 ms and saved 58 ms, the picture 18 to 35 ms early by
+  scattered 4 to 57 ms against the screens and saved 58 ms (its agreeing
+  group's median plus half a frame interval), the picture 18 to 35 ms early by
   claps; the run with a white sheet 20 to 30 cm away scattered 8 to 62
   ms and saved 35 ms, within a frame on all 16 claps. The span rule keeps
   a group within 1.25 frames, so the agreeing group drops one side and a

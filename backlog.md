@@ -687,10 +687,10 @@ Still open from D34: what AGC does and whether it is on in auto mode;
 
 61. **The built-in camera's flash delays scatter wider than the span
     rule** (PR #37's clap tests, 2026-12-07): the FaceTime HD Camera's
-    per-flash delays spread about 1.6 frames even with a white sheet
-    (4 to 57 ms, 8 to 62 ms), wider than the 1.25-frame span, so the
+    per-flash delays spread about 1.6 frames with or without a white
+    sheet (4 to 57 ms without, 8 to 62 ms with), wider than the 1.25-frame span, so the
     agreeing group drops one side; resampling puts about 1 in 7
-    laptop-only runs 15 ms or more late, and a run without a sheet
+    laptop-only runs at a saved delay 15 ms or more too long, and a run without a sheet
     saved 58 ms, its picture 18 to 35 ms early. Candidate fix, needs
     the owner's sign-off: center the agreement window on the median of
     all flashes found (on that run about 45 ms). Data first: 5 to 10

@@ -2765,12 +2765,15 @@ report.
 
 ```
 Package.swift             Swift 6 language mode, macOS 26, arm64
+Sources/Statistics/       the one median every module shares, the recorder and the end-to-end tests' truth alike
 Sources/RecorderLogic/    pure logic, Foundation and Accelerate only, fully unit-tested
 Sources/RecorderCore/     ScreenCaptureKit, AVFoundation, Core Audio, Core Media I/O and IOKit adapters
 Sources/msr/              entry point: the command line and the app
 Sources/EndToEndLogic/    the end-to-end tests' logic: scenarios and assertions (never in the app)
 Sources/VirtualScreen/    Objective-C: the private CGVirtualDisplay, looked up when it runs (test equipment)
 Sources/msr-end-to-end/   the end-to-end tests' driver and device helper (end-to-end-tests.md)
+Sources/TestCamera/       the test camera, a camera extension installed only in the VM (vm-test-devices.md)
+Tests/StatisticsTests/    the shared median
 Tests/RecorderLogicTests/ Swift Testing, as all tests
 Tests/RecorderCoreTests/  the adapters that need no device or permission
 Tests/AppTests/           the start window's model, with stand-in probes
@@ -2788,7 +2791,7 @@ Swift Argument Parser, Apple's own package for command lines.
 ## Tests
 
 `scripts/test` runs them all (Swift Testing, `swift test`), layered as
-the code layout above: `RecorderLogicTests` for the pure logic, with
+the code layout above: `StatisticsTests` for the shared median, `RecorderLogicTests` for the pure logic, with
 the examples of this document held to the code by tests that compare
 the text (so a changed output fails there until the document follows),
 `RecorderCoreTests` for the adapters with stand-ins for devices,
