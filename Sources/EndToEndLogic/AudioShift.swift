@@ -1,3 +1,5 @@
+import Statistics
+
 /// Whether the VM's audio shifted during a calibration run or a recording: each calibration tone or click the system audio carries should
 /// start at its aimed time plus the tap offset, as the tap and the system audio stamp alike (+21.1 to +21.4 ms
 /// against +21.2 to +21.5 ms, 2026-12-04); under load both moved by 32 and 61 ms mid-run, and the audio input
@@ -68,8 +70,7 @@ public enum AudioShift {
     /// The largest shift beyond `limit` from the median of `shifts`: for a file placed by its timecode, whose place
     /// against times of day is off by up to a frame, all its tones alike.
     public static func movedApart(_ shifts: [Double]) -> Double? {
-        guard !shifts.isEmpty else { return nil }
-        let median = shifts.sorted()[shifts.count / 2]
-        return shifted(shifts.map { $0 - median })
+        guard let middle = median(shifts) else { return nil }
+        return shifted(shifts.map { $0 - middle })
     }
 }

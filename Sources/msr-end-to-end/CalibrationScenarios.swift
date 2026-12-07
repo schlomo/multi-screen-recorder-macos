@@ -1,6 +1,7 @@
 import CoreAudio
 import EndToEndLogic
 import Foundation
+import Statistics
 
 /// The calibration scenarios' runs of `msr calibrate` (docs/design/end-to-end-tests.md, "The calibration scenarios"):
 /// the test camera fed at a drawn feed delay, the audio relay playing into the loopback device at a drawn delay,
@@ -429,7 +430,7 @@ extension Driver {
             // as in the VM, so each file is judged against the truth below, never against the other.
             let againstScreen = SignalAnalysis.clickOffsets(screenFlashes, cameraFlashes).sorted()
             details.append("the flashes of \(camera.name) against \(screen.name): \(againstScreen.count) of \(screenFlashes.count) found"
-                           + (againstScreen.isEmpty ? "" : String(format: ", median %+.1f ms, from %+.1f to %+.1f ms", againstScreen[againstScreen.count / 2] * 1000,
+                           + (againstScreen.isEmpty ? "" : String(format: ", median %+.1f ms, from %+.1f to %+.1f ms", median(againstScreen)! * 1000,
                                                                    againstScreen[0] * 1000, againstScreen[againstScreen.count - 1] * 1000)))
             // Bounds no recorder code shares, the camera file moved by its picture delay: each flash's feed frame where
             // the feed stamped it less that delay, the screen file near the feed's own screenshots.
@@ -594,11 +595,10 @@ extension Driver {
         // The light as the test camera's input saw it: the feed's first screenshot showing each flash.
         let seen = feed?.flashesSeenHostTimes.filter { $0 >= toneStart } ?? []
         let recording = SignalAnalysis.clickOffsets(loopbackClicks, cameraFlashes).sorted()
-        guard !recording.isEmpty, let physical = LipSync.physicalOffset(seen: seen, toneStart: toneStart) else {
+        guard let offset = median(recording), let physical = LipSync.physicalOffset(seen: seen, toneStart: toneStart) else {
             details.append("\(what): no flash of the camera's file lies near a click of the loopback device's, or the feed saw no flash")
             return
         }
-        let offset = recording[recording.count / 2]
         let planned = LipSync.physicalOffset(seen: helper.flashes, toneStart: toneStart)
         details.append(String(format: "%@: the recording's offset %+.1f ms (camera flash less loopback click, median of %d), the physical %+.1f ms (the feed's first sight less played, %d flashes; the display link's planned time less played %@), the difference %+.1f ms",
                               what, offset * 1000, recording.count, physical * 1000, seen.count,

@@ -1,4 +1,5 @@
 import Accelerate
+import Statistics
 import Synchronization
 
 /// How much later an audio input's sound arrives than the reference's
@@ -104,10 +105,10 @@ public enum AudioDelay {
             let latest = windows.filter { $0.at > at - RecorderValues.audioDelayChangeWindowSeconds }.map(\.lag)
             let (candidate, rule): (Double?, String) = switch windows.count {
             case 1: (lag, wasCarriedOver ? "its first counted window on the carried-over" : "set by its first counted window")
-            case windowsNeeded: (AudioDelay.median(windows.map(\.lag)), "the median of its first \(windowsNeeded) counted windows")
+            case windowsNeeded: (median(windows.map(\.lag)), "the median of its first \(windowsNeeded) counted windows")
             case (windowsNeeded + 1)...:
                 latest.count >= RecorderValues.audioDelayChangeWindows
-                    ? (AudioDelay.median(latest), "the median of its \(latest.count) counted windows of the latest \(Int(RecorderValues.audioDelayChangeWindowSeconds)) s")
+                    ? (median(latest), "the median of its \(latest.count) counted windows of the latest \(Int(RecorderValues.audioDelayChangeWindowSeconds)) s")
                     : (nil, "")
             default: (nil, "")
             }
@@ -247,13 +248,6 @@ public enum AudioDelay {
             bySize[log2n] = shared
             return shared
         }
-    }
-
-    static func median(_ values: [Double]) -> Double? {
-        guard !values.isEmpty else { return nil }
-        let sorted = values.sorted()
-        let middle = sorted.count / 2
-        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
     }
 
     private static func rms(_ samples: [Float]) -> Float { vDSP.rootMeanSquare(samples) }

@@ -1,5 +1,6 @@
 import Accelerate
 import Foundation
+import Statistics
 import Testing
 @testable import RecorderLogic
 
@@ -201,7 +202,7 @@ private enum Scalar {
         let lags = Array(-reach...reach)
         let magnitudes = lags.map { abs(correlation[($0 + n) % n]) }
         let best = magnitudes.indices.max { magnitudes[$0] < magnitudes[$1] }!
-        let median = AudioDelay.median(magnitudes.map(Double.init))!
+        let median = Statistics.median(magnitudes.map(Double.init))!
         guard median > 0 else { return nil }
         return AudioDelay.Window(lag: Double(lags[best]) / Double(AudioDelay.sampleRate), clarity: Float(Double(magnitudes[best]) / median))
     }

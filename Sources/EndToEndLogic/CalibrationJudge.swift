@@ -1,4 +1,5 @@
 import Foundation
+import Statistics
 
 /// What a calibration run saved for a source, against its true value (docs/design/end-to-end-tests.md, "The
 /// calibration scenarios"): right within the tolerance, refused when it saved no value, wrong otherwise. A wrong value
@@ -91,9 +92,9 @@ public enum PictureDelayTruth {
     public static func delay(cameraFlashes: [Double], screenFlashes: [Double]) -> Double? {
         let delays = cameraFlashes.compactMap { camera in
             screenFlashes.last { $0 <= camera && camera - $0 <= longest }.map { camera - $0 }
-        }.sorted()
-        guard !delays.isEmpty, delays.count * 2 >= cameraFlashes.count else { return nil }
-        return delays[delays.count / 2]
+        }
+        guard delays.count * 2 >= cameraFlashes.count else { return nil }
+        return median(delays)
     }
 
     /// The screen file's lag behind the flashes the feed saw in its own screenshots, which no recorder code times: the
@@ -104,9 +105,9 @@ public enum PictureDelayTruth {
         let seen = seen.filter(span.contains)
         let lags = seen.compactMap { flash in
             screenFlashes.min { abs($0 - flash) < abs($1 - flash) }.flatMap { abs($0 - flash) <= nearest ? $0 - flash : nil }
-        }.sorted()
-        guard !lags.isEmpty, lags.count * 2 >= seen.count else { return nil }
-        return lags[lags.count / 2]
+        }
+        guard lags.count * 2 >= seen.count else { return nil }
+        return median(lags)
     }
 
     static let nearest = 0.5

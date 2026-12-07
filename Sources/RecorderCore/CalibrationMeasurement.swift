@@ -1,5 +1,6 @@
 import Foundation
 import RecorderLogic
+import Statistics
 
 /// A calibration run's result (D94): the values kept, and a row per recorded camera, audio input and the system audio.
 public struct CalibrationOutcome: Sendable {
@@ -212,10 +213,10 @@ public enum CalibrationMeasurement {
     }
 
     /// The median of each flash's delay after the screens', and their range.
-    private static func spreadText(of found: [Double], after shown: [Double]) -> String {
+    static func spreadText(of found: [Double], after shown: [Double]) -> String {
         let delays = shown.compactMap { CalibrationAnalysis.delay(of: found, after: $0) }.sorted()
-        guard let lowest = delays.first, let highest = delays.last else { return "no flash found after the screens'" }
-        return String(format: "the delay is %.4f s, the median of %d flashes, from %.4f to %.4f s", delays[delays.count / 2], delays.count, lowest, highest)
+        guard let lowest = delays.first, let highest = delays.last, let middle = median(delays) else { return "no flash found after the screens'" }
+        return String(format: "the delay is %.4f s, the median of %d flashes, from %.4f to %.4f s", middle, delays.count, lowest, highest)
     }
 
     /// Where the calibration tones start in an audio file read from `from` on, on the shared clock, each with its match;

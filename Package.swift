@@ -14,13 +14,19 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2"),
     ],
     targets: [
+        // The median every target shares (a calibration, the end-to-end tests' truth).
+        .target(
+            name: "Statistics",
+            swiftSettings: strictSettings
+        ),
         .target(
             name: "RecorderLogic",
+            dependencies: ["Statistics"],
             swiftSettings: strictSettings
         ),
         .target(
             name: "RecorderCore",
-            dependencies: ["RecorderLogic"],
+            dependencies: ["RecorderLogic", "Statistics"],
             swiftSettings: strictSettings
         ),
         .executableTarget(
@@ -40,6 +46,7 @@ let package = Package(
         ),
         .target(
             name: "EndToEndLogic",
+            dependencies: ["Statistics"],
             swiftSettings: strictSettings
         ),
         // The test camera, a camera extension the VM's image installs (scripts/build-test-camera).
@@ -52,6 +59,7 @@ let package = Package(
             name: "msr-end-to-end",
             dependencies: [
                 "EndToEndLogic",
+                "Statistics",
                 "VirtualScreen",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
@@ -59,7 +67,7 @@ let package = Package(
         ),
         .testTarget(
             name: "RecorderLogicTests",
-            dependencies: ["RecorderLogic"],
+            dependencies: ["RecorderLogic", "Statistics"],
             exclude: ["Fixtures"],
             swiftSettings: strictSettings
         ),

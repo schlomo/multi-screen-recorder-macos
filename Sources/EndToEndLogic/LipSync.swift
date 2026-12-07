@@ -1,3 +1,5 @@
+import Statistics
+
 /// The flash helper's standard output (`msr-end-to-end flash`): a line `tone <seconds>`, the host time its tone's
 /// first sample played, and a line `flash <seconds> <source>` for each flash, the host time its first frame went out:
 /// `presented`, macOS's record of it, or `display-link`, the frame's target time where macOS reported none.
@@ -30,8 +32,7 @@ public enum LipSync {
     /// without flashes. No tap offset: the microphone's calibrated value takes it out, so the loopback device's clicks
     /// land at the played time.
     public static func physicalOffset(seen: [Double], toneStart: Double) -> Double? {
-        let offsets = seen.map { time in time - (toneStart + (time - toneStart).rounded(.down)) }.sorted()
-        return offsets.isEmpty ? nil : offsets[offsets.count / 2]
+        median(seen.map { time in time - (toneStart + (time - toneStart).rounded(.down)) })
     }
 }
 
@@ -58,8 +59,8 @@ public enum ScreenshotPace {
     /// How much earlier than its aim the feed asks for a screenshot: the median of how long the recent stamps came after
     /// their asking (`late`), within a frame either way, so the stamps land on their aims; 0 before any.
     public static func lead(late: [Double], interval: Double) -> Double {
-        guard !late.isEmpty else { return 0 }
-        return min(max(late.sorted()[late.count / 2], -interval), interval)
+        guard let typical = median(late) else { return 0 }
+        return min(max(typical, -interval), interval)
     }
 
     /// For the run log: how many screenshots were taken, how many a second, the longest gap between two, and how many

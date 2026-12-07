@@ -1,4 +1,5 @@
 import Accelerate
+import Statistics
 
 /// Finds a calibration run's flashes in a camera file's pictures and its
 /// calibration tones in an audio input's sound, and the delay they agree on (D94).
@@ -127,8 +128,8 @@ public enum CalibrationAnalysis {
     /// distinct capture times: a slower camera is interpolated at its own rate, and a faster one, whose file keeps only
     /// its frames on the ticks, one or two of its frames apart, across those gaps.
     public static func halfwayGapAtMost(times: [Double]) -> Double {
-        let gaps = zip(times, times.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.sorted()
-        return 1.5 * max(frameDuration, gaps.isEmpty ? frameDuration : gaps[gaps.count / 2])
+        let gaps = zip(times, times.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }
+        return 1.5 * max(frameDuration, median(gaps) ?? frameDuration)
     }
 
     /// When the brightness crossed `level` going up to frame `at`: between the frame before and it, in proportion to the
@@ -303,9 +304,9 @@ public enum CalibrationAnalysis {
         /// How strongly it shows the flashes: its median rise at them (see `flashRise`) over its rise needed.
         func strength(times: [Double], aimed: [Double]) -> Double {
             let gapAtMost = halfwayGapAtMost(times: times)
-            let rises = aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed, gapAtMost: gapAtMost).map { $0.top - $0.baseline } }.sorted()
-            guard !rises.isEmpty else { return 0 }
-            return (rises[(rises.count - 1) / 2] + rises[rises.count / 2]) / 2 / needed
+            let rises = aimed.compactMap { flashRise(times: times, lumas: lumas, aimed: $0, needed: needed, gapAtMost: gapAtMost).map { $0.top - $0.baseline } }
+            guard let rise = median(rises) else { return 0 }
+            return rise / needed
         }
 
         /// The delay its flashes, looked for after the aimed times (see `flashes`), agree on (see `delay`) against each
@@ -394,12 +395,10 @@ public enum CalibrationAnalysis {
             }
         }
         guard let first = delays.firstIndex(where: { $0.count >= followingFlashesNeeded }) else { return nil }
-        let found = delays[first].map(\.delay).sorted()
-        let rises = delays[first].map(\.rise).sorted()
-        let rise = (rises[(rises.count - 1) / 2] + rises[rises.count / 2]) / 2
+        guard let rise = median(delays[first].map(\.rise)), let delay = median(delays[first].map(\.delay)) else { return nil }
         let others = delays.indices.filter { abs($0 - first) > flashRiseFrames }
         guard others.allSatisfy({ delays[$0].allSatisfy { $0.rise < otherDelayShare * rise } }) else { return nil }
-        return (found[(found.count - 1) / 2] + found[found.count / 2]) / 2
+        return delay
     }
 
     /// The signal a camera's flashes are found in, from each frame's regions (each frame the same regions), or why
@@ -485,12 +484,10 @@ public enum CalibrationAnalysis {
     /// How far apart the screen files show the flashes, in seconds: the median over the flashes of the latest less the
     /// earliest screen file's frame showing each; 0 with one screen or none.
     public static func screensApart(_ screens: [[Double]], aimed: [Double]) -> Double {
-        let apart = aimed.compactMap { time -> Double? in
+        median(aimed.compactMap { time -> Double? in
             let shown = screens.compactMap { screenFlash($0, aimed: time) }
             return shown.max().map { $0 - shown.min()! }
-        }.sorted()
-        guard !apart.isEmpty else { return 0 }
-        return (apart[(apart.count - 1) / 2] + apart[apart.count / 2]) / 2
+        }) ?? 0
     }
 
     /// The frame of a screen file's `flashes` showing the flash aimed at `time`: the first from `flashEarliest` before
@@ -570,13 +567,13 @@ public enum CalibrationAnalysis {
         let groups = delays.map { lowest in delays.filter { $0 >= lowest && $0 - lowest <= span } }
         guard var agreement = largest(of: groups) else { return nil }
         let largestGroups = groups.filter { $0.count == agreement.agreeing }
-        agreement.ambiguous = largestGroups.contains { abs(AudioDelay.median($0)! - agreement.delay) > frameDuration / 2 }
+        agreement.ambiguous = largestGroups.contains { abs(median($0)! - agreement.delay) > frameDuration / 2 }
         return agreement
     }
 
     private static func largest(of groups: [[Double]]) -> Agreement? {
         guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
-        return Agreement(delay: AudioDelay.median(group)!, agreeing: group.count)
+        return Agreement(delay: median(group)!, agreeing: group.count)
     }
 
     /// The delay of the first of `signals` within the search window of `time` (from `earliest` before it to

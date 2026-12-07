@@ -176,6 +176,13 @@ directly: does the frame where the hands meet line up with the clap?
   half the feed's frame interval, and the delayed test microphone's
   within 1.0 ms of its truth where judged
   ([vm-test-devices.md](vm-test-devices.md)).
+- **Verified on the owner's hardware, 2026-12-07, by claps:** lid-closed
+  BRIO about 1 ms off; the lid-open FaceTime camera with the DELL
+  flashing within a frame; laptop-only without a sheet 58 ms saved,
+  the picture 18 to 35 ms early; laptop-only with a white sheet of paper
+  20 to 30 cm away 35 ms, within a frame on all 16 claps, centered. The
+  scatter of the FaceTime camera's per-flash delays is a known limit
+  below.
 - **Verified on the owner's hardware, 2026-12-04 15:13:** after a
   calibration without paper (BRIO 33 ms, Osmo 167 ms), 4 claps in a
   normal recording: the three microphones agree within 5 to 15 ms, and
@@ -299,7 +306,19 @@ never stop a person", D95).
 - **A blink starting just under a frame after a flash** can pass, a
   frame late (2 of 60 simulated runs).
 - **A very faint, noisy camera** can be refused where a person sees the
-  flashes; the paper sheet is the remedy.
+  flashes; the white sheet of paper is the remedy.
+- **A built-in FaceTime camera's per-flash delays scatter wider than the
+  span rule** (found 2026-12-07): about 1.6 frames even with a white
+  sheet of paper (cal7 4 to 57 ms, cal8 8 to 62 ms), and the span rule
+  keeps a group within 1.25 frames, so the agreeing group drops one
+  side and a laptop-only run can save a value about a frame off (cal7:
+  58 ms saved, the picture 18 to 35 ms early by claps). Resampling
+  cal8's flashes puts about 15% of runs 15 ms or more late. No measure
+  told the bad run from the good ones with margin: signal strength,
+  noise, regions used and rise time were all tried (a 3 times rule
+  would refuse accepted, proven-right fixtures at 1.45 to 2.16 times,
+  decisions log 2026-12-07). Candidate fix, queued: center the
+  agreement window on the median of all flashes.
 - **More than one screen far apart in time** (more than 1.25 frames):
   no camera is calibrated, as which screen it sees is not known.
 - **A frame's exposure time** may move where its brightness crosses
@@ -710,7 +729,7 @@ are about half a frame interval too short and are measured again.
 7. **"A 0.15 s screen flash window is safe."** Disproved by a review lab:
    a screen file 0.1 s late counted 8 of 10, and a camera of 350 ms
    agreed on 267 ms. The window is now 0.1 s.
-8. **"A paper sheet is needed."** Disproved for cameras whose picture
+8. **"A white sheet of paper is needed."** Disproved for cameras whose picture
    holds a screen's light: regions find it. Paper remains the fallback.
 9. **"The system audio hears the tones."** At first false: its capture
    excluded our own process, 0 of 10. It now records our own sound, and

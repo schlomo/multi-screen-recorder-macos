@@ -584,6 +584,20 @@ import Testing
         #expect(FlashOnsets.onsets(brightness: Array(lifted.prefix(20)), times: Array(long.prefix(20))) == [long[1], long[13]])
     }
 
+    /// An even number of flashes has the mean of its two middle delays as its median, not the upper one.
+    @Test func theTruthOfAnEvenGroupIsTheMeanOfItsTwoMiddleOnes() {
+        let screen = [5.0, 6.5, 8.0, 9.5]
+        #expect(abs(PictureDelayTruth.delay(cameraFlashes: [5.1, 6.6, 8.3, 9.9], screenFlashes: screen)! - 0.2) < 1e-9)
+        let seen = [10.0, 11.5, 13.0, 14.5]
+        let lag = PictureDelayTruth.screenFileLag(screenFlashes: [10.01, 11.52, 13.04, 14.55], seen: seen, within: 9...16)
+        #expect(abs(lag! - 0.03) < 1e-9, "\(String(describing: lag))")
+        let split = [101.52, 102.52, 103.52, 104.52, 105.52, 106.54, 107.54, 108.54, 109.54, 110.54]
+        #expect(abs(LipSync.physicalOffset(seen: split, toneStart: 100.5)! - 0.03) < 1e-9, "a 5 and 5 split")
+        #expect(abs(ScreenshotPace.lead(late: [0.01, 0.03], interval: 1.0 / 30) - 0.02) < 1e-9)
+        let relay = RelayDelay.measure(onsets: [1, 2], copies: [1.3, 2.3002])
+        #expect(relay.delay.map { abs($0 - 0.3001) < 1e-9 } == true, "\(String(describing: relay.delay))")
+    }
+
     /// The truth is picture against picture: each flash's first camera frame less the screen file's flash before it.
     @Test func thePictureDelayIsTheMedianOfTheCameraFlashesLessTheScreenFlashesBeforeThem() {
         let screen = [5.0, 6.5, 8.0, 9.5]
@@ -622,7 +636,7 @@ import Testing
     @Test func theScreenFilesLagCountsOnlyTheFlashesSeenWhileItRecorded() {
         let seen = [5.0, 6.0, 7.0, 10.0, 11.5]
         let screen = [10.02, 11.49]
-        #expect(abs(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen, within: 9.0...12.0)! - 0.02) < 1e-9)
+        #expect(abs(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen, within: 9.0...12.0)! - 0.005) < 1e-9, "the mean of +20 ms and -10 ms")
         #expect(PictureDelayTruth.screenFileLag(screenFlashes: screen, seen: seen, within: 4.0...12.0) == nil, "2 of 5 matched")
     }
 

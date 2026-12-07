@@ -1,4 +1,5 @@
 import Foundation
+import Statistics
 
 /// What the audio relay does to the system audio before it plays it into the loopback device the recorder records
 /// as a microphone (docs/design/vm-test-devices.md): the sound the tap heard at host time T is
@@ -141,7 +142,7 @@ public enum TapOffset {
             offsets.append(near[0] - mark)
         }
         guard let low = offsets.min(), let high = offsets.max(), high - low <= agreement else { return nil }
-        return offsets.sorted()[offsets.count / 2]
+        return median(offsets)
     }
 }
 
@@ -151,9 +152,9 @@ public enum TapOffset {
 public enum RelayDelay {
     /// The median delay, nil when none was copied or they spread more than the limit; and their spread.
     public static func measure(onsets: [Double], copies: [Double]) -> (delay: Double?, spread: Double) {
-        let delays = zip(copies, onsets).map { $0 - $1 }.sorted()
-        guard let low = delays.first, let high = delays.last else { return (nil, 0) }
-        return (high - low <= AudioShift.limit ? delays[delays.count / 2] : nil, high - low)
+        let delays = zip(copies, onsets).map { $0 - $1 }
+        guard let low = delays.min(), let high = delays.max() else { return (nil, 0) }
+        return (high - low <= AudioShift.limit ? median(delays) : nil, high - low)
     }
 }
 
