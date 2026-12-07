@@ -3,28 +3,29 @@
 ## Next session starts here
 
 **PR #37 (item 22, branch `camera-calibration`), state on 2026-12-07
-(Europe/Berlin): a draft, converging (the owner's ruling, 2026-12-07,
-"The VM stays a plumbing test" in the decisions log).** Read
+(Europe/Berlin), evening: converging to ready, the owner wants it
+shipped for a talk on 2026-12-08.** Read
 [docs/design/calibration.md](docs/design/calibration.md),
 [docs/design/recorder.md](docs/design/recorder.md) ("Constant 30 fps",
 "Placement") and [docs/design/vm-test-devices.md](docs/design/vm-test-devices.md)
-first. Built since 2026-12-05: centered lip sync (each tick shows the
-frame nearest it, a camera's saved picture delay holds half its frame
-interval), the VM rig judging each file against its own records,
-played clicks, every camera running on at Stop to the last tick's
-middle, the rig's truth ignoring the screens coming back at a run's
-end; top-tier review of 8695541..ea058f0 fixed; the audio files
-finalized at Stop before the source's teardown, bounded; the delta
-review of ea058f0..1d5a5f5 fixed. Real devices, 2026-12-07 10:55
-(Europe/Berlin), 1d5a5f5: `msr calibrate` BRIO 45 ms, Osmo 144 ms, 10
-of 10 each; a flash-helper recording analysed. Next, in order: two VM
-runs green in a row on the head, every recording kept for the owner;
-a clap test on the owner's Mac with the owner present; the one unmarked commit for CI;
-the PR description rewritten (stale: it names 599afc4 and judged lip
-sync); then ready. Parked in a local stash, not to build: averaging a
-camera's agreeing flashes (reversed the same day). Still open, designs
-approved but not built: sources still settling get more flashes and
-tones. Also open: tart (item 58).
+first. Built: centered lip sync, the VM rig judging each file against
+its own records, played clicks, every camera running on at Stop, the
+audio files finalized at Stop before the source's bounded teardown,
+every median of an even group the true median (b82340b), and the
+calibration recommending a white sheet of paper up front for a camera
+that can't see a screen (6c0e272, the owner's wording). Verified on
+real devices by four clap tests on 2026-12-07 (the decisions log and
+calibration.md, "Verified"): every camera within a frame of the
+microphones except a laptop-only built-in camera calibrated without a
+sheet. VM: all 15 scenarios on 6c0e272. Next, in order: the delta
+review of 6c0e272..b82340b; two VM runs green in a row on the head;
+the one unmarked commit for CI; the PR description from the draft
+(session scratch); ready; with the owner's go-ahead, the install,
+a recalibration with every device, and `update-homepage-screenshots
+--this-mac`. Parked in a local stash, not to build: averaging a
+camera's agreeing flashes (reversed). Still open, designs approved but
+not built: sources still settling get more flashes and tones. Also
+open: tart (item 58), items 61 to 63.
 
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are
@@ -683,6 +684,32 @@ Still open from D34: what AGC does and whether it is on in auto mode;
    `stopCapture()`, and audio is stopped only after screens and
    cameras: a hanging screen teardown holds back every file at Stop.
    Wanted: the same order and bound for video files.
+
+61. **The built-in camera's flash delays scatter wider than the span
+    rule** (PR #37's clap tests, 2026-12-07): the FaceTime HD Camera's
+    per-flash delays spread about 1.6 frames even with a white sheet
+    (4 to 57 ms, 8 to 62 ms), wider than the 1.25-frame span, so the
+    agreeing group drops one side; resampling puts about 1 in 7
+    laptop-only runs 15 ms or more late, and a run without a sheet
+    saved 58 ms, its picture 18 to 35 ms early. Candidate fix, needs
+    the owner's sign-off: center the agreement window on the median of
+    all flashes found (on that run about 45 ms). Data first: 5 to 10
+    repeated laptop-only runs in one setup. Also open: what moved in
+    front of the camera between that run's flashes 2 and 3; whether
+    ProMotion at a fixed 60 Hz steadies the built-in display's flash
+    (a 240 fps phone video showed it rising late, in two steps, 7 to
+    40 ms per flash). A refusal for bad data with a hint stays the
+    goal (the owner: "recognize bad data and reject it with a hint");
+    a 3x signal-strength rule was rejected, as three proven-right
+    fixtures measure 1.45 to 2.16x; it needs at least 3 bad runs.
+62. **The clap test as a scripted procedure** (the owner, 2026-12-07:
+    a VM "that doesn't test BS"): the VM proves the plumbing, the clap
+    test real lip sync; today it is read by eye. A command that records
+    a short clap run and reports each camera against each microphone,
+    with the frames for a person to check, in about 5 minutes.
+63. **A show-off screenshot set** for the homepage and talks: the
+    owner's Mac with 3 screens, 3 cameras and every microphone, by
+    `update-homepage-screenshots --this-mac` after a recalibration.
 
 ## Deliberately deferred
 
