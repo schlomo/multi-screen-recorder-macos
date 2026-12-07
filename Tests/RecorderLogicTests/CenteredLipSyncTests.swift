@@ -49,7 +49,8 @@ extension Simulations {
             let found = CalibrationAnalysis.flashes(times: times, lumas: lumas, aimed: flashes, needed: 0.5)
             let delays = zip(found, flashes).map { $0 - $1 }.sorted()
             guard found.count == flashCount else { return nil }
-            return CalibrationAnalysis.pictureDelay(halfwayDelay: delays[delays.count / 2], of: format)
+            return CalibrationAnalysis.pictureDelay(
+                halfwayDelay: delays[delays.count / 2], frameInterval: CalibrationAnalysis.cameraFrameInterval(times: times, format: format))
         }
 
         /// Where each flash first shows, its tick's time less the flash's, in seconds, in a recording stamping the

@@ -140,7 +140,11 @@ D28).
   calibrated is kept as not measurable, never over a measured delay.
   Every video file's last frame is the last tick before the stop moment,
   never before its start; a calibrated camera's capture runs on at Stop
-  by its picture delay and a margin.
+  by its picture delay, half a tick and a margin. Each tick shows the
+  newest frame at or before its middle, so a frame shows at the tick
+  nearest its time, and a camera's saved picture delay holds half its
+  frame interval: its flashes land on their sound on average (the
+  owner's ruling, 2026-12-06).
 - Screens (built in PR #11, D45, D46, D47): a screen is known by its
   UUID; a stream starts only after a settle time; every frame is
   checked against its screen and a screen showing another screen's

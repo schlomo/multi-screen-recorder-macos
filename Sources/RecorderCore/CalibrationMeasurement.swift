@@ -91,7 +91,7 @@ public enum CalibrationMeasurement {
             // Agreed on halfway delays; the row and the range judge the picture delay saved.
             let agreement = chosen?.agreement(times: captured, aimed: flashes, screenFlashes: screenFlashes).map {
                 var saved = $0
-                saved.delay = CalibrationAnalysis.pictureDelay(halfwayDelay: $0.delay, of: format)
+                saved.delay = CalibrationAnalysis.pictureDelay(halfwayDelay: $0.delay, frameInterval: CalibrationAnalysis.cameraFrameInterval(times: captured, format: format))
                 return saved
             }
             if let chosen {

@@ -107,9 +107,15 @@ to the next (8 runs, 2026-12-05).
 The camera's halfway delay is then the median of each flash's time in
 the camera file less the time the earliest screen file shows the same
 flash, and the picture delay it saves is that plus half its frame
-interval (`CalibrationAnalysis.pictureDelay`): one over the frame rate
-the recorder sets for its format, 30 fps where the format allows it,
-otherwise its rate closest to 30 (`CameraFormat.frameInterval`). A
+interval (`CalibrationAnalysis.pictureDelay`,
+`cameraFrameInterval(times:format:)`): as it delivered its frames in the
+run when slower than the 30 fps ticks (a recording then keeps all of
+them: a camera slowed in dim light, or set below 30 fps by a format
+whose rate ranges leave out 30), otherwise one over the frame rate the
+recorder sets for its format, 30 fps where the format allows it,
+otherwise its rate closest to 30 (`CameraFormat.frameInterval`; a
+recording keeps only the frames its ticks show, so its file cannot show
+a faster camera's interval). A
 recording shows a flash from the first frame lit, on average half a
 frame after the halfway crossing; with that half frame in the saved
 value, and each tick showing the frame nearest it (its tick middle, see
@@ -392,7 +398,7 @@ is 1/30 s.
 | `spanOfCameraFrameTimes` | a span of 1.25 frames from the group's lowest to its highest delay | a camera's flashes against the screen files' flashes, both on capture times since 2026-12-05 (set when both were on ticks, where two delays differ by whole frames plus float rounding that depends on the file's start, so a frame apart agrees and two frames apart never do, at any start); a span rule, not a window either way of a member, so no chain of frames agrees (delays of 2, 2, 2, 2, 3, 4, 4, 4, 4, 4 frames would have agreed 10 of 10 and saved 4; now the largest group, 3 and 4, has 6 and still saves 4 frames: it is calibrated, as the largest group is the delay; the lower group of 5 does not win). Two equally large largest groups whose medians lie more than half a frame apart (2, 2, 2, 2, 3, 3, 4, 4, 4, 4 frames: 6 at 2 and 3, 6 at 3 and 4) are no agreement, `Agreement.ambiguous` (groups whose medians are at the same frame are not: 2, 2, 2, 3, 3, 3, 3, 4, 4, 4 frames give 7 at 3, accepted): the row shows the flashes disagree (`saw too few flashes at one delay`) and nothing is saved, whatever the sort order. Only a camera's agreement has this rule; the system audio and the microphones keep the lowest of equal groups |
 | `agreementOfSampleTimes` | half a frame (1/60 s) either way | for a microphone, timed to the sample: tones 30 ms apart must not agree |
 | the delay | the median of the largest group | robust against a stray signal |
-| a camera's saved picture delay | that median plus half its frame interval (`pictureDelay(halfwayDelay:of:)`, `CameraFormat.frameInterval`: one over the rate the recorder sets, 30 fps where the format allows it, otherwise its rate closest to 30) | the halfway crossing lies on average half a frame before the first frame lit, which a recording shows; with the recorder's tick middle the flashes land on their sound on average (owner's ruling, 2026-12-06) |
+| a camera's saved picture delay | that median plus half its frame interval (`pictureDelay(halfwayDelay:frameInterval:)`, `cameraFrameInterval(times:format:)`: as it delivered its frames in the run when slower than the 30 fps ticks (a recording then keeps all of them: a camera slowed in dim light, or set below 30 fps), otherwise one over the frame rate the recorder sets for its format, 30 fps where the format allows it, otherwise its rate closest to 30) | the halfway crossing lies on average half a frame before the first frame lit, which a recording shows; with the recorder's tick middle the flashes land on their sound on average (owner's ruling, 2026-12-06) |
 | `Calibration.pictureDelays` | 0 to 400 ms, of the saved value | a camera's frames wait at most this long for their tick |
 | `Calibration.audioInputDelays` | -20 to 800 ms | a little below 0 is the speaker's reported latency being off; more means the reference is wrong |
 | `Calibration.systemAudioDelays` | -100 to 200 ms | the system audio hears the tone digitally, close to the flash; -100 ms is where the search starts |

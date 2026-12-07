@@ -122,12 +122,17 @@ public enum CalibrationAnalysis {
         public var crossedHalfway: Double?
     }
 
-    /// Frames further apart than this are not interpolated between: a longer gap is frames the camera dropped. It is
-    /// 1.5 times the camera's own frame interval, the median of the positive gaps between its distinct capture times
-    /// (a frame of the recording without gaps to take it from), so a slower camera is interpolated as a faster one.
-    public static func halfwayGapAtMost(times: [Double]) -> Double {
+    /// A camera's own frame interval, as it delivered its frames: the median of the positive gaps between its distinct
+    /// capture times (a frame of the recording without gaps to take it from).
+    public static func frameInterval(times: [Double]) -> Double {
         let gaps = zip(times, times.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.sorted()
-        return 1.5 * (gaps.isEmpty ? frameDuration : gaps[gaps.count / 2])
+        return gaps.isEmpty ? frameDuration : gaps[gaps.count / 2]
+    }
+
+    /// Frames further apart than this are not interpolated between: a longer gap is frames the camera dropped. It is
+    /// 1.5 times the camera's own frame interval (`frameInterval(times:)`), so a slower camera is interpolated as a faster one.
+    public static func halfwayGapAtMost(times: [Double]) -> Double {
+        1.5 * frameInterval(times: times)
     }
 
     /// When the brightness crossed `level` going up to frame `at`: between the frame before and it, in proportion to the
@@ -596,10 +601,21 @@ public enum CalibrationAnalysis {
         return mapped
     }
 
+    /// A camera's frame interval for its saved picture delay: as it delivered its frames when slower than the ticks (a
+    /// recording then keeps every one of them, so its distinct capture times show it on average, a camera slowed in dim light or set below
+    /// 30 fps by a format whose ranges leave out 30 included), else the rate the recorder sets (`CameraFormat.frameInterval`),
+    /// as a recording keeps only the frames its ticks show.
+    public static func cameraFrameInterval(times: [Double], format: CameraFormat) -> Double {
+        let distinct = Set(times)
+        guard distinct.count > 1, let first = distinct.min(), let last = distinct.max() else { return format.frameInterval }
+        let delivered = (last - first) / Double(distinct.count - 1)
+        return delivered > 1.1 * frameDuration ? delivered : format.frameInterval
+    }
+
     /// A camera's saved picture delay: its flashes' halfway delay (see `halfwayCrossing`), measured to halfway between
-    /// a frame and the one before, plus half its frame interval, as a recording shows a flash from the frame after.
-    public static func pictureDelay(halfwayDelay: Double, of format: CameraFormat) -> Double {
-        halfwayDelay + format.frameInterval / 2
+    /// a frame and the one before, plus half its frame interval (`cameraFrameInterval(times:format:)`), as a recording shows a flash from the frame after.
+    public static func pictureDelay(halfwayDelay: Double, frameInterval: Double) -> Double {
+        halfwayDelay + frameInterval / 2
     }
 
     /// Whether a value is kept: `signalsNeeded` agreeing, not `ambiguous`, its delay within `range`.

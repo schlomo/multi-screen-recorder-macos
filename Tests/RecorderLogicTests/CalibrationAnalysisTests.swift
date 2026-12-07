@@ -368,6 +368,26 @@ import Testing
         #expect(CalibrationAnalysis.halfwayCrossing(times: dropped, lumas: [0.2, 0.2, 0.2, 0.3, 1.0], at: 4, level: 0.6) == dropped[4])
     }
 
+    /// The half frame in a saved picture delay: a camera slower than the ticks, all of whose frames a recording keeps,
+    /// by its capture times, whatever its format says (set to 25 by ranges leaving out 30, slowed to 15 in dim light);
+    /// one at the ticks' rate or faster, of which a recording keeps only the frames on its ticks, by its format's rate.
+    @Test func theSavedPictureDelayAddsHalfTheCamerasOwnFrameInterval() {
+        func format(_ rates: ClosedRange<Double>) -> CameraFormat {
+            CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: rates.upperBound, minFramesPerSecond: rates.lowerBound)
+        }
+        /// The capture times a recording keeps of a camera delivering `rate` frames a second: each tick's newest frame.
+        func kept(_ rate: Double) -> [Double] { (0..<60).map { tick in (Double(tick) / 30 * rate).rounded(.down) / rate } }
+        func interval(_ rate: Double, _ rates: ClosedRange<Double>) -> Double {
+            CalibrationAnalysis.cameraFrameInterval(times: kept(rate), format: format(rates))
+        }
+        #expect(abs(interval(25, 15...60) - 1.0 / 25) < 1e-9, "set to 25 by ranges 15 to 25 and 50 to 60")
+        #expect(abs(interval(15, 5...30) - 1.0 / 15) < 1e-9, "slowed in dim light")
+        #expect(abs(interval(30, 5...30) - 1.0 / 30) < 1e-9)
+        #expect(abs(interval(60, 60...60) - 1.0 / 60) < 1e-9, "its file keeps every other frame")
+        #expect(abs(interval(50, 50...60) - 1.0 / 50) < 1e-9)
+        #expect(CalibrationAnalysis.pictureDelay(halfwayDelay: 0.1, frameInterval: 1.0 / 25) == 0.1 + 0.02)
+    }
+
     @Test func aSlowCamerasRepeatedFramesDoNotNarrowItsGapLimit() {
         let interval = 1.0 / 15
         let times = (0..<12).map { 1.0 + Double($0 / 2) * interval }

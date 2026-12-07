@@ -622,9 +622,11 @@ How much later a camera's picture arrives than the host clock says it
 was captured, in seconds, measured by a calibration run for a camera in
 the format it is recorded in: the median of its flashes' halfway delays
 (each flash timed where the brightness crossed halfway up, between a
-frame and the one before) plus half its frame interval (one over the
-frame rate the recorder sets for that format: 30 fps where the format
-allows it, otherwise its rate closest to 30), so its flashes land on
+frame and the one before) plus half its frame interval (as it
+delivered its frames in the run when slower than the 30 fps ticks,
+otherwise one over the frame rate the recorder sets for that format:
+30 fps where the format allows it, otherwise its rate closest to 30),
+so its flashes land on
 their sound on average. The 0 to 400 ms a calibration run keeps applies
 to that saved value. Measured against the screen files' flashes: the
 screens, whose frames the host clock stamps, show a flash a frame or two
@@ -1051,10 +1053,21 @@ failed; at most 2, each judged like any run
 ## Extra recording
 
 A recording `calibration` makes again, with the same calibration, when
-its recording's click line-up was skipped on the rig's evidence during
-or just before it (the relay's sounds' delays apart, a shifted click
-with `rigMoved`, or the marks before it not heard alike) and nothing
-else failed; at most 2, each judged in full ([design/vm-test-devices.md](design/vm-test-devices.md)).
+its recording's click line-up or played clicks were skipped on the
+rig's evidence during or just before it (the relay's sounds' delays
+apart, a shifted click with `rigMoved`, or, for the click line-up only,
+the marks before it not heard alike) and nothing else failed; at most
+2, each judged in full ([design/vm-test-devices.md](design/vm-test-devices.md)).
+
+## Played clicks
+
+The VM check of the recording after `calibration` that judges each
+click in the loopback device's file against the time the flash helper
+played it, within half a frame either way, the file placed by its
+`started` and `start` in `recording.json` (not its timecode, which
+rounds the start to a frame); skipped on the rig's evidence like the
+click line-up, except that marks not heard alike do not skip it, as it
+needs no tap offset ([design/vm-test-devices.md](design/vm-test-devices.md)).
 
 ## Not run
 
