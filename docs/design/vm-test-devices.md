@@ -49,8 +49,8 @@ camera and no microphone of its own, SIP off for the camera extension
      │
      │  helpers, each a process of its own (the tap leaves the driver's own sound out)
      │    ├── marks: 4 clicks at known output times → the tap offset, every run
-     │    └── flash helper: flashes + clicks for the lip-sync check of the
-     │        recording that follows `calibration`
+     │    └── flash helper: flashes + clicks for the recording that
+     │        follows `calibration` (its played clicks, lip sync reported)
 ```
 
 - **The test camera** is a Core Media I/O camera extension
@@ -66,7 +66,8 @@ camera and no microphone of its own, SIP off for the camera extension
   **the test microphone**, the relay delay later (80 to 600 ms from the
   seed), with a microphone effect: clean, noise, a low level, silence.
 - **The marks** give the tap offset; **the flash helper** flashes and
-  clicks in step for the recording after `calibration`.
+  clicks in step for the recording after `calibration`, and tells when
+  it played each click.
 
 ## The truths, and what they lean on
 
@@ -97,6 +98,15 @@ which jump in one frame, the halfway crossing calibration uses gives
 the same middle; whether it places a real camera's partly exposed frame
 right, the VM cannot tell: that is the owner's live batches' (decisions
 log, 2026-12-05).
+
+**The saved picture delay carries half a frame.** Since the centered
+lip sync (the owner's ruling, 2026-12-06; calibration.md), a
+calibration run saves the camera's halfway delay plus half its frame
+interval, so its flashes land on the tick nearest them. A calibration
+run's saved value is judged against the truth (picture against
+picture) plus half the feed's frame interval (1/60 s,
+`TestCameraFeed.frameInterval`), within one frame either way
+(`CalibrationJudge.camera`).
 
 The truth does trust the recorder's files: where the camera file and
 the screen file put their frames and, in a calibration run, the capture
@@ -154,22 +164,28 @@ audio delay is true: nothing in the VM can judge that. The camera file
 is judged by the feed's stamps, every flash on its own: each flash whose
 feed frame lies within the file's frame counters (the feed runs before
 and after the recording), less its stamp and the picture delay, must
-lie from 1 ms early to one frame late (a frame shows from the first
-tick at or after it), at least `lineUpLeast` (3) of them. The screen
+lie within half a frame and 1 ms either way (`cameraPlacementTolerance`:
+a frame shows at the tick nearest it, and the saved picture delay
+carries the camera's half frame), at least `lineUpLeast` (3) of them. The screen
 file is judged by bound 2 on the flashes the feed saw while it
 recorded, and fails when fewer than half of those are in it. The test camera's flashes against
 the screen file's are only reported: the screen file's lag moves by up
 to a frame from flash to flash, on the owner's Mac as in the VM
-(appendix C, 25), so neither file is judged against the other. **Lip sync**: the
-test camera's flashes less the test microphone's clicks must lie within
-a frame above and a frame plus the screenshots' spacing below the
-physical offset (the feed's first sight of a flash can only be late):
-the feed's first screenshot showing each flash less when its click
-played. With a spacing above 0.1 s (`lipSyncSpacingLimit`, measured 68
-to 78 ms) it is not judged, and counts toward "too few judged".
-Around each flashing click (50 ms before to 150 ms after) the feed
-takes screenshots back to back, elsewhere one per feed frame. No recorder
-file times either side.
+(appendix C, 25), so neither file is judged against the other. **The
+played clicks**: each click in the test microphone's file, the file
+placed by `recording.json`'s `started` plus its `start` (not its
+timecode, which rounds the start to a frame: −12.0 to +14.3 ms seen),
+must lie within half a frame and 1 ms either way of when the flash
+helper played it, at least `lineUpLeast` of them (`PlayedClicks`): the
+saved audio input delay takes the relay delay and the tap offset out.
+**Lip sync** is reported, not judged (the owner's ruling, 2026-12-06):
+the test camera's flashes less the test microphone's clicks (the
+recording's offset), beside the physical offset, the feed's first
+screenshot showing each flash less when its click played, and their
+difference. Each file is judged against the rig's own records instead.
+The feed takes one screenshot per feed frame, so its first sight comes
+up to a frame after the light: expect the recording's offset about half
+a frame below the physical one.
 
 ## The fuzz: seeds, scene effects, microphone effects
 
@@ -177,7 +193,7 @@ The property: **every value is right within a frame, or refused; never
 wrong.**
 
 - A camera's value is right within one frame of a 30 fps camera
-  (1/30 s); a microphone's within half a frame (1/60 s), each plus
+  (1/30 s) of its truth plus half a feed frame; a microphone's within half a frame (1/60 s), each plus
   1 ms for rounding (`CalibrationJudge`, `EndToEndValues`).
 - A value not saved is refused. That is allowed in the fuzz, as the
   recorder is meant to refuse what it cannot measure well, except in
@@ -213,7 +229,7 @@ delay is 0.25 to 0.6 s, beyond the system audio delay's reach.
 **A shifted click in the recording is skipped only with the rig's evidence.**
 The relay runs during the recording too. Its sounds' delays lying more
 than half a frame apart during the recording (counted from its start,
-not the marks before or after it) skip the click line-up and lip sync as the
+not the marks before or after it) skip the click line-up and the played clicks as the
 rig's, as in a calibration run. A click of the system audio file that moved apart from
 the others (`movedApart`) is the rig's too when the tap offset the marks
 measured after the recording differs from the one before by more than
@@ -240,7 +256,7 @@ and hears them, before `msr calibrate` starts (a failure until
 against a recorder that played no tone would be the recorder's own file,
 and "the rig's" needs the rig's own evidence); nor when something
 already failed. If the last run is
-still skipped, the recording's click line-up and lip sync stay unjudged
+still skipped, the recording's click line-up and played clicks stay unjudged
 and the scenario fails as too few judged. No check is dropped and every
 extra run is judged, but a scenario red only for a rig-skipped last
 microphone can now go green on an extra run. The fuzz makes no extra runs.
@@ -248,13 +264,13 @@ microphone can now go green on an extra run. The fuzz makes no extra runs.
 **Rig-skipped recording, extra recordings.** In `calibration`, when the
 recording's click line-up was skipped on the rig's own evidence during
 or just before it (the relay's sounds' delays more than half a frame
-apart or a shifted click with `rigMoved`, which skip lip sync too; or
-the marks before it not heard alike, which skip lip sync too only when
-the relay's delays also varied, as lip sync needs no tap offset;
+apart or a shifted click with `rigMoved`, which skip the played clicks too; or
+the marks before it not heard alike, which skip the played clicks too only when
+the relay's delays also varied, as the played clicks need no tap offset;
 `RecordingRigSkip`, tested; a missing audio file or a system audio file
 without audio, the recorder's, or a flash helper without output, the rig's,
-fails the click line-up first, never a skip, and lip sync then is
-judged unless the last run's skip or a varied relay delay skips it),
+fails the click line-up first, never a skip, and the played clicks then are
+judged unless the last run's skip or a varied relay delay skips them),
 and their too-few-judged
 failures are all that failed, up to 2 extra recordings are made with the
 same calibration (`EndToEndValues.extraRecordings`,
@@ -274,7 +290,7 @@ failed on its own reason (a relay that copied no sound, no picture
 delay truth, a missing or silent audio file) is a failure, never a
 skip; with nothing skipped the line ends `none skipped`. At least:
 every camera run; 4 of 6 test-microphone runs in the fuzz, 1 of its 2 to 4 in
-`calibration`; the recording's click line-up and lip sync once each.
+`calibration`; the recording's click line-up and played clicks once each.
 
 ## The proof: faults that must turn the tests red
 
@@ -287,10 +303,10 @@ into scratch builds of the recorder, one at a time, and run with seed 11
 | a: camera measured against the aimed times | red | red | camera wrong (not re-run since capture times) |
 | b: picture delay +2 frames | red | red | every camera wrong |
 | c: audio input delay +1 frame | red | red | every microphone wrong |
-| d: picture delay not applied | red | (records nothing) | the recording's line-up and lip sync (at 7df09c9, when the camera's line-up against the screen was judged; not re-run since it is only reported) |
+| d: picture delay not applied | red | (records nothing) | the per-flash placement check of the recording, unit-tested (at 7df09c9 the camera's line-up against the screen and lip sync, both only reported since; not re-run) |
 | e: camera frames 2 ticks late | red | red (on the ticks) | bound 1 alone, on the ticks; not re-run since capture times, where only the per-flash placement check of the recording after `calibration` can catch it, so `calibration-fuzz` no longer would |
 | f: system audio delay's sign flipped | red | — | the click line-up (not re-run since capture times: with the system audio delay near 0, a flipped sign may stay within the line-up's 17.7 ms) |
-| g: audio input delay applied twice | red | — | lip sync |
+| g: audio input delay applied twice | red | — | the played clicks, unit-tested (lip sync until 2026-12-06, reported since; not re-run) |
 
 ## How to run it
 
@@ -364,8 +380,8 @@ than the recorder; its messages call that "the rig's":
 - **`calibration run 1: the rig's: the audio relay's tap did not hear
   its marks alike (marks-1.out), so no microphone is judged`.** No tap
   offset, no truth. Again load; a skip: in the last run it gets an
-  extra run, before the recording an extra recording (lip sync still
-  judged). In `calibration-fuzz` too it is a skip (a failure until
+  extra run, before the recording an extra recording (the played
+  clicks still judged). In `calibration-fuzz` too it is a skip (a failure until
   2026-12-06), the too-few-judged count its guard.
 - **`the audio relay heard N sounds and copied M during the
   recording`** tells a VM that played nothing from a recording that
@@ -558,10 +574,6 @@ the protocol number.
     `FlashTrail`; `flashesSeenHostTimes` on the host clock, as the
     flash helper tells its tone), `flashFeedFrames` (the feed frames
     that first showed each), their stamps, and `screenshotTimes`.
-  - `screenshotsDense(around:)`: back to back from 50 ms before to
-    150 ms after each given click (`ScreenshotPace`,
-    `lipSyncDenseBefore`, `lipSyncDenseAfter`), one per feed frame elsewhere;
-    the driver gives the clicks the flash helper flashes at.
   - Troubles: stall, hold back, turn, vanish, another app taking the
     camera over.
 - `TestCameraDevice.swift`: finds the devices through Core Media I/O,
@@ -600,23 +612,26 @@ the protocol number.
     `placements`), judge, check `AudioShift` (a slip alone no longer sets the
     microphone aside, since 2026-12-06), and log. When the relay's sounds
     vary, each sound's onset and delay is logged.
-  - The line-up and lip-sync checks of the recording after
-    `calibration`.
+  - The line-up and played-clicks checks of the recording after
+    `calibration`, and the lip sync it reports.
 - `CalibrationScenarios.swift`, the recording's checks: the system
   audio's original clicks without the relay's copies
   (`systemOriginals`), the click line-up less the tap offset and the
-  saved system audio delay, lip sync, and their judged counts.
+  saved system audio delay, the played clicks (`playedClickTimes`, the
+  file placed by `started` and its `start`), their judged counts, and
+  lip sync, reported (`reportLipSync`).
 - `Driver.swift`: runs the relay through the recording after
   `calibration`, measures `marks-recording` before and
   `marks-recording-after` after it (a failing helper there is logged and
   is no rig evidence and fails the scenario), logs `the audio relay heard N sounds and
   copied M during the recording`, the relay's slips during the recording
   only (`resetSlips` at its start), its sounds' delay spread and the tap
-  offset after, and gives the feed the flashing clicks.
+  offset after.
 - `CalibrationScenarios.swift` also: `lineUpFailures` checks the
   recording's camera file by `placementFailure`, every flash within the
-  file's frame counters, at least `lineUpLeast` (−1 ms to
-  `cameraCalibrationTolerance` after the picture delay), and its screen
+  file's frame counters, at least `lineUpLeast` (within
+  `cameraPlacementTolerance`, half a frame and 1 ms, either way of the
+  stamp less the picture delay), and its screen
   file by `screenFileFailure` (bound 2 on the flashes the feed saw while
   it recorded; none seen is the rig's), in the calibration runs too, and
   reports the camera against the screen;
@@ -655,12 +670,11 @@ the protocol number.
   checks of one kind, and the `too few judged` failure.
 - `LipSync.swift`: `FlashHelperOutput`; `physicalOffset(seen:toneStart:)`
   = median of the feed's first sight of each flash − the click played
-  at or before it; `holds` one-sided: the recording's offset at most
-  `cameraCalibrationTolerance` above the physical one and at most that
-  plus the spacing below it (the feed's first sight is only ever late);
-  `judgeable` (spacing at most `lipSyncSpacingLimit`, 0.1 s);
-  `ScreenshotPace` (`isDense`, `spacing`: the widest gap
-  between screenshots around the clicks).
+  at or before it, reported only; `ScreenshotPace` (`next`, `ask`,
+  `lead`: one screenshot per feed frame; `rate` for the run log).
+- `PlayedClicks.swift`: `PlayedClicks.failure`, each click heard against
+  the nearest played one within half a second, every one within
+  `microphoneCalibrationTolerance` either way, at least `lineUpLeast`.
 - `HostBusy.swift`: `load` (above `hostLoadLimit`, 6) and `audio` (more
   than `probeSlipLimit`, 1, slips); `RunTally.notRun` and its verdict
   `N of M scenarios not run: host busy` (exit 3 only when nothing
@@ -786,6 +800,12 @@ entitlements.
 - **Screenshots back to back around every click.** The system audio's
   clicks moved by up to +173 ms; only around the flashing clicks
   (482fb03).
+- **Screenshots back to back around the flashing clicks, and lip sync
+  judged on them.** Dropped 2026-12-06 (the owner's ruling): each file
+  is judged against the rig's own records (the camera's flashes against
+  the feed's stamps, the test microphone's clicks against when they
+  played), lip sync is reported, and the feed takes one screenshot per
+  feed frame everywhere.
 - **A recorded-run relay delay under 0.25 s.** Its copy fell within the
   system audio delay's reach and was saved as that delay (9f1ee02).
 - **Calling a run `not run` after it started** because load rose: it

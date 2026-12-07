@@ -1,21 +1,21 @@
 import Foundation
 
-/// Which of the click line-up and lip sync of the recording after `calibration` are skipped as the rig's, and why
+/// Which of the click line-up and the played clicks (`PlayedClicks`) of the recording after `calibration` are skipped as the rig's, and why
 /// (docs/design/vm-test-devices.md, "Rig-skipped recording, extra recordings"). A missing audio file or a system audio
 /// file without audio (the recorder's) or of the flash helper's output fails the click line-up first, never a skip.
 public struct RecordingRigSkip: Equatable, Sendable {
     /// Why the click line-up is not judged; nil when judged.
     public var clickLineUp: String?
-    /// Why lip sync is not judged; nil when judged.
-    public var lipSync: String?
+    /// Why the played clicks are not judged; nil when judged.
+    public var playedClicks: String?
     /// The evidence is the recording's own, which an extra recording may cure, not the last calibration run's.
     public var byTheRecording: Bool
     /// The fault the click line-up fails on, neither judged nor skipped; nil when none.
     public var failure: String?
 
-    public init(clickLineUp: String?, lipSync: String?, byTheRecording: Bool, failure: String? = nil) {
+    public init(clickLineUp: String?, playedClicks: String?, byTheRecording: Bool, failure: String? = nil) {
         self.clickLineUp = clickLineUp
-        self.lipSync = lipSync
+        self.playedClicks = playedClicks
         self.byTheRecording = byTheRecording
         self.failure = failure
     }
@@ -33,25 +33,25 @@ public struct RecordingRigSkip: Equatable, Sendable {
             $0 > AudioShift.limit ? String(format: "the relay's sounds' delays varied %.1f ms during the recording", $0 * 1000) : nil
         }
         if let fault {
-            return RecordingRigSkip(clickLineUp: nil, lipSync: lastRunSkipped.map(lastRunReason) ?? varied, byTheRecording: false,
+            return RecordingRigSkip(clickLineUp: nil, playedClicks: lastRunSkipped.map(lastRunReason) ?? varied, byTheRecording: false,
                                     failure: fault)
         }
         if let lastRunSkipped {
             let why = lastRunReason(lastRunSkipped)
-            return RecordingRigSkip(clickLineUp: why, lipSync: why, byTheRecording: false)
+            return RecordingRigSkip(clickLineUp: why, playedClicks: why, byTheRecording: false)
         }
         if let varied {
-            return RecordingRigSkip(clickLineUp: varied, lipSync: varied, byTheRecording: true)
+            return RecordingRigSkip(clickLineUp: varied, playedClicks: varied, byTheRecording: true)
         }
-        // Only the click line-up needs the tap offset the marks measure.
+        // Only the click line-up needs the tap offset the marks measure; the played clicks need none.
         if !marksHeard {
-            return RecordingRigSkip(clickLineUp: "the audio relay's tap did not hear its marks alike (marks-recording.out)", lipSync: nil,
+            return RecordingRigSkip(clickLineUp: "the audio relay's tap did not hear its marks alike (marks-recording.out)", playedClicks: nil,
                                       byTheRecording: true)
         }
         if let movedClick, rigMoved {
             let why = "the VM's audio shifted during the recording (\(movedClick); the relay's stamps or the tap offset moved too)"
-            return RecordingRigSkip(clickLineUp: why, lipSync: why, byTheRecording: true)
+            return RecordingRigSkip(clickLineUp: why, playedClicks: why, byTheRecording: true)
         }
-        return RecordingRigSkip(clickLineUp: nil, lipSync: nil, byTheRecording: false)
+        return RecordingRigSkip(clickLineUp: nil, playedClicks: nil, byTheRecording: false)
     }
 }

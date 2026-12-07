@@ -42,8 +42,10 @@ with itself. These tests are built so that neither can happen:
   the recorder's calibration. So a run can say "saved 0.2101 s, the
   truth is 0.1667 s: wrong" ([vm-test-devices.md](vm-test-devices.md)).
 - **Each file is judged against that truth, never against another
-  recorded file.** Every flash in the camera file must sit within one
-  frame of where the test sent it. Comparing two recorded files would
+  recorded file.** Every flash in the camera file must sit within half
+  a frame of where the test sent it, every click in the test
+  microphone's file within half a frame of when the test played it;
+  lip sync, which compares two recorded files, is only reported. Comparing two recorded files would
   hide a fault both share and blame one for the other's noise.
 - **The checks were shown to fail.** Faults were planted in the
   recorder one at a time (a delay not applied, frames two ticks late,
@@ -350,7 +352,7 @@ The named scenarios, each about 10 to 25 s of recording:
 | `camera-portrait` | the test camera held portrait from the start, turned to landscape at 5 s | the first file portrait (720 × 1280: the recorder turns a camera boxed at its start, D76), `camera orientation changed`, then a landscape file |
 | `camera-stall` | the feed sends nothing for 3 s at 4 s, for 12 s at 10 s | `camera stalled` and `camera stall ended` for the short stall; `camera stalled`, `camera stream failed` and a new file after the long one; these failure events expected, any other fails |
 | `camera-taken-over` | at 4 s another app (the driver) opens the test camera in portrait | `camera frame size changed` and a new file of the turned size |
-| `calibration` | two to four runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, all clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; every flash in the test camera's file, while it recorded, where the feed stamped it less the picture delay (1 ms early to one frame late), the screen file's flashes near the feed's screenshots, the camera against the screen only reported; the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode |
+| `calibration` | two to four runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, all clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; every flash in the test camera's file, while it recorded, where the feed stamped it less the picture delay (within half a frame either way), the screen file's flashes near the feed's screenshots, the camera against the screen only reported; the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode; each click in BlackHole's, placed by `started` and its `start`, within half a frame of when the flash helper played it; lip sync only reported |
 | `calibration-fuzz` | a clean run and `EndToEndValues.calibrationFuzzRuns` (5) more, each with a scene effect and a microphone effect, the next kind each run from a drawn start; no recording | each saved value right or refused, never wrong, and a refusal of the clean first run fails too; the run log counts right, refused and wrong per effect |
 
 The tone scenarios record only BlackHole, made the default microphone
@@ -424,21 +426,25 @@ again. Without `--seed` it is drawn at random. The ranges are data in
 
 Each judges what `msr calibrate` saved in the calibration file against
 the truth, only from outside (the decision above): a value within one
-frame of a 30 fps camera (picture delay) or half of one (audio input
-delay), each plus a millisecond for rounding, is right; none saved is
+frame of a 30 fps camera (picture delay, against its truth plus half a
+feed frame, the half frame the saved value carries) or half of one
+(audio input delay), each plus a millisecond for rounding, is right; none saved is
 refused; any other is wrong and fails the scenario (`CalibrationJudge`);
 in `calibration` a refusal fails too. Only while nothing has failed and the last run's microphone is skipped on the rig's evidence (`RigSkip`), up to 2 extra runs are made before the recording (`EndToEndValues.extraCalibrationRuns`); when the recording's click line-up was skipped on the rig's evidence and nothing else failed, up to 2 extra recordings (`EndToEndValues.extraRecordings`; both in [vm-test-devices.md](vm-test-devices.md)). In `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) fails. The truths and their bounds, the
-scene and microphone effects, the flash helper and the lip-sync check
-are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
+scene and microphone effects, the flash helper, the played clicks and
+lip sync are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
 the history of how they were found. The recording that follows
 `calibration` checks the line-up in its files too: every flash in the
-test camera's file against where the feed stamped it, the screen file
+test camera's file against where the feed stamped it, within half a
+frame either way, the screen file
 against the feed's screenshots (the camera against the screen only
 reported), the test microphone's
 clicks against the system audio's less the tap offset and the saved
 system audio delay within half a frame, each file carrying the value the
-last run saved, and lip sync
-by the feed's first sight of each flash; its last run draws delays of
+last run saved, and each of the test microphone's clicks against when
+the flash helper played it, within half a frame, the file placed by
+`started` and its `start`; lip sync, against the feed's first sight of
+each flash, is reported, not judged; its last run draws delays of
 at least 3 frames, so a delay not applied shows. A check the test devices could
 not judge is skipped, and too few judged fails the scenario (`too few
 judged: …`, `EndToEndValues.leastJudged`). Each run deletes

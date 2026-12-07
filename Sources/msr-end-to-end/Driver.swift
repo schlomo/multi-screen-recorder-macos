@@ -212,16 +212,6 @@ final class Driver {
                                               standardOutput: logs.appending(path: "flash.out"), standardError: logs.appending(path: "flash.err"))
                 try restorer.started(helper, stopSignal: SIGTERM)
                 flashes = helper
-                // The feed's screenshots back to back around each flash's click, so lip sync's physical offset is precise;
-                // only those, as back to back starves the VM's audio.
-                let toneDeadline = Date().addingTimeInterval(10)
-                var toneStart: Double?
-                while toneStart == nil {
-                    toneStart = FlashHelperOutput(text: (try? String(contentsOf: logs.appending(path: "flash.out"), encoding: .utf8)) ?? "").toneStart
-                    guard toneStart != nil || Date() < toneDeadline else { throw DriverError("the flash helper told no tone start within 10 s (flash.out)") }
-                    if toneStart == nil { try interruption.sleep(until: Date().addingTimeInterval(0.05)) }
-                }
-                feed?.screenshotsDense(around: (0..<300).map { toneStart! + Double($0) * EndToEndValues.flashPeriod })
             }
 
             var environment = ProcessInfo.processInfo.environment
@@ -575,7 +565,7 @@ final class Driver {
             failures += try toneFailures(check.files, probed: probed, folder: folder)
         }
         if let calibrated {
-            failures += try lineUpFailures(check.files, folder: folder, logs: logs, calibrated: calibrated, feed: feed)
+            failures += try lineUpFailures(check.files, started: check.started, folder: folder, logs: logs, calibrated: calibrated, feed: feed)
         }
         return failures
     }

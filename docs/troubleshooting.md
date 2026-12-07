@@ -659,7 +659,7 @@ One row per entry, the error text exactly as in the entry.
 
 - **Error:** `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`;
   also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`,
-  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged` (a failure until 2026-12-06, since then a detail line `calibration run N: the rig's: …`; before the recording `the clicks of BlackHole 2ch against <file>: the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out), not judged`, lip sync still judged; the scenario's own line, when no extra recording cures it, `click line-up: too few judged: 0 of 1, at least 1, the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out)`), and detail
+  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged` (a failure until 2026-12-06, since then a detail line `calibration run N: the rig's: …`; before the recording `the clicks of BlackHole 2ch against <file>: the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out), not judged`, the played clicks still judged; the scenario's own line, when no extra recording cures it, `click line-up: too few judged: 0 of 1, at least 1, the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out)`), and detail
   lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms, the relay's stamps or the tap offset moved too), so the audio input delay (…) is not judged`.
   From e590c1c the same load shows as `microphone runs: too few judged: 0 of 2, at least 1, the rig's: run 0: …`
   and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
@@ -693,7 +693,7 @@ One row per entry, the error text exactly as in the entry.
   unnoticed: the run is not judged instead. Since 2026-12-06 a last
   calibration run skipped on the rig's evidence (marks not heard alike
   included) gets up to 2 extra runs, and a recording whose click line-up
-  was skipped on it up to 2 extra recordings (lip sync is skipped too,
+  was skipped on it up to 2 extra recordings (the played clicks are skipped too,
   unless only the marks before it were not heard alike); the run log
   says `extra run N of 2 is made before the recording` or `extra
   recording N of 2 is made`.
