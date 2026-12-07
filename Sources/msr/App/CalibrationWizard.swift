@@ -31,9 +31,9 @@ struct CalibrationWizard: View {
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             Text("""
-                Point the cameras at you or at a screen, as you would for a recording. The screens will flash white about ten \
+                Point the cameras at you or at a screen, as you would for a recording (a camera that can't see a screen: hold a white sheet of paper close in front of it, lit by the screen). The screens will flash white about ten \
                 times over 20 seconds, each time with a short beep. Please stay quiet while it runs. If a camera saw no flash, \
-                hold a sheet of white paper in front of it and calibrate again.
+                hold a white sheet of paper in front of it and calibrate again.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             if previewing && result == nil {

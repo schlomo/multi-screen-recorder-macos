@@ -314,11 +314,11 @@ extension GlobalRecordingLog {
             let outcome = try await measureTheCameraAlone()
             #expect(outcome.rows.map(\.result) == [.noSignal], "\(outcome.rows) \(outcome.details)")
             #expect(outcome.rows.first?.cells[2] == "0 of 10", "\(outcome.rows)")
-            #expect(outcome.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it")
+            #expect(outcome.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a white sheet of paper in front of it")
             #expect(outcome.calibration.cameras.isEmpty)
             #expect(outcome.details.first == "\(Self.cameraFile): no part of its picture follows the flashes", "\(outcome.details)")
             let slow = try await measureTheCameraAlone(framesPerSecond: 15)
-            #expect(slow.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a sheet of white paper in front of it; at 15 frames per second it may not calibrate")
+            #expect(slow.rows.first?.resultText == "saw no flash: turn it so it sees a screen, or hold a white sheet of paper in front of it; at 15 frames per second it may not calibrate")
         }
 
         /// The corner brightening by 3 levels for 8 frames from 0.085 s after each flash, and 4 frames into it by 8

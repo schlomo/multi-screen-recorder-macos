@@ -9,7 +9,7 @@ extension CommandLineInterface {
         static let configuration = CommandConfiguration(
             abstract: "Measure how late each camera's picture and each microphone's sound come, so recordings are lip-synced.",
             discussion: "Runs the ready check, starts recording into a throwaway folder and asks you to point each camera at a screen "
-                + "or at you and press Return (for a camera that saw no flash, hold a sheet of white paper in front of it and run it again). "
+                + "or at you and press Return (a camera that can't see a screen: hold a white sheet of paper close in front of it, lit by the screen; for a camera that saw no flash, hold a white sheet of paper in front of it and run it again). "
                 + "Then the screens flash "
                 + "white for about 20 seconds, with a calibration tone from the speaker each time. "
                 + "It prints a table of each camera, audio input and the system audio with its delay, how many signals agreed and the result. "
@@ -94,7 +94,7 @@ final class CalibrateCommandDelegate: NSObject, NSApplicationDelegate {
 /// `--unattended`), then the signals, the measurement, the save and the result; each step's lines go to `tell`.
 @MainActor
 final class CalibrateCommandSteps {
-    static let prompt = "Point the cameras at you or at a screen, as you would for a recording. Then press Return."
+    static let prompt = "Point the cameras at you or at a screen, as you would for a recording (a camera that can't see a screen: hold a white sheet of paper close in front of it, lit by the screen). Then press Return."
 
     /// `msr calibrate`'s ready check, printed before the run: `msr check`'s and the screen unlocked.
     static func readyCheck(_ facts: ReadyCheckFacts, settings: Settings, screenIsLocked: Bool) -> ReadyCheckResult {

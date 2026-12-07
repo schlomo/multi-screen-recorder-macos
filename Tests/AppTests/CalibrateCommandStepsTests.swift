@@ -51,6 +51,10 @@ import Testing
         #expect(locked.text.contains("FAIL  Screen unlocked\n      Fix: unlock it: no window shows over the lock screen"), "\(locked.text)")
     }
 
+    @Test func thePromptRecommendsAWhiteSheetOfPaperForACameraThatCannotSeeAScreen() {
+        #expect(CalibrateCommandSteps.prompt.contains("a camera that can't see a screen: hold a white sheet of paper close in front of it, lit by the screen"))
+    }
+
     @Test func theRecordingStartsThenThePromptWaitsForReturnThenTheSignalsAndTheResult() async throws {
         let calibrating = calibrating(makeSteps())
         try await wait("the prompt") { told == [CalibrateCommandSteps.prompt + "\n"] }
