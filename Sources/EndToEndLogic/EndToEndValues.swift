@@ -139,8 +139,9 @@ public enum EndToEndValues {
     public static let flashPeriod = 2.0
     public static let flashLength = 0.3
     /// A rise in a file lit longer than this, in seconds, is no flash: the flashes last 0.1 s (`msr calibrate`) or
-    /// `flashLength`; the calibration's cover lifting at its end stays lit.
-    public static let flashLongestLit = 1.0
+    /// `flashLength`; when the screens come back at a calibration run's end they stay lit for the second the recording
+    /// runs on after the last flash (`afterTheLastFlash`), so the limit lies between.
+    public static let flashLongestLit = 0.5
     /// A rise of the feed's screen capture's mean brightness (0 to 1) this large from one frame to the next is a flash.
     public static let flashSeenRise = 0.3
 

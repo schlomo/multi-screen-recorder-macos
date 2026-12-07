@@ -1600,7 +1600,10 @@ finalizes its file, and only then stops its source, for at most `RecorderValues.
 source whose teardown hangs (ScreenCaptureKit's stop took 15 s inside replayd in a VM) cannot hold back a file's
 finalization, and a stop past the bound is told in a detail line (`did not stop within`, see the
 [troubleshooting log](../troubleshooting.md#an-audio-sources-stop-hangs-at-stop)) and goes on. The sources deliver no
-buffer during their stop (both sources drop their delivery callback first), so nothing is lost by this order.
+buffer during their stop (both sources drop their delivery callback first), so nothing is lost by this order. A
+capture that ends by itself (a lost device) likewise finalizes its file first and stops its source within the same
+bound before it reports its end. Known limit: a screen's or a camera's stop is not bounded; a hanging screen teardown
+holds back every file's finalization at Stop, audio included (the backlog).
 A file still being written at Stop whose audio ends before the stop
 moment is padded with silence up to it, so it ends there too, in chunks
 of at most 1 s (`RecorderValues.stopPaddingChunk`, *data*), when its audio

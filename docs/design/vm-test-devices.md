@@ -81,9 +81,11 @@ where the camera showed the flash. The truth is the median, over the
 flashes, of that time less the screen file's flash before it, both on
 the recording's time. A screen file's flash is a rise of its brightness
 through the middle between its darkest and brightest frame, not one
-still lit `flashLongestLit` (1 s) later: the calibration's cover lifting
-at its end is no flash, and counted it moved the median by a frame
-(`calibration-fuzz` on ea058f0, the lit scene). It reads frame counters and brightness from the
+lit for more than `flashLongestLit` (0.5 s, counted in the file's
+frames): the screens coming back at a calibration run's end, lit for
+about the second the recording runs on, are no flash; counted, they
+moved the median by a frame (`calibration-fuzz` on ea058f0, the lit
+scene). It reads frame counters and brightness from the
 decoded files with ffmpeg and uses no rule of the recorder. A scene
 effect cannot fool it: the frame counter does not care what the
 picture looks like.
@@ -624,8 +626,9 @@ the protocol number.
 - `CalibrationScenarios.swift`, the recording's checks: the system
   audio's original clicks without the relay's copies
   (`systemOriginals`), the click line-up less the tap offset and the
-  saved system audio delay, the played clicks (`playedClickTimes`, the
-  file placed by `started` and its `start`), their judged counts, and
+  saved system audio delay, the played clicks (`PlayedClicks`, against
+  every second from the tone's start, the file placed by `started` and
+  its `start`), their judged counts, and
   lip sync, reported (`reportLipSync`).
 - `Driver.swift`: runs the relay through the recording after
   `calibration`, measures `marks-recording` before and

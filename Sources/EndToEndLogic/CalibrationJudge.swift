@@ -56,24 +56,26 @@ public struct CalibrationTally: Sendable, Equatable {
 /// brightest frame.
 public enum FlashOnsets {
     public static func onsets(brightness: [Double], times: [Double]) -> [Double] {
-        risingFrames(brightness: brightness, times: times).map { times[$0] }
+        risingFrames(brightness: brightness).map { times[$0] }
     }
 
     /// A camera's flashes on its frames' capture times: each halfway between the capture of the frame before the rise
     /// and the frame risen, as the flash came between them.
     public static func betweenFrames(brightness: [Double], times: [Double]) -> [Double] {
-        risingFrames(brightness: brightness, times: times).map { PictureDelayTruth.between(times, before: $0) }
+        risingFrames(brightness: brightness).map { PictureDelayTruth.between(times, before: $0) }
     }
 
-    /// The frames whose brightness rises through the middle, but for a rise still lit `flashLongestLit` after it.
-    static func risingFrames(brightness: [Double], times: [Double]) -> [Int] {
+    /// The frames whose brightness rises through the middle, but for a rise lit longer than `flashLongestLit`, counted in
+    /// the file's frames, one per tick (capture times would read a still screen's held frame as not lit at all).
+    static func risingFrames(brightness: [Double]) -> [Int] {
         guard let low = brightness.min(), let high = brightness.max(), high - low >= EndToEndValues.flashSeenRise else { return [] }
         let middle = (low + high) / 2
+        let longestLitFrames = Int((EndToEndValues.flashLongestLit * Double(TestCameraProtocol.framesPerSecond)).rounded())
         return zip(brightness, brightness.dropFirst()).enumerated().compactMap { index, pair in
             guard pair.0 < middle && pair.1 >= middle else { return nil }
             let rise = index + 1
-            let stillLit = times.indices.dropFirst(rise).prefix { brightness[$0] >= middle }.last
-            return stillLit.map { times[$0] - times[rise] > EndToEndValues.flashLongestLit } == true ? nil : rise
+            let lit = brightness[rise...].prefix { $0 >= middle }.count
+            return lit > longestLitFrames ? nil : rise
         }
     }
 }

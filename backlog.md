@@ -12,15 +12,14 @@ first. Built since 2026-12-05: centered lip sync (each tick shows the
 frame nearest it, a camera's saved picture delay holds half its frame
 interval), the VM rig judging each file against its own records,
 played clicks, every camera running on at Stop to the last tick's
-middle, the rig's truth ignoring the cover lift; top-tier review of
-8695541..ea058f0 fixed. In flight: the system audio file finalized at
-Stop before the source's teardown (branch
-`camera-calibration-stop-audio`). Next, in order: merge it and review
-the delta; two VM runs green in a row on the head, every recording
-kept for the owner; the acceptance proof on the owner's Mac with the
-owner present, each with a go-ahead: `msr calibrate` (rewrites the
-owner's calibration file, values about 17 ms higher at 30 fps), a
-flash-helper recording, a clap test; the one unmarked commit for CI;
+middle, the rig's truth ignoring the screens coming back at a run's
+end; top-tier review of 8695541..ea058f0 fixed; the audio files
+finalized at Stop before the source's teardown, bounded; the delta
+review of ea058f0..1d5a5f5 fixed. Real devices, 2026-12-07 10:55
+(Europe/Berlin), 1d5a5f5: `msr calibrate` BRIO 45 ms, Osmo 144 ms, 10
+of 10 each; a flash-helper recording analysed. Next, in order: two VM
+runs green in a row on the head, every recording kept for the owner;
+a clap test on the owner's Mac with the owner present; the one unmarked commit for CI;
 the PR description rewritten (stale: it names 599afc4 and judged lip
 sync); then ready. Parked in a local stash, not to build: averaging a
 camera's agreeing flashes (reversed the same day). Still open, designs
@@ -675,6 +674,15 @@ Still open from D34: what AGC does and whether it is on in auto mode;
    delivers and the calibration run uses that. Also: a camera at 40 fps
    lands 6.7 ms early on average (`CenteredLipSyncTests`, 50 and 60 fps
    proven).
+
+60. **A screen's or a camera's stop bounded at Stop** (PR #37's delta
+   review, 2026-12-07): audio files are finalized before their
+   source's teardown, bounded (a VM's replayd took 15 s), but a video
+   file's feed awaits its stream's stop unbounded before finishing
+   (`VideoFileFeed`), a screen's being the same ScreenCaptureKit
+   `stopCapture()`, and audio is stopped only after screens and
+   cameras: a hanging screen teardown holds back every file at Stop.
+   Wanted: the same order and bound for video files.
 
 ## Deliberately deferred
 

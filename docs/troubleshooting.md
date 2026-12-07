@@ -783,11 +783,13 @@ One row per entry, the error text exactly as in the entry.
   capture finalized its file only after the source's stop returned, so
   `System.mov` stayed unfinalized for those 15 s, and a kill or logout
   then lost it.
-- **Fix:** `AudioCapture.stop` finalizes the file first and then stops
-  the source for at most `RecorderValues.audioSourceStopBound`; past it,
-  it tells this line and returns, the teardown finishing on its own. The
-  line is not a fault of the recording: the file is finalized.
-- **Verify:** `scripts/test --filter aSourceWhoseStopHangs` passes.
+- **Fix:** `AudioCapture.stop`, and a capture ending by itself, finalize
+  the file first and then stop the source for at most
+  `RecorderValues.audioSourceStopBound`; past it, this line is told and
+  the teardown finishes on its own. The line is not a fault of the
+  recording: the file is finalized. Not covered: a screen's or a
+  camera's stop, still unbounded (the backlog).
+- **Verify:** `scripts/test --filter 'aSourceWhoseStopHangs|theFileIsFinalizedBeforeTheSourceIsStopped|aCaptureEndingByItselfSaysSo'` passes.
   UNVERIFIED in a VM: the end-to-end run was not repeated.
 - **Observed:** 2026-12-07, VM end-to-end run (macOS version not
   recorded here); open (Apple's hang itself is not fixed).

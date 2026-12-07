@@ -353,6 +353,11 @@ final class AudioCapture: @unchecked Sendable {
         }
         for task in tasks { await task.value }
         // The file is safe; the source's teardown may hang and finish later on its own.
+        await stopSource()
+    }
+
+    /// Stops the source, waiting at most `sourceStopBound`: past it, says so and goes on without it.
+    private func stopSource() async {
         let source = source
         if await !Self.returns(within: sourceStopBound, { await source.stop() }) {
             RecorderLog.detail("\(name) did not stop within \(sourceStopBound); its file is finalized, the stop goes on without it", category: "recorder")
@@ -382,8 +387,8 @@ final class AudioCapture: @unchecked Sendable {
         let tasks = finishing
         let reports = reports
         Task {
-            await self.source.stop()
             for task in tasks { await task.value }
+            await self.stopSource()
             reports.ended(reason)
         }
     }

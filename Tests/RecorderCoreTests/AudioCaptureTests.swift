@@ -275,6 +275,32 @@ import Testing
         #expect(reported.ended.first?.file.state == .finalized)
     }
 
+    /// The file is finalized before the source is stopped, not after a bounded wait for it: with a bound far longer
+    /// than the test, the file is finalized while the capture's stop still waits for the source.
+    @Test func theFileIsFinalizedBeforeTheSourceIsStopped() async throws {
+        let capture = capture(sourceStopBound: .seconds(60))
+        for index in 0..<3 { source.send(try buffer(at: time(ofBuffer: index))) }
+        source.hangsAtStop()
+        let stopped = Task { await capture.stop() }
+        for _ in 0..<500 where writer.endPosition == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(writer.endPosition == .some(3 * Int64(samplesPerBuffer)))
+        #expect(reported.ended.first?.file.state == .finalized)
+        source.releaseStop()
+        await stopped.value
+    }
+
+    /// A capture that ends by itself (a lost device) whose source's stop hangs still says it ended, after the bound.
+    @Test func aCaptureEndingByItselfSaysSoThoughItsSourcesStopHangs() async throws {
+        let capture = capture(sourceStopBound: .milliseconds(100))
+        source.send(try buffer(at: time(ofBuffer: 0)))
+        source.hangsAtStop()
+        source.lose(.disconnected)
+        let end = try await reported.waitForCaptureEnd()
+        source.releaseStop()
+        withExtendedLifetime(capture) {}
+        #expect(end == .disconnected)
+    }
+
     @Test func samplesTheWriterNeverTookAreNotCountedAndToldAsLost() async throws {
         let capture = capture(drainTimeout: .milliseconds(50))
         let first = buffersUntilTheFirstAppend

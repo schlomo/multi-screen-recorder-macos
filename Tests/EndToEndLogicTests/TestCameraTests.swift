@@ -573,11 +573,14 @@ import Testing
         let times = (0..<8).map { Double($0) / 30 }
         #expect(FlashOnsets.onsets(brightness: [0.1, 0.1, 0.9, 0.9, 0.1, 0.5, 0.9, 0.1], times: times) == [times[2], times[5]])
         #expect(FlashOnsets.onsets(brightness: [0.1, 0.2, 0.1], times: Array(times.prefix(3))).isEmpty)
-        // A rise that stays lit longer than a flash, the calibration's cover lifting at its end, is no flash; one at
-        // the file's end, too close to it to tell, still is.
+        // A rise that stays lit longer than a flash, the screens coming back at a calibration run's end for about a
+        // second, is no flash, counted in frames, whatever their capture times (a still screen's frames share one);
+        // one at the file's end, too close to it to tell, still is.
         let long = (0..<80).map { Double($0) / 30 }
-        let lifted = [0.1, 0.9, 0.1] + Array(repeating: 0.1, count: 10) + Array(repeating: 0.9, count: 67)
-        #expect(FlashOnsets.onsets(brightness: lifted, times: long) == [long[1]])
+        let lifted = [0.1, 0.9, 0.1] + Array(repeating: 0.1, count: 10) + Array(repeating: 0.9, count: 28)
+        #expect(FlashOnsets.onsets(brightness: lifted, times: Array(long.prefix(41))) == [long[1]])
+        let held = Array(long.prefix(13)) + Array(repeating: long[13], count: 28)
+        #expect(FlashOnsets.onsets(brightness: lifted, times: held) == [long[1]], "a still screen's held frame")
         #expect(FlashOnsets.onsets(brightness: Array(lifted.prefix(20)), times: Array(long.prefix(20))) == [long[1], long[13]])
     }
 
