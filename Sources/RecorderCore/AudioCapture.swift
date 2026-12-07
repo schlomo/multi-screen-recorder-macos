@@ -133,6 +133,7 @@ final class AudioCapture: @unchecked Sendable {
     private let reports: AudioCaptureReports
     private let makeWriter: MakeWriter
     private let drainTimeout: Duration
+    private let sourceStopBound: Duration
     /// The shared clock's time now: when a buffer arrived.
     private let now: @Sendable () -> Int64
     /// The input volume at a file's start, for its entry; nil for the system audio.
@@ -276,6 +277,7 @@ final class AudioCapture: @unchecked Sendable {
         id: AudioTracker.SourceID, number: Int, name: String, source: any AudioBufferSource, context: RecordingContext,
         guides: GuideTrackFeed, reports: AudioCaptureReports,
         drainTimeout: Duration = .seconds(RecorderValues.audioWaitBoundSeconds),
+        sourceStopBound: Duration = RecorderValues.audioSourceStopBound,
         now: (@Sendable () -> Int64)? = nil,
         inputVolume: (@Sendable () -> Double?)? = nil,
         calibratedDelay: Double? = nil,
@@ -293,6 +295,7 @@ final class AudioCapture: @unchecked Sendable {
         guideEarlierBy = id == .systemAudio ? 0 : nil
         self.reports = reports
         self.drainTimeout = drainTimeout
+        self.sourceStopBound = sourceStopBound
         self.now = now ?? { [context] in context.now() }
         self.inputVolume = id == .systemAudio ? nil : inputVolume ?? { nil }
         noAudio = id == .systemAudio ? nil : .recording()
@@ -337,7 +340,6 @@ final class AudioCapture: @unchecked Sendable {
             let waiting = endAt + calibratedDelayNanoseconds + RecorderValues.audioEndMargin.nanoseconds - now()
             if waiting > 0 { try? await Task.sleep(for: .nanoseconds(waiting)) }
         }
-        await source.stop()
         let tasks = queue.sync { () -> [Task<Void, Never>] in
             // A capture that ended by itself already kept or dropped its tail.
             if !isEnding {
@@ -350,6 +352,21 @@ final class AudioCapture: @unchecked Sendable {
             return finishing
         }
         for task in tasks { await task.value }
+        // The file is safe; the source's teardown may hang and finish later on its own.
+        let source = source
+        if await !Self.returns(within: sourceStopBound, { await source.stop() }) {
+            RecorderLog.detail("\(name) did not stop within \(sourceStopBound); its file is finalized, the stop goes on without it", category: "recorder")
+        }
+    }
+
+    /// Whether `work` returned within `bound`; if not, it goes on unawaited.
+    private static func returns(within bound: Duration, _ work: @escaping @Sendable () async -> Void) async -> Bool {
+        let (outcomes, outcome) = AsyncStream.makeStream(of: Bool.self)
+        Task { await work(); outcome.yield(true) }
+        let timer = Task { try? await Task.sleep(for: bound); outcome.yield(false) }
+        defer { timer.cancel() }
+        for await returned in outcomes { return returned }
+        return false
     }
 
     /// Ends the capture by itself: its file ends, then it says why. The

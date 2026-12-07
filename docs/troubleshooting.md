@@ -44,6 +44,7 @@ One row per entry, the error text exactly as in the entry.
 | `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's` (up to 8d2cccf), from e590c1c `microphone runs: too few judged: 0 of 2, at least 1, the rig's: …`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`, from 2026-12-06 `click line-up: too few judged: 0 of 1, at least 1, the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out)` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
 | `503 frames decoded, 494 timed` (after a file's name; the numbers differ) | [ffprobe's key frame lines drop frames from the timing](#ffprobes-key-frame-lines-drop-frames-from-the-timing) |
 | `The job has exceeded the maximum execution time of 20m0s`, after the tests' first passes no test reports again | [Calibration file reads hold the cooperative pool on CI](#calibration-file-reads-hold-the-cooperative-pool-on-ci) |
+| `System audio did not stop within 2.0 seconds; its file is finalized, the stop goes on without it` (a detail line) | [An audio source's stop hangs at Stop](#an-audio-sources-stop-hangs-at-stop) |
 
 ## Format
 
@@ -766,3 +767,27 @@ One row per entry, the error text exactly as in the entry.
   samples of the test processes in the `unit-tests-junit` artifact's
   `snapshots/` folder, uploaded after a timeout too: read the samples
   first.
+
+## An audio source's stop hangs at Stop
+
+- **Error:** `System audio did not stop within 2.0 seconds; its file is finalized, the stop goes on without it`
+  (a detail line, the source's name first: a microphone's name for a microphone)
+- **Symptom:** in a VM end-to-end run `SystemAudioSource.stop()`
+  (`stopCapture()` of ScreenCaptureKit) took about 15 s to return. The
+  unified log of replayd showed
+  `HALC_ProxyIOContext::IOWorkLoop: ending the transport`, then about
+  15 s of silence before the stop returned.
+- **Why:** [KNOWN: the run's log] the teardown hangs inside Apple's
+  replayd and coreaudiod, not in our code. [CONJECTURE] the VM's virtual
+  audio device is slow to end its transport. Before this change the
+  capture finalized its file only after the source's stop returned, so
+  `System.mov` stayed unfinalized for those 15 s, and a kill or logout
+  then lost it.
+- **Fix:** `AudioCapture.stop` finalizes the file first and then stops
+  the source for at most `RecorderValues.audioSourceStopBound`; past it,
+  it tells this line and returns, the teardown finishing on its own. The
+  line is not a fault of the recording: the file is finalized.
+- **Verify:** `scripts/test --filter aSourceWhoseStopHangs` passes.
+  UNVERIFIED in a VM: the end-to-end run was not repeated.
+- **Observed:** 2026-12-07, VM end-to-end run (macOS version not
+  recorded here); open (Apple's hang itself is not fixed).
