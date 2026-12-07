@@ -143,11 +143,22 @@ import Testing
         #expect(abs(found.delay - 0.034) < 1e-9, "\(found)")
     }
 
-    /// A camera's flashes split 5 and 5 across two neighbouring frames are one delay.
+    /// A camera's flashes split 5 and 5 across two neighbouring frames are one delay, their median halfway between.
     @Test func flashesSplitEvenlyAcrossNeighbouringFramesAgree() throws {
         let signals = Self.aimed.enumerated().map { $0.element + ($0.offset < 5 ? 0.1 : 0.1 + 1.0 / 30) }
         let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Self.aimed, within: CalibrationAnalysis.agreementOfFrameTimes))
         #expect(found.agreeing == 10, "\(found)")
+        #expect(abs(found.delay - (0.1 + 1.0 / 60)) < 1e-9, "\(found)")
+    }
+
+    /// An even group's delay is the mean of its two middle delays (the owner's laptop-only FaceTime, 2026-12-07 13:38:
+    /// the upper one put it 5.5 ms late).
+    @Test func anEvenGroupsDelayIsItsMedian() throws {
+        let offsets = [0.022, 0.046, 0.022, 0.053, 0.031, 0.057, 0.042, 0.026]
+        let signals = zip(Self.aimed, offsets).map { $0 + $1 }
+        let found = try #require(CalibrationAnalysis.delay(of: signals, aimed: Array(Self.aimed.prefix(8)), spanningAtMost: 0.0417))
+        #expect(found.agreeing == 8, "\(found)")
+        #expect(abs(found.delay - 0.0365) < 1e-9, "\(found)")
     }
 
     /// Two frames apart, or one and a half, is no longer the same delay.

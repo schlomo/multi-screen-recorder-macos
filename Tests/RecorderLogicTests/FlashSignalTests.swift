@@ -82,10 +82,10 @@ extension Simulations {
         /// brightness levels high, but its picture is still between them. For the BRIO of `RoomFlashSeries` the mean of all
         /// the regions kept shows too few at a screen's rise needed, as the whole picture did before regions were chosen.
         @Test(arguments: [
-            ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.04373, true, 10),
+            ("BRIO", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.brio, "2 of 20 regions", 0.04236, true, 10),
             ("Osmo", RoomFlashSeries.times, RoomFlashSeries.aimed, RoomFlashSeries.screens, RoomFlashSeries.osmo, "3 of 17 regions", 0.14636, false, 9),
             ("Osmo, lamp-lit", QuietRoomOsmoSeries.times, QuietRoomOsmoSeries.aimed, QuietRoomOsmoSeries.screens, QuietRoomOsmoSeries.osmo, "9 of 11 regions", 0.11880, false, 10),
-            ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.05356, false, 10),
+            ("BRIO, lamp-lit", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.brio, "the whole picture", 0.05035, false, 10),
             // Its delays span 4 to 6 frames: the span rule (decisions log, 2026-12-04) keeps 9 of 10.
             ("Osmo, lamp-lit, faint", FaintRoomSeries.times, FaintRoomSeries.aimed, FaintRoomSeries.screens, FaintRoomSeries.osmo, "12 of 14 regions", 0.14936, false, 9),
         ])

@@ -570,13 +570,13 @@ public enum CalibrationAnalysis {
         let groups = delays.map { lowest in delays.filter { $0 >= lowest && $0 - lowest <= span } }
         guard var agreement = largest(of: groups) else { return nil }
         let largestGroups = groups.filter { $0.count == agreement.agreeing }
-        agreement.ambiguous = largestGroups.contains { abs($0[$0.count / 2] - agreement.delay) > frameDuration / 2 }
+        agreement.ambiguous = largestGroups.contains { abs(AudioDelay.median($0)! - agreement.delay) > frameDuration / 2 }
         return agreement
     }
 
     private static func largest(of groups: [[Double]]) -> Agreement? {
         guard let group = groups.max(by: { $0.count < $1.count }) else { return nil }
-        return Agreement(delay: group[group.count / 2], agreeing: group.count)
+        return Agreement(delay: AudioDelay.median(group)!, agreeing: group.count)
     }
 
     /// The delay of the first of `signals` within the search window of `time` (from `earliest` before it to
