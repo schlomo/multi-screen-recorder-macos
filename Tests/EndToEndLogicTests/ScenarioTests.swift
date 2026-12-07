@@ -6,7 +6,9 @@ import Testing
     @Test func theNamedScenariosHaveUniqueNamesAndTheirEventsInOrder() {
         let names = Scenario.named.map(\.name)
         #expect(Set(names).count == names.count)
-        #expect(names == ["plain-recording", "virtual-screen", "virtual-screen-stress", "tone", "system-audio", "stop-by-ctrl-c", "stop-by-kill"])
+        #expect(names == ["plain-recording", "virtual-screen", "virtual-screen-stress", "tone", "system-audio", "stop-by-ctrl-c", "stop-by-kill",
+                           "camera", "camera-all", "camera-comes-and-goes", "camera-portrait", "camera-stall", "camera-taken-over",
+                           "calibration", "calibration-fuzz"])
         for scenario in Scenario.named {
             #expect(scenario.events.map(\.at) == scenario.events.map(\.at).sorted())
             #expect(scenario.events.allSatisfy { $0.at < scenario.stopAt })
@@ -23,6 +25,7 @@ import Testing
                 case .switchScreenMode(let serial, let size): sizes[serial]?.now = size
                 case .disconnectScreen(let serial):
                     #expect(sizes[serial].map { $0.first == $0.now } == true)
+                case .camera: break
                 }
             }
         }
@@ -49,7 +52,14 @@ import Testing
 
     @Test func onlyTheVirtualScreenScenariosRecordWithDebugDetail() {
         // Their msr.err keeps the recorder's detail on the screens for a later look.
-        #expect(Scenario.named.filter { $0.flags.contains("--debug") }.map(\.name) == ["virtual-screen", "virtual-screen-stress"])
+        #expect(Scenario.named.filter { $0.debug }.map(\.name) == ["virtual-screen", "virtual-screen-stress"])
+    }
+
+    /// `--debug` is global: before the command.
+    @Test func debugComesBeforeTheRecordCommand() throws {
+        let scenario = try #require(Scenario.named.first { $0.debug })
+        #expect(Array(scenario.arguments(outputFolder: "/s").prefix(2)) == ["--debug", "record"])
+        #expect(scenario.arguments(outputFolder: "/s").filter { $0 == "--debug" }.count == 1)
     }
 
     @Test func theStressScenarioSwitchesTenTimesAboutTwoSecondsApart() throws {
@@ -78,6 +88,15 @@ import Testing
             }
         }
         #expect(Scenario.ceilingMargin == 120)
+    }
+
+    /// `msr record --duration` counts from the common start (D94): a recording ended by its duration stops that long
+    /// after its earliest file's start, the first tick at or after the common start.
+    @Test func aRecordingEndedByItsDurationStopsThatLongAfterTheCommonStart() throws {
+        let manifest = try JSONValue(json: Data(#"{"files": [{"start": 3.0333}, {"start": 7.5}], "audioFiles": [{"start": 3.0333}]}"#.utf8))
+        let plain = try #require(Scenario.named.first { $0.stop == .duration })
+        #expect(plain.stoppedByItsDuration(manifest: manifest) == 3.0333 + plain.stopAt)
+        #expect(plain.stoppedByItsDuration(manifest: try JSONValue(json: Data(#"{"files": []}"#.utf8))) == nil)
     }
 
     @Test func aSettledTimeComesTheSettleTimeAfterTheChange() {
@@ -148,7 +167,7 @@ import Testing
                 #expect(connected.insert(spec.serialNumber).inserted)
                 connects[spec.serialNumber, default: 0] += 1
             case .disconnectScreen(let serial): #expect(connected.remove(serial) != nil)
-            case .switchScreenMode: Issue.record("the status window's screens switch no mode")
+            case .switchScreenMode, .camera: Issue.record("the status window's screens switch no mode and touch no camera")
             }
         }
         #expect(connected.count >= 2, "several screens are connected at the capture")
@@ -163,5 +182,44 @@ import Testing
             if case .connectScreen(let spec) = event { spec.serialNumber } else { nil }
         }
         #expect(Set(ownSerials).isDisjoint(with: scenarioSerials))
+    }
+
+    /// A refusal fails the `calibration` scenario in every run, the fuzz only in its clean run 0: a regression refusing
+    /// clean scenes must not pass.
+    @Test func aRefusalFailsTheFuzzOnlyInItsCleanRun() {
+        #expect(Scenario.Calibrates.fuzz(runs: 5).failsOnRefusal(runNumber: 0))
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).failsOnRefusal(runNumber: 1))
+        #expect(Scenario.Calibrates.thenRecords.failsOnRefusal(runNumber: 0))
+        #expect(Scenario.Calibrates.thenRecords.failsOnRefusal(runNumber: 1))
+    }
+
+    /// The `calibration` scenario makes up to 2 extra runs while its last run's microphone was skipped for
+    /// `rigMoved` or a varied relay delay, and nothing failed; never when something failed (the tap heard nothing and the
+    /// relay copying no sound are always failures, never a `RigSkip`: it has no such case), and never in the fuzz.
+    @Test func aRecordingScenarioRepeatsARunWhoseMicrophoneTheRigSkippedUpToTwice() {
+        let records = Scenario.Calibrates.thenRecords
+        func wants(_ skip: RigSkip?, extra: Int = 0, failed: Bool = false) -> Bool {
+            records.wantsAnExtraRun(lastMicrophoneSkip: skip, extraRuns: extra, failed: failed)
+        }
+        #expect(!wants(nil))
+        for skip in [RigSkip.audioShifted, .relayDelayVaried, .marksUnheard] {
+            #expect(wants(skip) && wants(skip, extra: 1) && !wants(skip, extra: 2) && !wants(skip, failed: true), "\(skip)")
+        }
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRun(lastMicrophoneSkip: .audioShifted, extraRuns: 0, failed: false))
+    }
+
+    /// A recording whose click line-up was skipped on the rig's own evidence is made again, up to twice, only when that is
+    /// all that failed: a failure of its own, judged or not, ends the scenario red.
+    @Test func aRecordingTheRigSkippedIsMadeAgainUpToTwiceWhenNothingElseFailed() {
+        let records = Scenario.Calibrates.thenRecords
+        let tooFew = ["click line-up: too few judged: 0 of 1, at least 1"]
+        func wants(_ skipped: [String]?, failures: [String] = tooFew, extra: Int = 0) -> Bool {
+            records.wantsAnExtraRecording(rigSkippedFailures: skipped, failures: failures, extraRecordings: extra)
+        }
+        #expect(wants(tooFew) && wants(tooFew, extra: 1) && !wants(tooFew, extra: 2))
+        #expect(!wants(nil))
+        #expect(!wants(tooFew, failures: tooFew + ["the clicks: one is 30.0 ms off"]))
+        #expect(!wants(tooFew, failures: []))
+        #expect(!Scenario.Calibrates.fuzz(runs: 5).wantsAnExtraRecording(rigSkippedFailures: tooFew, failures: tooFew, extraRecordings: 0))
     }
 }

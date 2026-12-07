@@ -6,6 +6,7 @@ import SwiftUI
 struct StartView: View {
     let model: StartModel
     let start: () -> Void
+    @State private var calibrating = false
 
     var body: some View {
         WidthSettingStack(spacing: 16) {
@@ -23,6 +24,13 @@ struct StartView: View {
             ReadyCheckView(result: model.readyCheck, isChecking: model.isChecking) { model.checkAgain() }
             Divider()
             HStack {
+                if let summary = model.calibrationSummary {
+                    Button("Full calibration…") { calibrating = true }
+                        .tint(summary.color)
+                        .buttonStyle(.bordered)
+                        .help(model.calibrationDetails)
+                        .disabled(!model.canStart)
+                }
                 Spacer()
                 // Quits without recording, as Cmd-Q does.
                 Button("Cancel") { NSApp.terminate(nil) }
@@ -34,16 +42,22 @@ struct StartView: View {
             }
         }
         .padding(TableLayout.windowPadding)
+        .sheet(isPresented: $calibrating) { CalibrationWizard(model: model) }
     }
 
     private func openOutputFolder() {
-        let folder = model.settings.outputFolderURL(homeFolder: model.homeFolder)
-        guard !NSWorkspace.shared.open(folder) else { return }
-        let alert = NSAlert()
-        alert.messageText = "Cannot open the output folder"
-        alert.informativeText = "Finder cannot open \(folder.path(percentEncoded: false))."
-        alert.runModal()
+        openInFinder(model.settings.outputFolderURL(homeFolder: model.homeFolder), named: "the output folder")
     }
+}
+
+/// A folder's link: opens it in Finder, or says that Finder cannot.
+@MainActor
+func openInFinder(_ folder: URL, named name: String) {
+    guard !NSWorkspace.shared.open(folder) else { return }
+    let alert = NSAlert()
+    alert.messageText = "Cannot open \(name)"
+    alert.informativeText = "Finder cannot open \(folder.path(percentEncoded: false))."
+    alert.runModal()
 }
 
 /// The slim light frame around the icon's graphite tile in dark mode, where
@@ -244,19 +258,19 @@ struct WhatWillBeRecordedView: View {
                 ForEach(Array(section.screenRows.enumerated()), id: \.offset) { index, screenRow in
                     row(screenRow)
                         .foregroundStyle(screenRow.isRecorded ? .primary : .tertiary)
-                        .background(stripe(index))
+                        .background(Self.stripe(index))
                 }
                 if !section.screenRows.isEmpty { Divider() }
                 ForEach(Array(section.cameraRows.enumerated()), id: \.offset) { index, cameraRow in
                     row(cameraRow)
                         .foregroundStyle(cameraRow.isRecorded ? .primary : .tertiary)
-                        .background(stripe(section.screenRows.count + index))
+                        .background(Self.stripe(section.screenRows.count + index))
                 }
                 if !section.cameraRows.isEmpty { Divider() }
                 ForEach(Array(section.audioRows.enumerated()), id: \.offset) { index, audioRow in
                     row(audioRow)
                         .foregroundStyle(audioRow.isRecorded ? .primary : .tertiary)
-                        .background(stripe(section.screenRows.count + section.cameraRows.count + index))
+                        .background(Self.stripe(section.screenRows.count + section.cameraRows.count + index))
                 }
                 if let totalRow = section.totalRow {
                     Divider()
@@ -285,7 +299,7 @@ struct WhatWillBeRecordedView: View {
         TableLayout.sourceWidth(names: (section.screenRows + section.cameraRows + section.audioRows).compactMap { $0.source?.name })
     }
 
-    private func stripe(_ index: Int) -> Color {
+    static func stripe(_ index: Int) -> Color {
         Color(nsColor: NSColor.alternatingContentBackgroundColors[index % NSColor.alternatingContentBackgroundColors.count])
     }
 
@@ -390,6 +404,18 @@ private struct ReadyCheckItemRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+}
+
+extension Calibration.Summary {
+    /// The calibration button's tint: green when every source is on full calibration, yellow when a camera's setup
+    /// changed since, none (plain bordered) otherwise; never red, as basic sync is no fault.
+    var color: Color? {
+        switch self {
+        case .full: .green
+        case .setupChanged: .yellow
+        case .basic, .partlyFull: nil
         }
     }
 }

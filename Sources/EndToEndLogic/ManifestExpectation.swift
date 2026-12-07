@@ -103,7 +103,7 @@ public struct ManifestExpectation: Sendable {
         public var resolution: String
         public var audioMode: String
         public var systemAudio: Bool
-        /// The VM has no camera, so a scenario keeps the default camera mode and no camera file is expected.
+        /// `real` records the test camera, `all-cameras` its virtual device too (docs/design/vm-test-devices.md).
         public var cameraMode: String
         public var limitCameras: Bool
 
@@ -199,6 +199,8 @@ public struct ManifestExpectation: Sendable {
     public var virtualScreenFiles: [VirtualScreenFile]
     public var virtualScreenEvents: [VirtualScreenEvent]
     public var playedAudioInputs: [PlayedAudioInput]
+    /// Every camera that must have files: no other may.
+    public var cameras: [CameraExpectation]
     /// How far a time the recorder writes may be from the time the driver
     /// saw the change, in seconds, beyond the settle time.
     public var timeTolerance: Double
@@ -210,12 +212,15 @@ public struct ManifestExpectation: Sendable {
     public var settleTime: Double
     /// How long after the settle time a screen file may start.
     public var firstFrameLimit: Double
+    /// When the recording's files start together at the latest.
+    public var latestCommonStart: Double
 
     public init(
         app: String, settings: Settings, ending: Ending, stoppedAt: Double, ownScreenCount: Int,
         virtualScreenNames: [String], virtualScreenFiles: [VirtualScreenFile] = [],
-        virtualScreenEvents: [VirtualScreenEvent] = [], playedAudioInputs: [PlayedAudioInput] = [],
-        timeTolerance: Double, finalizeAllowance: Double, settleTime: Double, firstFrameLimit: Double
+        virtualScreenEvents: [VirtualScreenEvent] = [], playedAudioInputs: [PlayedAudioInput] = [], cameras: [CameraExpectation] = [],
+        timeTolerance: Double, finalizeAllowance: Double, settleTime: Double, firstFrameLimit: Double,
+        latestCommonStart: Double
     ) {
         self.firstFrameLimit = firstFrameLimit
         self.app = app
@@ -227,9 +232,11 @@ public struct ManifestExpectation: Sendable {
         self.virtualScreenFiles = virtualScreenFiles
         self.virtualScreenEvents = virtualScreenEvents
         self.playedAudioInputs = playedAudioInputs
+        self.cameras = cameras
         self.timeTolerance = timeTolerance
         self.finalizeAllowance = finalizeAllowance
         self.settleTime = settleTime
+        self.latestCommonStart = latestCommonStart
     }
 
     public func isVirtualScreenName(_ name: String) -> Bool {

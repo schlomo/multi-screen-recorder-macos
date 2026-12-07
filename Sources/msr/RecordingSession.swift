@@ -6,7 +6,7 @@ import RecorderLogic
 /// A running recording as the person sees it, in the app and for `msr
 /// record` alike: the Dock icon's badge "!" and a bouncing icon when
 /// something needs the person, a problem's call to action or low disk space,
-/// and the status window with the problems (D45, D46, D47, D84). `msr record`
+/// the start cues on the recorded screens (`StartCues`), and the status window with the problems (D45, D46, D47, D84). `msr record`
 /// also tells each event and problem as `RecordOutput` decides and, on a
 /// terminal, draws the status line.
 @MainActor
@@ -18,21 +18,31 @@ final class RecordingSession: RecorderObserver {
     /// Draws the level meters while the status window is open.
     private var meterTask: Task<Void, Never>?
     private let statusWindow = StatusWindow()
+    private var startCues: StartCueWindows?
     /// Stop is in progress: a Dock click or a quit does nothing more.
     private var isStopping = false
     private let homeFolder: URL
     /// Why the state file does not remember this recording, if it does not.
     private(set) var notRemembered: StateFileError?
 
-    /// Starts the recording, the ready check's facts for its recording log; `output` for `msr record`.
+    /// Starts the recording, the ready check's facts for its recording log; `output` for `msr record`. `toldNotes`
+    /// are notes about our own files told already (the start window's, the settings file's): the recording log gets them too.
     init(
-        settings: Settings, homeFolder: URL, readyCheckFacts: ReadyCheckFacts, output: RecordOutput?
+        settings: Settings, homeFolder: URL, readyCheckFacts: ReadyCheckFacts, output: RecordOutput?, toldNotes: [String] = []
     ) throws(RecorderStartError) {
         self.output = output
         self.homeFolder = homeFolder
+        let calibrationRead = CalibrationFile(homeFolder: homeFolder).load()
+        // Read now, so a damaged state file is told at the start, in the recording log, not at Stop.
+        let stateRead = StateFile(homeFolder: homeFolder).load()
+        // Before the recorder, so a start that fails has told them.
+        let notes = calibrationRead.notes + stateRead.notes
+        tellFileNotes(notes, category: "recorder", output: output)
         recorder = try Recorder(
             settings: settings, homeFolder: homeFolder, app: "Multi Screen Recorder \(runningVersion)",
-            readyCheckFacts: readyCheckFacts, observer: self)
+            readyCheckFacts: readyCheckFacts, observer: self, calibration: calibrationRead.calibration)
+        for note in toldNotes + notes { RecorderLog.fileNote(note, category: "recorder") }
+        startCues = StartCueWindows(recorded: recorder?.recordedDisplayIDs ?? [])
         updateBadge()
         badgeTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -52,6 +62,7 @@ final class RecordingSession: RecorderObserver {
         meterTask?.cancel()
         output?.endStatusLine()
         statusWindow.close()
+        startCues?.close()
         guard let recorder else { return nil }
         let summary = await recorder.stop()
         NSApp.dockTile.badgeLabel = nil
@@ -63,11 +74,12 @@ final class RecordingSession: RecorderObserver {
     /// offer a report (D64, D84).
     private func remember(_ summary: RecordingSummary) {
         do {
-            try StateFile(homeFolder: homeFolder).update {
+            let notes = try StateFile(homeFolder: homeFolder).update {
                 $0.recorded(
                     folder: summary.recordingFolder, result: summary.endedWithError ? .problems : .ok,
                     noticeWanted: summary.asksToReportIt)
             }
+            tellFileNotes(notes, category: "state", output: output)
         } catch {
             notRemembered = error
             RecorderLog.error("The recording is not remembered: \(ErrorDetail(error).text)", category: "state")
@@ -153,6 +165,10 @@ final class RecordingSession: RecorderObserver {
 
     func recorder(_ recorder: Recorder, problem: RecordingProblem, ofAnEvent: Bool) {
         output?.tell(ofAnEvent ? .problemOfAnEvent : .problem, problem.text + "\n")
+    }
+
+    func recorderPassedTheCommonStart(_ recorder: Recorder) {
+        startCues?.commonStartPassed(recorded: recorder.recordedDisplayIDs)
     }
 
     func recorder(_ recorder: Recorder, callToAction problem: RecordingProblem) {

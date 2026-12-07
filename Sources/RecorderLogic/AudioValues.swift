@@ -24,6 +24,9 @@ extension RecorderValues {
     /// 100 ms as the guide tracks: one append per buffer of 512 samples cost
     /// more than the encoder, and a crash loses up to this much more.
     public static let audioFileAppendSamples = audioSampleRate / 10
+    /// The most silence one append takes when a file is padded to the stop moment (D94), so no allocation holds the
+    /// whole gap.
+    public static let stopPaddingChunk = Duration.seconds(1)
     /// How often the CPU use of our process is sampled.
     public static let cpuSampleInterval = Duration.seconds(1)
 }

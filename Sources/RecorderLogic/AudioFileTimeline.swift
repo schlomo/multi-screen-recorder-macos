@@ -29,7 +29,7 @@ public struct AudioBufferPlacement: Equatable, Sendable {
 }
 
 /// One audio file's place on the tick grid: the file starts at the first
-/// tick after its first buffer, the samples before that tick are trimmed,
+/// tick after its first buffer and the common start, the samples before that tick are trimmed,
 /// and every sample after it is placed by sample count (D45). A gap up to
 /// `longestFilledGap` is filled with silence of exactly its length; a
 /// longer one ends the file. In a recording its buffers are the corrected
@@ -40,6 +40,8 @@ public struct AudioFileTimeline: Sendable {
     public let sampleRate: Int
     public let gapTolerance: Int64
     public let longestFilledGap: Int64
+    /// The common start: the file's first tick is never before it (D94).
+    public let notBefore: Int64
 
     /// The file's first tick, set by its first buffer.
     public private(set) var firstTick: Int64?
@@ -53,13 +55,14 @@ public struct AudioFileTimeline: Sendable {
     public init(
         grid: TickGrid = .recording, sampleRate: Int = RecorderValues.audioSampleRate,
         gapTolerance: Duration = RecorderValues.audioGapTolerance,
-        longestFilledGap: Duration = RecorderValues.longestFilledAudioGap
+        longestFilledGap: Duration = RecorderValues.longestFilledAudioGap, notBefore: Int64 = 0
     ) {
         precondition(sampleRate > 0, "an audio file needs a positive sample rate")
         self.grid = grid
         self.sampleRate = sampleRate
         self.gapTolerance = gapTolerance.nanoseconds
         self.longestFilledGap = longestFilledGap.nanoseconds
+        self.notBefore = notBefore
     }
 
     /// Places a buffer of `sampleCount` samples whose first sample has the
@@ -67,7 +70,7 @@ public struct AudioFileTimeline: Sendable {
     public mutating func place(bufferAt time: Int64, sampleCount: Int) -> AudioBufferPlacement {
         precondition(sampleCount >= 0, "a buffer holds no negative sample count")
         guard firstTick != nil else {
-            let tick = grid.firstTick(atOrAfter: time)
+            let tick = grid.firstTick(atOrAfter: max(time, notBefore))
             firstTick = tick
             origin = time
             trimmed = samples(in: grid.time(ofTick: tick) - time)

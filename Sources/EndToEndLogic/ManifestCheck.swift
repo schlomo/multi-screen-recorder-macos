@@ -4,16 +4,23 @@ import Foundation
 public struct ListedFile: Sendable, Equatable {
     public enum Source: Sendable, Equatable {
         case screen(uuid: String, name: String, frameSize: [Int], guideTracks: [String])
+        case camera(uniqueID: String, name: String, frameSize: [Int], guideTracks: [String])
         case audioInput(uid: String, name: String, channels: Int)
         case systemAudio
 
-        public var isAudio: Bool { if case .screen = self { false } else { true } }
+        public var isAudio: Bool {
+            switch self {
+            case .screen, .camera: false
+            case .audioInput, .systemAudio: true
+            }
+        }
+        public var isAudioInput: Bool { if case .audioInput = self { true } else { false } }
     }
 
     /// The name events give its source: the screen's or the audio source's.
     public var sourceName: String {
         switch source {
-        case .screen(_, let name, _, _), .audioInput(_, let name, _): name
+        case .screen(_, let name, _, _), .camera(_, let name, _, _), .audioInput(_, let name, _): name
         case .systemAudio: ManifestCheck.systemAudioSource
         }
     }
@@ -26,6 +33,11 @@ public struct ListedFile: Sendable, Equatable {
     public var end: Double?
     public var timecode: String
     public var state: String
+    /// `calibration`, `full` or `basic`, of a camera or audio file; nil for a screen file.
+    public var calibration: String? = nil
+    /// The delay its calibration applied: a camera file's `pictureDelay`, an audio input's `audioInputDelay`,
+    /// the system audio's `systemAudioDelay`.
+    public var delay: Double? = nil
 }
 
 /// The assertions on `recording.json`: each failure is one line.
@@ -37,9 +49,12 @@ public struct ManifestCheck {
     ]
     static let audioInputFileKeys: Set = [
         "name", "audioSource", "audioSourceUID", "channels", "start", "end", "timecode", "state", "clockDriftPpm",
-        "clockDriftCorrection", "inputVolume", "delays",
+        "clockDriftCorrection", "inputVolume", "audioInputDelay", "calibration", "delays",
     ]
-    static let systemAudioFileKeys = audioInputFileKeys.subtracting(["audioSourceUID", "inputVolume"])
+    static let cameraFileKeys = screenFileKeys.subtracting(["screen", "screenUUID"])
+        .union(["camera", "cameraUniqueID", "pictureDelay", "calibration"])
+    static let systemAudioFileKeys = audioInputFileKeys.subtracting(["audioSourceUID", "inputVolume", "audioInputDelay"])
+        .union(["systemAudioDelay"])
     static let systemAudioSource = "System audio"
     static let systemAudioLabel = "Audio 0 - System"
     /// The events that end a file by a failure (recorder.md, "Output on disk").
@@ -47,6 +62,7 @@ public struct ManifestCheck {
         "screen stream failed", "screen file writer failed", "disk full", "screen file writer fell behind",
         "screen shows another screen's picture", "audio input failed", "system audio failed",
         "audio file writer failed", "audio file writer fell behind",
+        "camera stream failed", "camera stalled", "camera file writer fell behind", "camera file writer failed",
     ]
 
     public let expectation: ManifestExpectation
@@ -72,6 +88,7 @@ public struct ManifestCheck {
         checkTopLevel(manifest)
         checkFiles(manifest["files"], folder: folder)
         checkVirtualScreens(manifest["events"])
+        checkCameras(manifest["events"])
         checkPlayedAudioInputs(manifest["events"])
         checkFailureEvents(manifest["events"])
         checkSpan(manifest["events"])
@@ -190,11 +207,27 @@ public struct ManifestCheck {
                 fail("\(name): timecode is \(timecode), expected \(wanted) from started and start")
             }
         }
-        return ListedFile(name: name, source: source, label: label, start: start, end: end, timecode: timecode, state: state)
+        return ListedFile(name: name, source: source, label: label, start: start, end: end, timecode: timecode, state: state,
+                          calibration: entry["calibration"]?.string, delay: (entry["pictureDelay"] ?? entry["audioInputDelay"] ?? entry["systemAudioDelay"])?.number)
     }
 
     private mutating func source(of entry: JSONValue, name: String) -> ListedFile.Source? {
         let keys = entry.keys ?? []
+        if entry["camera"] != nil {
+            if keys != Self.cameraFileKeys { fail("\(name): the keys are \(keys.sorted()), expected \(Self.cameraFileKeys.sorted())") }
+            guard let uniqueID = entry["cameraUniqueID"]?.string, let camera = entry["camera"]?.string,
+                  let size = entry["frameSize"]?.array?.compactMap(\.integer), size.count == 2, size.allSatisfy({ $0 > 0 && $0 % 2 == 0 }),
+                  let guides = entry["guideTracks"]?.array?.compactMap(\.string),
+                  let repeated = entry["framesRepeatedForLateness"]?.integer, repeated >= 0
+            else {
+                fail("\(name): a camera file entry without cameraUniqueID, camera, an even frameSize, guideTracks or framesRepeatedForLateness")
+                return nil
+            }
+            if guides != expectation.settings.guideTracks {
+                fail("\(name): guideTracks are \(guides), expected \(expectation.settings.guideTracks)")
+            }
+            return .camera(uniqueID: uniqueID, name: camera, frameSize: size, guideTracks: guides)
+        }
         if entry["audioSource"] == nil {
             if keys != Self.screenFileKeys { fail("\(name): the keys are \(keys.sorted()), expected \(Self.screenFileKeys.sorted())") }
             guard let uuid = entry["screenUUID"]?.string, let screen = entry["screen"]?.string,
@@ -237,6 +270,7 @@ public struct ManifestCheck {
     /// two sources never share one, and the system audio is always 0.
     private mutating func checkNumbers() {
         var screenNumbers: [String: Int] = [:]
+        var cameraNumbers: [String: Int] = [:]
         var audioNumbers: [String: Int] = [:]
         for file in files {
             switch file.source {
@@ -246,6 +280,10 @@ public struct ManifestCheck {
                 guard let number = number(in: file, kind: "Screen", name: name) else { continue }
                 if screenNumbers[uuid, default: number] != number { fail("\(file.name): screen \(uuid) changed its number") }
                 screenNumbers[uuid] = number
+            case .camera(let uniqueID, let name, _, _):
+                guard let number = number(in: file, kind: "Camera", name: name) else { continue }
+                if cameraNumbers[uniqueID, default: number] != number { fail("\(file.name): camera \(uniqueID) changed its number") }
+                cameraNumbers[uniqueID] = number
             case .audioInput(let uid, let name, _):
                 guard let number = number(in: file, kind: "Audio", name: name) else { continue }
                 if audioNumbers[uid, default: number] != number { fail("\(file.name): audio input \(uid) changed its number") }
@@ -253,6 +291,7 @@ public struct ManifestCheck {
             }
         }
         if Set(screenNumbers.values).count != screenNumbers.count { fail("two screens share a number: \(screenNumbers)") }
+        if Set(cameraNumbers.values).count != cameraNumbers.count { fail("two cameras share a number: \(cameraNumbers)") }
         if Set(audioNumbers.values).count != audioNumbers.count { fail("two audio inputs share a number: \(audioNumbers)") }
     }
 
@@ -370,17 +409,82 @@ public struct ManifestCheck {
         }
     }
 
+    // MARK: Cameras
+
+    /// Each expected camera's files, in order, their frame sizes and times, its events in order at their times, and
+    /// its calibration; no file of any other camera.
+    private mutating func checkCameras(_ events: JSONValue?) {
+        var byCamera: [String: [ListedFile]] = [:]
+        for file in files { if case .camera(let uniqueID, _, _, _) = file.source { byCamera[uniqueID, default: []].append(file) } }
+        let expectedIDs = Set(expectation.cameras.map(\.uniqueID))
+        for (uniqueID, listed) in byCamera.sorted(by: { $0.key < $1.key }) where !expectedIDs.contains(uniqueID) {
+            fail("camera \(listed[0].sourceName) (\(uniqueID)) has \(listed.count) files, expected none: \(listed.map(\.name))")
+        }
+        for camera in expectation.cameras {
+            let listed = byCamera[camera.uniqueID] ?? []
+            if listed.count != camera.files.count {
+                fail("camera \(camera.name) has \(listed.count) files, expected \(camera.files.count): \(listed.map(\.name))")
+            }
+            for (file, wanted) in zip(listed, camera.files) {
+                guard case .camera(_, let name, let size, _) = file.source else { continue }
+                if name != camera.name { fail("\(file.name): camera \(name), expected \(camera.name)") }
+                if size != wanted.frameSize { fail("\(file.name): frameSize \(size), expected \(wanted.frameSize)") }
+                if !wanted.starts.contains(file.start) { fail("\(file.name): starts at \(Self.range(file.start, wanted.starts))") }
+                if expectation.ending == .finalized, let end = file.end {
+                    if let ends = wanted.ends {
+                        if !ends.contains(end) { fail("\(file.name): ends at \(Self.range(end, ends))") }
+                    } else if !expectation.endsAtTheStop(end) {
+                        fail("\(file.name): ends at \(Self.seconds(end)) s, expected \(expectation.stopBounds), the stop")
+                    }
+                }
+                let calibration = camera.pictureDelay == nil ? "basic" : "full"
+                if file.calibration != calibration || file.delay != camera.pictureDelay {
+                    fail("\(file.name): calibration \(file.calibration ?? "-") with the picture delay \(file.delay.map { "\($0)" } ?? "null"), expected \(calibration) with \(camera.pictureDelay.map { "\($0)" } ?? "null")")
+                }
+            }
+            let cameraEvents = (events?.array ?? []).filter { $0["camera"]?.string == camera.name && $0["event"]?.string != "default camera changed" }
+            let kinds = cameraEvents.map { $0["event"]?.string ?? "?" }
+            guard kinds == camera.events.map(\.event) else {
+                fail("camera \(camera.name)'s events are \(kinds) at \(cameraEvents.map { $0["at"]?.number ?? -1 }), expected \(camera.events.map(\.event))")
+                continue
+            }
+            for (event, wanted) in zip(cameraEvents, camera.events) {
+                guard let at = event["at"]?.number else {
+                    fail("event \(event) has no time")
+                    continue
+                }
+                if !wanted.at.contains(at) { fail("\(wanted.event) of \(camera.name) at \(Self.range(at, wanted.at))") }
+            }
+        }
+    }
+
+    private static func range(_ time: Double, _ window: ClosedRange<Double>) -> String {
+        String(format: "%.2f s, expected %.2f s to %.2f s", time, window.lowerBound, window.upperBound)
+    }
+
     // MARK: From the start to the stop
 
     /// A file of a source no event names runs the whole recording: it starts
-    /// within the settle time of the start and, when finalized, ends at the
+    /// by the latest common start (D94) and, when finalized, ends at the
     /// stop. The played audio inputs are such sources.
     private mutating func checkSpan(_ events: JSONValue?) {
-        let named = Set((events?.array ?? []).flatMap { [$0["screen"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
-        let latestStart = expectation.settleTime + expectation.timeTolerance
+        // The system audio has no gaps in a played recording; one fails, and does not exempt its file from the span.
+        let gapsOfTheSystemAudio = (events?.array ?? []).filter {
+            $0["event"]?.string == "audio input gap" && $0["audioSource"]?.string == Self.systemAudioSource
+        }
+        if !gapsOfTheSystemAudio.isEmpty { fail("the system audio has an audio input gap, expected none: \(gapsOfTheSystemAudio.map(Self.gapText).joined(separator: "; "))") }
+        let named = Set((events?.array ?? []).filter { !gapsOfTheSystemAudio.contains($0) }
+            .flatMap { [$0["screen"]?.string, $0["camera"]?.string, $0["audioSource"]?.string].compactMap(\.self) })
+        let latestStart = expectation.latestCommonStart + expectation.timeTolerance
+        // An audio input's file starts with its sound (D69), so only screens and the system audio start at the common start.
+        let starts = files.filter { !named.contains($0.sourceName) && !$0.source.isAudioInput }.map(\.start)
+        if let first = starts.min(), let last = starts.max(), last - first > 0.001 {
+            fail("the files of sources no event names start at \(String(format: "%.3f", first)) s to \(String(format: "%.3f", last)) s, expected together at the common start")
+        }
+        if expectation.ending == .finalized { checkVideoEnds(of: files.filter { !named.contains($0.sourceName) }) }
         for file in files where !named.contains(file.sourceName) {
             if file.start > latestStart {
-                fail("\(file.name): starts at \(Self.seconds(file.start)) s, expected by \(Self.seconds(latestStart)) s, the settle time and the tolerance after the start")
+                fail("\(file.name): starts at \(Self.seconds(file.start)) s, expected by \(Self.seconds(latestStart)) s, the latest common start and the tolerance")
             }
             if expectation.ending == .finalized, let end = file.end, !expectation.endsAtTheStop(end) {
                 fail("\(file.name): ends at \(Self.seconds(end)) s, expected \(expectation.stopBounds), the stop")
@@ -388,13 +492,42 @@ public struct ManifestCheck {
         }
     }
 
+    /// The video files that run the whole recording end together, each at most a frame after the audio's end: both
+    /// end at the stop moment, the video at the first tick boundary at or after it. A file that starts at or after the
+    /// stop moment (one frame, recorder.md) cannot be one of them: a file of a source no event names starts by the common start.
+    private mutating func checkVideoEnds(of wholeRecording: [ListedFile]) {
+        let videoEnds = wholeRecording.filter { !$0.source.isAudio }.compactMap { file in file.end.map { (file, $0) } }
+        if let first = videoEnds.map(\.1).min(), let last = videoEnds.map(\.1).max(), last - first > Self.endTolerance {
+            fail("the video files of sources no event names end at \(Self.secondsText(first)) s to \(Self.secondsText(last)) s, expected together")
+        }
+        guard let audioEnd = wholeRecording.filter(\.source.isAudio).compactMap(\.end).max() else { return }
+        for (file, end) in videoEnds where end > audioEnd + Self.frameSeconds + Self.endTolerance {
+            fail("\(file.name): the video ends at \(Self.secondsText(end)) s, more than a frame after the audio's end at \(Self.secondsText(audioEnd)) s")
+        }
+    }
+
+    /// One frame of the recording's tick grid (recorder.md), restated here, not read from the recorder's code.
+    private static let frameSeconds = 1.0 / 30
+    /// The manifest gives its times to the millisecond.
+    private static let endTolerance = 0.001
+
+    private static func secondsText(_ value: Double) -> String { String(format: "%.3f", value) }
+
+    /// What a gap event gives; a time or length it lacks is unknown, never 0.
+    private static func gapText(_ gap: JSONValue) -> String {
+        let at = gap["at"]?.number.map { "at \($0) s" } ?? "at an unknown time"
+        let length = gap["length"]?.number.map { "\($0) s" } ?? "unknown"
+        return "\(at), length \(length)"
+    }
+
     /// Seconds to a tenth, for failure lines.
     static func seconds(_ value: Double) -> String { String(format: "%.1f", value) }
 
-    /// No event ends a file by a failure: they are what `result` counts.
+    /// No event ends a file by a failure, other than those a scenario provokes in a camera on purpose.
     private mutating func checkFailureEvents(_ events: JSONValue?) {
         for event in events?.array ?? [] {
-            if let kind = event["event"]?.string, Self.failureEvents.contains(kind) {
+            let provoked = expectation.cameras.first { $0.name == event["camera"]?.string }?.events.map(\.event) ?? []
+            if let kind = event["event"]?.string, Self.failureEvents.contains(kind), !provoked.contains(kind) {
                 fail("a failure event: \(event)")
             }
         }

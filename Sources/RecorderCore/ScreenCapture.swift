@@ -25,8 +25,18 @@ public final class RecordingContext: Sendable {
         var takenNames: Set<String> = []
     }
 
-    init(folder: URL, started: Date, timeZone: TimeZone, clock: SharedClock, app: String) {
+    /// When the files start (D94).
+    public let startGate: StartGate
+    /// Each video file's entry keeps its frames' capture times: a calibration run measures on them.
+    public let keepsFrameCaptureTimes: Bool
+
+    init(
+        folder: URL, started: Date, timeZone: TimeZone, clock: SharedClock, app: String, startGate: StartGate = .open,
+        keepsFrameCaptureTimes: Bool = false
+    ) {
         self.folder = folder
+        self.keepsFrameCaptureTimes = keepsFrameCaptureTimes
+        self.startGate = startGate
         self.started = started
         self.timeZone = timeZone
         self.app = app
@@ -100,7 +110,7 @@ public final class ScreenCapture: NSObject, @unchecked Sendable, SCStreamOutput,
     public let number: Int
     public let name: String
     public let frameSize: FrameSize
-    private let displayID: CGDirectDisplayID
+    let displayID: CGDirectDisplayID
     private let context: RecordingContext
     private let queue: DispatchQueue
     private let grid = TickGrid.recording
@@ -129,7 +139,7 @@ public final class ScreenCapture: NSObject, @unchecked Sendable, SCStreamOutput,
         self.context = context
         queue = DispatchQueue(label: "msr.screen.\(number)", qos: .userInteractive)
         super.init()
-        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now()) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
+        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: context.now(), startGate: context.startGate, keepsFrameCaptureTimes: context.keepsFrameCaptureTimes) { [context, uuid, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimFileName(tick: firstTick, number: number, screen: name)
             let writer = try VideoFileWriter(
                 url: context.folder.appending(path: fileName), frameSize: frameSize, firstTick: firstTick,
@@ -260,6 +270,9 @@ public final class ScreenCapture: NSObject, @unchecked Sendable, SCStreamOutput,
 
     /// The running file's frames repeated for lateness and placed late so far, for the status window.
     func lateness() -> (repeated: Int, placedLate: Int)? { feed.lateness() }
+
+    /// The recording's stop moment, told as Stop is pressed.
+    func stopping(at endAt: Int64) { feed.stopping(at: endAt) }
 
     /// Stops the capture at the recorder's request and finalizes its file;
     /// if the capture is already ending by itself, waits for that.

@@ -41,6 +41,10 @@ One row per entry, the error text exactly as in the entry.
 | `Audio 0 - System: clock drift -1000.0 ppm, corrected +12.00 ms so far, 8.17 ms off`, then a lasting correction of about +20 ms at about 0 ppm | [The system audio is corrected by about 20 ms for good](#the-system-audio-is-corrected-by-about-20-ms-for-good) |
 | `Expectation failed: (end → 0.1) <= (asked + 1.0 / 30 → 0.09997991733333333)`, later `Expectation failed: (end → 0.16666666666666666) <= (stopped - 1 → 0.15834970800000003)` | [A camera file's end is checked against a clock reading taken before Stop](#a-camera-files-end-is-checked-against-a-clock-reading-taken-before-stop) |
 | `camera stalled: FaceTime HD Camera (the camera delivered no frame for 2 s` | [A camera stalls while another camera starts](#a-camera-stalls-while-another-camera-starts) |
+| `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's` (up to 8d2cccf), from e590c1c `microphone runs: too few judged: 0 of 2, at least 1, the rig's: …`, also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`, from 2026-12-06 `click line-up: too few judged: 0 of 1, at least 1, the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out)` | [The calibration scenarios fail on the VM's audio under host load](#the-calibration-scenarios-fail-on-the-vms-audio-under-host-load) |
+| `503 frames decoded, 494 timed` (after a file's name; the numbers differ) | [ffprobe's key frame lines drop frames from the timing](#ffprobes-key-frame-lines-drop-frames-from-the-timing) |
+| `The job has exceeded the maximum execution time of 20m0s`, after the tests' first passes no test reports again | [Calibration file reads hold the cooperative pool on CI](#calibration-file-reads-hold-the-cooperative-pool-on-ci) |
+| `System audio did not stop within 2.0 seconds; its file is finalized, the stop goes on without it` (a detail line) | [An audio source's stop hangs at Stop](#an-audio-sources-stop-hangs-at-stop) |
 
 ## Format
 
@@ -188,7 +192,9 @@ One row per entry, the error text exactly as in the entry.
   simulations hold it past 30 s; the three tests were not made to fail
   locally, whose pool has 12 threads.
 - **Fix:** the two simulation suites run serialized
-  (`@Suite(.serialized)`), so they hold at most two pool threads; the
+  (`@Suite(.serialized)`), so they hold at most two pool threads (since
+  PR #37 they are in the serialized suite `Simulations`, one thread
+  for all its suites together, see below); the
   three ticker tests' stand-in writer becomes ready on an event (after
   refusing four times, each test asserting all four refusals, of which
   at most one comes before its drain), so none depends on a task being scheduled
@@ -283,6 +289,42 @@ One row per entry, the error text exactly as in the entry.
   still share the cooperative pool with the real-time-bounded tests, so
   a slow runner can still push those near their bounds; the lever left,
   the owner's to choose, is the two clock drift suites yielding too.
+- **Observed again** (2026-12-05, PR #37, run 47455961578 on
+  3aace02): the same four tests failed after 156.6 s, the whole test run
+  420.9 s. [KNOWN: measured locally, serially, 12 cores] the new suite
+  `FlashSignalTests` computes for about 81 s without suspending, about
+  50 s of it in its four seed-loop tests, beside
+  `AudioDelayInvariantTests` 55 s, `ClockDriftTrackerTests` 14 s,
+  `ClockDriftCorrectionTests` 10 s and `AudioSyncCaseTests` 6 s.
+  [KNOWN: run 47458521231 on 7586fb7] yielding after each of its seeds,
+  the invariant harness's remedy, was not enough: ticker tests that wait
+  for nothing took 91 s, `GuideTrackFeedTests.theLastMixWaitsForSamplesThatComeLate`
+  failed after 104.5 s, and `restlessRegionsGiveNoDelay` failed with
+  `Time limit was exceeded: 180.000 seconds`. [ASSUMED: from those
+  times] with the five suites' 442 cases queued, a yield hands the
+  thread to the next one and frees no CPU. Fix: the five suites are
+  nested in one serialized suite, `Simulations`, so together they hold
+  one pool thread and the real-time-bounded tests keep the other two;
+  every test, seed and bound kept. The two clock drift suites' own
+  `.serialized`, the fix of the PR #19 entry above, is folded into it.
+  This revises the ruling above against serializing the invariants
+  (then 294.6 s on CI in parallel, 82.0 s after PR #35's FFT fix):
+  [KNOWN: run 47460931065 on 577afd5, green] `theReferenceRulesHold`
+  takes 139.9 s there serialized, and the serialized chain (368.6 s for the five suites)
+  sets the test run's length, 389.7 s (295.9 s on 2e765b4, run
+  47464109483) against 420.9 s and 445.9 s for the same tests
+  unserialized (both failing) and 172.0 s after PR #35 for 1399 tests;
+  160.1 s of the chain is `FlashSignalTests`, new in this PR. Every
+  runner second added to these suites adds one to CI (a second measured
+  locally is about 1.7 to 2.2 there). The real-time-bounded tests passed
+  with the PR #35 margin, not more: `theLastMixWaitsForSamplesThatComeLate`
+  38.1 s of 60 s, the three ticker tests 38.4 to 38.9 s of 120 s,
+  while tests outside the serialized suites took a median of 37.1 s
+  in that run (28.6 s on 2e765b4), for a cause not known (not
+  `CommandTests`, whose
+  waits are off the pool since PR #14). The two clock drift suites'
+  yielding, left to the owner above, is moot while they are in
+  `Simulations`.
 
 ## A virtual screen comes back at its last mode
 
@@ -613,3 +655,141 @@ One row per entry, the error text exactly as in the entry.
   under 1 ms (-0.49 ms at +92.8 s, 0 ms after its restart at +106.3 s);
   its three system audio files' `clockDriftCorrection` are 0, -0.0007
   and 0.0002, where recordings before had about 0.02.
+
+## The calibration scenarios fail on the VM's audio under host load
+
+- **Error:** `calibration run 2 (clean): the audio input delay of BlackHole 2ch saved 0.2655 s, truth 0.3316 s; the relay slipped in this run: maybe the rig's`;
+  also `calibration: the last run saved no picture delay or no audio input delay, so there is nothing to record with`,
+  `the audio relay's tap did not hear its marks alike (marks-1.out), so no microphone is judged` (a failure until 2026-12-06, since then a detail line `calibration run N: the rig's: …`; before the recording `the clicks of BlackHole 2ch against <file>: the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out), not judged`, the played clicks still judged; the scenario's own line, when no extra recording cures it, `click line-up: too few judged: 0 of 1, at least 1, the rig's: the audio relay's tap did not hear its marks alike (marks-recording.out)`), and detail
+  lines `the rig's: the VM's audio shifted mid-run (a tone by -32.2 ms, the relay's stamps or the tap offset moved too), so the audio input delay (…) is not judged`.
+  From e590c1c the same load shows as `microphone runs: too few judged: 0 of 2, at least 1, the rig's: run 0: …`
+  and `the rig's: the relay's delay varied 37.8 ms between its 10 sounds, so the audio input delay (…) is not judged`.
+  In the recording's click line-up (`<file>` is the system audio file's name, as in `recording.json`):
+  `the clicks of BlackHole 2ch against <file>: the rig's: the VM's audio shifted during the recording (a click of <file> moved by +32.2 ms from the others; the relay's stamps or the tap offset moved too), not judged`
+  or `…: the rig's: the relay's sounds' delays varied 48.6 ms during the recording, not judged` with the rig's evidence (before 2026-12-06: `…: the rig's: the relay's time stamps slipped up to 32.0 ms during the recording, not judged`), and
+  `the clicks of BlackHole 2ch: a click of <file> moved by +32.2 ms from the others, but neither the relay's stamps nor the tap offset moved: it may be the recorder's, so judged` without it
+  (`marks-recording.out` and `marks-recording-after.out` are the tap offset's marks before and after the recording).
+- **Symptom:** `scripts/end-to-end-test --scenario calibration-fuzz` or
+  `--scenario calibration` fails or judges no test microphone; the
+  calibration tones go unheard, or a test-microphone value is off by 20 to
+  70 ms; the scenario's `logs/system.log` shows dozens of `Audio IO
+  Overload`.
+- **Why:** [KNOWN: the runs of 2026-12-04, Europe/Berlin, host load 4 to
+  95 on 12 cores] the VM's audio stalls when the Mac is busy: 30 to 245
+  overloads in the runs that lost their tones against 0 to 19 in those
+  that heard them; the audio relay's delay steps after one (its time
+  stamps slip), or the VM's whole audio shifts mid-run, and the
+  test microphone's truth moves with it. [ASSUMED: a real-time thread up to
+  1.8 s late means the host did not run the VM] the host's load. The
+  recorder scheduled every tone on time (a trace).
+  ([design/vm-test-devices.md](design/vm-test-devices.md), "Known limits".)
+- **Fix:** rerun the same seed (`--seed <n>`, from `run.log`) on an idle
+  Mac: no build, test lab, virus scan or other VM running, other
+  agents' work included. Since 81fbb9d the run waits for a 1-minute load
+  of at most 6 and probes the VM's audio before each calibration
+  scenario, else `not run: host busy`, exit 3; load that rises after the
+  gates still turns a run red. From bdde731 to 2026-12-06 a run whose relay slipped
+  over half a frame was not judged; since then only one whose relay's sounds' delays lie more than half a frame apart. Since e590c1c the test microphone's truth is the relay's own
+  per-sound delay, so a relay step no longer saves a wrong value
+  unnoticed: the run is not judged instead. Since 2026-12-06 a last
+  calibration run skipped on the rig's evidence (marks not heard alike
+  included) gets up to 2 extra runs, and a recording whose click line-up
+  was skipped on it up to 2 extra recordings (the played clicks are skipped too,
+  unless only the marks before it were not heard alike); the run log
+  says `extra run N of 2 is made before the recording` or `extra
+  recording N of 2 is made`.
+- **Verify:** `uptime` well below the number of cores before and after;
+  the seed's run shows no `maybe the rig's` and no shift.
+- **Observed:** 2026-12-04, 8d2cccf (`calibration-fuzz` seed 12 failed
+  as above; seeds 20261204 and 11 passed), tart with `--no-audio`; at
+  7642493 `calibration-fuzz` seed 11 passed; at 87d00bc the gates
+  exist, and a fault-free `calibration` still went red once on a
+  +241.5 ms mid-run shift at load 3 to 6: open.
+
+## ffprobe's key frame lines drop frames from the timing
+
+- **Error:** `503 frames decoded, 494 timed`, after the file's name (the
+  numbers differ)
+- **Symptom:** the end-to-end driver's calibration checks stop on a
+  camera or screen file whose decoded frames and timed frames differ by
+  about one in 60.
+- **Why:** [KNOWN: 2026-12-04] `ffprobe -show_entries frame=pts_time -of
+  csv=p=0` ends a key frame's line with a comma, and the parser dropped
+  lines that were not a bare number.
+- **Fix:** `FfprobeFrames.times` takes each line's first field
+  (c4dd518).
+- **Verify:** `swift test --filter everyFrameOfFfprobesListHasItsTime`.
+- **Observed:** 2026-12-04, ffprobe as `scripts/install-end-to-end-tools`
+  installs it; resolved in c4dd518.
+
+## Calibration file reads hold the cooperative pool on CI
+
+- **Error:** `The job has exceeded the maximum execution time of 20m0s`
+- **Symptom:** CI's `scripts/test` (PR #37, runs 47401770634,
+  47415095895, 47423628372, 47438896063) reports its first passes, then
+  nothing until the job's time limit; the tests' `.timeLimit` never
+  fires. Passes locally.
+- **Why:** [KNOWN: six stack samples of the test process on the runner,
+  23:40 to 23:50 Europe/Berlin, run 47438896063, the process sleeping
+  throughout] its 3 cooperative pool threads each wait in
+  `AVAssetReaderTrackOutput.copyNextSampleBuffer` (in
+  `FigSemaphoreWaitRelative`), called from
+  `CalibrationReader.sound(of:from:)` in three
+  `CalibrationMeasurementTests`. [KNOWN: the test
+  `moreReadsAtOnceThanThereAreCoresAllFinish`] twice as many reads at
+  once as the Mac has cores wait for ever on 12 cores too.
+  [ASSUMED: the reads wait only while the pool is full] AVFoundation's
+  decoding needs a pool thread itself. [KNOWN: a program reading one AAC
+  file at once 11, 12 and 24 times, macOS 27.2, Xcode 27.2, 12 cores]
+  with 11 reads all finish in 0.2 s, with 12 or 24 none within 40 s,
+  through `copyNextSampleBuffer` and through
+  `AVAssetReaderOutput.Provider.next()` alike, the async API that
+  replaces it from macOS 27; 24 reads on dispatch threads finish in
+  0.3 s. [KNOWN: `CalibrationMeasurement.measure`] `msr calibrate` reads
+  one file at a time, so only tests reading in parallel met the
+  condition.
+- **Fix:** `CalibrationReader` reads on a dispatch thread
+  (`onADispatchThread`), never on the cooperative pool. A move to
+  `Provider.next()`, which is async, needs its own way off the pool:
+  awaited on it, it waits the same way. Test helpers that still read on
+  the pool: `readTimes` and `readFirstTimecodeFrame` in
+  `VideoFileWriterTests`, `expectTimecode` and `decodedChannels` in
+  `AudioFileWriterTests`; both suites are serialized, so at most two
+  such reads run at once, fewer than the runner's three pool threads.
+- **Verify:** `scripts/test --filter moreReadsAtOnceThanThereAreCoresAllFinish`
+  passes; on CI the test run ends within the job's time limit, with
+  that test and the `CalibrationMeasurementTests` passed (run
+  47455961578 on 3aace02).
+- **Observed:** 2026-12-04, Xcode 26.6 on the hosted macos-26 runner;
+  resolved by the fix.
+- **Next time:** CI runs the tests through `scripts/test-with-snapshots`,
+  which keeps memory and process snapshots and, from 9 minutes on, stack
+  samples of the test processes in the `unit-tests-junit` artifact's
+  `snapshots/` folder, uploaded after a timeout too: read the samples
+  first.
+
+## An audio source's stop hangs at Stop
+
+- **Error:** `System audio did not stop within 2.0 seconds; its file is finalized, the stop goes on without it`
+  (a detail line, the source's name first: a microphone's name for a microphone)
+- **Symptom:** in a VM end-to-end run `SystemAudioSource.stop()`
+  (`stopCapture()` of ScreenCaptureKit) took about 15 s to return. The
+  unified log of replayd showed
+  `HALC_ProxyIOContext::IOWorkLoop: ending the transport`, then about
+  15 s of silence before the stop returned.
+- **Why:** [KNOWN: the run's log] the teardown hangs inside Apple's
+  replayd and coreaudiod, not in our code. [CONJECTURE] the VM's virtual
+  audio device is slow to end its transport. Before this change the
+  capture finalized its file only after the source's stop returned, so
+  `System.mov` stayed unfinalized for those 15 s, and a kill or logout
+  then lost it.
+- **Fix:** `AudioCapture.stop`, and a capture ending by itself, finalize
+  the file first and then stop the source for at most
+  `RecorderValues.audioSourceStopBound`; past it, this line is told and
+  the teardown finishes on its own. The line is not a fault of the
+  recording: the file is finalized. Not covered: a screen's or a
+  camera's stop, still unbounded (the backlog).
+- **Verify:** `scripts/test --filter 'aSourceWhoseStopHangs|theFileIsFinalizedBeforeTheSourceIsStopped|aCaptureEndingByItselfSaysSo'` passes.
+  UNVERIFIED in a VM: the end-to-end run was not repeated.
+- **Observed:** 2026-12-07, VM end-to-end run (macOS version not
+  recorded here); open (Apple's hang itself is not fixed).

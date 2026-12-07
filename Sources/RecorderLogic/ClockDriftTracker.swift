@@ -1,3 +1,5 @@
+import Statistics
+
 /// How far an audio source's sound falls behind the shared clock (or runs
 /// ahead of it), measured from when its buffers arrive, and the correction
 /// rate that follows it. A buffer's lateness is its arrival minus its
@@ -172,9 +174,7 @@ public struct ClockDriftTracker: Sendable {
         }
         slopes.append(line.slope)
         if slopes.count > shownEstimates { slopes.removeFirst() }
-        let sorted = slopes.sorted()
-        let middle = sorted.count / 2
-        keptSlope = sorted.count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+        keptSlope = median(slopes)!
         if !unmeasuredDriftFixed {
             unmeasuredDrift = keptSlope * unmeasured
             unmeasuredDriftFixed = slopes.count >= shownMinimum

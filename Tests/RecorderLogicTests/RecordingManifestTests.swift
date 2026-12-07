@@ -263,6 +263,57 @@ import Testing
         #expect(systemObject.keys.contains("inputVolume") == false)
     }
 
+    /// An audio file has the shift its calibration applied, null when not calibrated, the system audio's too (D94).
+    @Test func anAudioFileHasItsAudioInputDelayAndTheSystemAudioFileItsSystemAudioDelay() throws {
+        var input = RecordingManifest.AudioFile(
+            name: "a.mov", audioSource: "Razer Seiren V3 Mini", audioSourceUID: "R", channels: .mono(1), start: 0, timecode: "t")
+        let uncalibrated = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(input)) as? [String: Any])
+        #expect(uncalibrated["audioInputDelay"] is NSNull)
+        #expect(uncalibrated.keys.contains("systemAudioDelay") == false)
+        input.audioInputDelay = 0.033
+        let calibrated = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(input)) as? [String: Any])
+        #expect(calibrated["audioInputDelay"] as? Double == 0.033)
+        #expect(try JSONDecoder().decode(RecordingManifest.AudioFile.self, from: JSONEncoder().encode(input)) == input)
+        var system = RecordingManifest.AudioFile(
+            name: "s.mov", audioSource: "System audio", audioSourceUID: nil, channels: .stereo, start: 0, timecode: "t")
+        let systemObject = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(system)) as? [String: Any])
+        #expect(systemObject["systemAudioDelay"] is NSNull)
+        #expect(systemObject.keys.contains("audioInputDelay") == false)
+        system.systemAudioDelay = -0.034
+        let calibratedSystem = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(system)) as? [String: Any])
+        #expect(calibratedSystem["systemAudioDelay"] as? Double == -0.034)
+        #expect(calibratedSystem.keys.contains("audioInputDelay") == false)
+        #expect(try JSONDecoder().decode(RecordingManifest.AudioFile.self, from: JSONEncoder().encode(system)) == system)
+
+    }
+
+    /// Each camera and audio file says its level of calibration: full when its delay was applied, else basic; a screen
+    /// file says nothing, as screens are not calibrated.
+    @Test func aCameraAndAnAudioFileSayTheirCalibrationLevelAScreenFileNone() throws {
+        func object<Entry: Encodable>(_ entry: Entry) throws -> [String: Any] {
+            try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(entry)) as? [String: Any])
+        }
+        var camera = RecordingManifest.CameraFile(
+            name: "c.mov", camera: "Osmo", cameraUniqueID: "O", frameSize: FrameSize(width: 1920, height: 1080), start: 0, timecode: "t")
+        #expect(try object(camera)["calibration"] as? String == "basic")
+        camera.pictureDelay = 0.185
+        #expect(try object(camera)["calibration"] as? String == "full")
+        var input = RecordingManifest.AudioFile(
+            name: "a.mov", audioSource: "Razer", audioSourceUID: "R", channels: .mono(1), start: 0, timecode: "t")
+        #expect(try object(input)["calibration"] as? String == "basic")
+        input.audioInputDelay = 0.004
+        #expect(try object(input)["calibration"] as? String == "full")
+        var system = RecordingManifest.AudioFile(
+            name: "s.mov", audioSource: "System audio", audioSourceUID: nil, channels: .stereo, start: 0, timecode: "t")
+        #expect(try object(system)["calibration"] as? String == "basic")
+        system.systemAudioDelay = 0
+        #expect(try object(system)["calibration"] as? String == "full")
+        let screen = RecordingManifest.ScreenFile(
+            name: "s.mov", screen: "S", screenUUID: "U", frameSize: FrameSize(width: 1, height: 1), start: 0, timecode: "t")
+        #expect(try object(screen).keys.contains("calibration") == false)
+        #expect(try JSONDecoder().decode(RecordingManifest.AudioFile.self, from: JSONEncoder().encode(input)) == input)
+    }
+
     /// Each recorded audio input's newest file, whether the new file starts before or after its earlier one's
     /// end is told, a file that ended staying its device's newest until the next starts (D80).
     @Test(arguments: [true, false]) func eachAudioInputsNewestFileIsTheLatestToStart(endFirst: Bool) {

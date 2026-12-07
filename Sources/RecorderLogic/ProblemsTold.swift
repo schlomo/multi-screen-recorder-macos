@@ -25,6 +25,8 @@ public enum ProblemKind: Hashable, Sendable {
     case audioInputsNotRead
     /// The audio inputs' changes cannot be followed (the device list's listener failed): it never ends.
     case audioInputChangesNotFollowed
+    /// The screens' changes cannot be followed (macOS refused the callback): the screens stay as read at the start.
+    case screenChangesNotFollowed
     /// An audio input that is to be recorded and cannot be, by its name.
     case audioInputNotRecordable(String)
     /// An audio source whose capture failed, by its name; clears when a file of it starts.
@@ -73,7 +75,7 @@ extension ProblemKind {
         case .audioInputSilentAfterGaps: .unplugAndPlugInAgain
         case .audioFileLost, .videoFileLost: .reportIt
         case .screenNotCaptured, .cameraNotCaptured, .audioSourceFailed, .audioFileFailed, .audioInputNotRecordable,
-             .audioInputChangesNotFollowed:
+             .audioInputChangesNotFollowed, .screenChangesNotFollowed:
             .startAgainAndReportIt
         case .cameraStalled, .guideTracksCut, .dockIconNotShown, .inputVolumeNotSet,
              .inputVolumeNotFollowed, .screensNotRead, .audioInputsNotRead, .freeSpaceNotRead, .timelineFileNotWritten:
@@ -116,6 +118,7 @@ extension ProblemKind {
         case .dockIconNotShown: "Dock icon not shown"
         case .audioInputsNotRead: "Audio inputs not read"
         case .audioInputChangesNotFollowed: "Changes of the audio inputs not followed"
+        case .screenChangesNotFollowed: "Changes of the screens not followed"
         case .audioInputNotRecordable(let name): "Audio input \(name) not recordable"
         case .audioSourceFailed(let name): "\(name) not captured"
         case .audioFileFailed(let name): "File \(name) failed"

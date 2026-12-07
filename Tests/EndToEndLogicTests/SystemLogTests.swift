@@ -10,7 +10,7 @@ import Testing
         #expect(arguments.prefix(5) == ["show", "--style", "compact", "--start", SystemLog.start(start, timeZone: berlin)])
         #expect(arguments[4].wholeMatch(of: /\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/) != nil)
         #expect(arguments[5] == "--predicate")
-        for name in ["videotoolbox", "coremedia", "avfoundation", "screencapturekit", "display"] {
+        for name in ["videotoolbox", "coremedia", "avfoundation", "screencapturekit", "display", TestCameraProtocol.logSubsystem] {
             #expect(arguments[6].contains("subsystem CONTAINS[c] \"\(name)\""))
         }
         #expect(arguments[6].contains("process == \"WindowServer\""))

@@ -30,3 +30,17 @@ Suggested shape for a new design doc:
    rejected option is exactly what the next person is likely to
    propose again; naming it here saves that round-trip.
 5. **Open questions**, if any — or a pointer to where they're tracked.
+
+A design that is a new invention (the owner, 2026-12-04: the
+calibration rule, the VM test devices) gets this shape as a brief,
+human-friendly text of at most 300 lines, then a horizontal rule and
+an appendix with the full technical detail: every rule with its
+reason, the hypotheses put up and how each was proved or disproved,
+and the approaches tried and ruled out, so nobody spends time on them
+again. The appendix is the one place a design doc carries history;
+the text above the line stays the current design.
+
+The design docs: [recorder.md](recorder.md), [delivery.md](delivery.md),
+[end-to-end-tests.md](end-to-end-tests.md), the calibration rule
+[calibration.md](calibration.md), and the end-to-end VM's test devices
+(test camera, audio relay, their truths) [vm-test-devices.md](vm-test-devices.md).

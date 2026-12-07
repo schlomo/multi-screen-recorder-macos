@@ -91,10 +91,12 @@ import Testing
     }()
 
     /// A ticker whose writer is kept for inspection.
-    private func ticker(captureStart: Int64 = 0, drainTimeout: Duration = .milliseconds(50))
-        -> (VideoFileTicker<RecordingManifest.ScreenFile>, () -> StandInWriter?) {
+    private func ticker(
+        captureStart: Int64 = 0, drainTimeout: Duration = .milliseconds(50), startGate: StartGate = .open, keepsFrameCaptureTimes: Bool = false
+    ) -> (VideoFileTicker<RecordingManifest.ScreenFile>, () -> StandInWriter?) {
         nonisolated(unsafe) var made: StandInWriter?
-        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(captureStart: captureStart, drainTimeout: drainTimeout) { firstTick throws(VideoFileWriterError) in
+        let ticker = VideoFileTicker<RecordingManifest.ScreenFile>(
+            captureStart: captureStart, drainTimeout: drainTimeout, startGate: startGate, keepsFrameCaptureTimes: keepsFrameCaptureTimes) { firstTick throws(VideoFileWriterError) in
             let writer = StandInWriter(firstTick: firstTick)
             made = writer
             return (writer, RecordingManifest.ScreenFile(
@@ -102,6 +104,43 @@ import Testing
                 start: TickGrid.recording.seconds(ofTick: firstTick), timecode: "00:00:00:00"))
         }
         return (ticker, { made })
+    }
+
+    /// A screen whose picture does not change sends one frame: its file starts at the common start by the feed's timer,
+    /// not at a next frame that never comes (D94).
+    @Test func aStillScreensFileStartsAtTheCommonStart() {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let (ticker, writer) = ticker(startGate: gate)
+        #expect(ticker.receive(frame, capturedAt: grid.time(ofTick: 15), arrivedAt: grid.time(ofTick: 15)) == .none)
+        #expect(ticker.waitsForTheCommonStart)
+        #expect(ticker.startIfDue(now: grid.time(ofTick: 89)) == .none)
+        guard case .fileStarted = ticker.startIfDue(now: grid.time(ofTick: 90)) else { Issue.record("no file"); return }
+        #expect(writer()?.firstTick == 90)
+        #expect(!ticker.waitsForTheCommonStart)
+        #expect(ticker.tick(now: grid.middle(ofTick: 92)) == nil)
+        #expect(writer()?.written == [90, 91, 92])
+    }
+
+    /// A frame that arrived before the common start was there before it, though its display time can be later (the VM
+    /// stamped them 0.3 to 4.2 ms after their arrival): the file still starts at the common start, not a tick later.
+    @Test func aFrameHeldFromBeforeTheCommonStartStartsTheFileThereWhateverItsDisplayTime() {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let (ticker, writer) = ticker(startGate: gate)
+        let arrival = grid.time(ofTick: 90) - 3_000_000
+        #expect(ticker.receive(frame, capturedAt: grid.time(ofTick: 90) + 10_000_000, arrivedAt: arrival) == .none)
+        guard case .fileStarted = ticker.startIfDue(now: grid.time(ofTick: 90)) else { Issue.record("no file"); return }
+        #expect(writer()?.firstTick == 90)
+        #expect(ticker.tick(now: grid.middle(ofTick: 91)) == nil)
+        #expect(writer()?.written == [90, 91])
+    }
+
+    /// A ticker that ends before its first frame is not waited for by the common start (D94).
+    @Test func aTickerEndingWithoutAFrameIsNotWaitedFor() async {
+        let gate = StartGate(minimum: .seconds(3), maximum: .seconds(10))
+        let other = gate.expect()
+        let (ticker, _) = ticker(startGate: gate)
+        #expect(await ticker.finish(now: grid.time(ofTick: 30), writeWaitingTicks: true) == nil)
+        #expect(gate.start(delivered: other, at: grid.time(ofTick: 90)) == grid.time(ofTick: 90))
     }
 
     @Test func theFileEndCarriesItsStartEntryAndItsFinalState() async throws {
@@ -115,6 +154,20 @@ import Testing
         #expect(end.file.end == grid.seconds(ofTick: 3))
         #expect(end.error == nil)
         #expect(writer()?.written == [0, 1, 2])
+    }
+
+    /// A calibration run's file entry keeps each written frame's capture time in seconds; a recording's keeps none.
+    @Test func theFileEndCarriesItsFramesCaptureTimesOnlyWhenAsked() async throws {
+        for keeps in [true, false] {
+            let (ticker, _) = ticker(keepsFrameCaptureTimes: keeps)
+            _ = ticker.receive(frame, capturedAt: 20_000_000, arrivedAt: 20_000_000)
+            _ = ticker.receive(frame, capturedAt: grid.time(ofTick: 2) - 1_000_000, arrivedAt: grid.time(ofTick: 2) - 1_000_000)
+            #expect(ticker.tick(now: grid.time(ofTick: 2)) == nil)
+            let end = try #require(await ticker.finish(now: grid.time(ofTick: 2), writeWaitingTicks: true))
+            // The file starts at tick 1, the nearest the first frame.
+            let seconds = [0.02, grid.seconds(ofTick: 2) - 0.001]
+            #expect(end.file.frameCaptureTimes.map { $0.count == 2 && zip($0, seconds).allSatisfy { abs($0 - $1) < 1e-9 } } == (keeps ? true : nil))
+        }
     }
 
     /// Guide samples are placed in the file from its first tick; those
@@ -283,7 +336,7 @@ import Testing
     @Test func aFailedWritersFileEndsAtOnceAfterItsLastTick() async throws {
         let (ticker, writer) = ticker(drainTimeout: .seconds(120))
         _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
-        #expect(ticker.tick(now: grid.time(ofTick: 9)) == nil)
+        #expect(ticker.tick(now: grid.middle(ofTick: 9)) == nil)
         let made = try #require(writer())
         made.isGuideReady = false
         _ = ticker.receiveGuide(.audioInputs, [[Float](repeating: 0.25, count: 4800)], positionFromStart: 0)
@@ -348,6 +401,78 @@ import Testing
         let end = try #require(await ticker.finish(now: grid.time(ofTick: 4), writeWaitingTicks: true))
         #expect(writer()?.written == [0, 1, 2, 3, 4])
         #expect(end.file.end == grid.seconds(ofTick: 5))
+    }
+
+    /// The recording stops at 37.896 s; its stop moment is told at once, the feeds finish later, and the timer of a
+    /// feed has run on: every video file ends at the tick boundary at or after the stop moment, in 30 fps ticks.
+    private let stopMoment = Int64(37_896_000_000)
+    private var lastTickBeforeTheStop: Int64 { grid.lastTick(atOrBefore: stopMoment - 1)! }
+
+    @Test func aMovingScreensFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        ticker.ending(at: stopMoment)
+        _ = ticker.receive(frame, capturedAt: stopMoment - 5_000_000, arrivedAt: stopMoment - 5_000_000)
+        _ = ticker.tick(now: grid.time(ofTick: lastTickBeforeTheStop + 2))
+        let end = try #require(await ticker.finish(now: grid.time(ofTick: lastTickBeforeTheStop + 2), writeWaitingTicks: true))
+        #expect(writer()?.written.last == lastTickBeforeTheStop)
+        #expect(grid.time(ofTick: lastTickBeforeTheStop + 1) >= stopMoment)
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
+    }
+
+    /// A feed's timer can fire between the stop moment and the moment the ticker is told of it: that tick must not
+    /// lengthen the file (the probe: stop at 37.896 s, timer at 37.905 s; the file ends at 37.900 s).
+    @Test func aTickWrittenBetweenTheStopMomentAndBeingToldOfItDoesNotLengthenTheFile() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        _ = ticker.tick(now: stopMoment + 9_000_000)
+        ticker.ending(at: stopMoment)
+        let end = try #require(await ticker.finish(now: stopMoment + 60_000_000, writeWaitingTicks: true))
+        #expect(writer()?.finishedAt == .some(lastTickBeforeTheStop))
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
+        #expect(end.file.end == 37.9)
+    }
+
+    /// A file whose first frame came after the stop moment ends at its start, one frame long, never before it (the probe:
+    /// first frame 40 ms after the stop moment, one tick written before the ticker is told of the stop).
+    @Test func aFileWhoseFirstFrameCameAfterTheStopMomentEndsAtItsStart() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: stopMoment + 40_000_000, arrivedAt: stopMoment + 40_000_000)
+        _ = ticker.tick(now: stopMoment + 80_000_000)
+        let firstTick = try #require(writer()?.written.first)
+        ticker.ending(at: stopMoment)
+        let end = try #require(await ticker.finish(now: stopMoment + 120_000_000, writeWaitingTicks: true))
+        #expect(writer()?.finishedAt == .some(firstTick))
+        #expect(end.file.end == grid.seconds(ofTick: firstTick + 1))
+    }
+
+    @Test func aStillScreensFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
+        let (ticker, writer) = ticker()
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        _ = ticker.tick(now: stopMoment - 1_000_000)
+        ticker.ending(at: stopMoment)
+        _ = ticker.tick(now: grid.time(ofTick: lastTickBeforeTheStop + 1))
+        let end = try #require(await ticker.finish(now: grid.time(ofTick: lastTickBeforeTheStop + 2), writeWaitingTicks: true))
+        #expect(writer()?.written.last == lastTickBeforeTheStop)
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
+    }
+
+    @Test func aCamerasFileEndsAtTheFirstTickBoundaryAtOrAfterTheStopMoment() async throws {
+        nonisolated(unsafe) var made: StandInWriter?
+        let ticker = VideoFileTicker<RecordingManifest.CameraFile>(
+            captureStart: 0, decisionDelay: RecorderValues.cameraDecisionDelay, drainTimeout: .milliseconds(50)) { firstTick throws(VideoFileWriterError) in
+            let writer = StandInWriter(firstTick: firstTick)
+            made = writer
+            return (writer, RecordingManifest.CameraFile(
+                name: "c.mov", camera: "C", cameraUniqueID: "U", frameSize: FrameSize(width: 16, height: 16),
+                start: TickGrid.recording.seconds(ofTick: firstTick), timecode: "00:00:00:00"))
+        }
+        _ = ticker.receive(frame, capturedAt: 0, arrivedAt: 0)
+        ticker.ending(at: stopMoment)
+        _ = ticker.receive(frame, capturedAt: stopMoment + 20_000_000, arrivedAt: stopMoment + 25_000_000)
+        let end = try #require(await ticker.finish(now: stopMoment + 60_000_000, writeWaitingTicks: true))
+        #expect(made?.written.last == lastTickBeforeTheStop)
+        #expect(end.file.end == grid.seconds(ofTick: lastTickBeforeTheStop + 1))
     }
 
     @Test func aWriterThatCannotBeCreatedEndsTheCapture() {

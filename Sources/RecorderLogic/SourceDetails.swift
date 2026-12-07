@@ -29,11 +29,11 @@ public enum SourceDetails {
         let resolution = settings.effectiveResolution
         if let format = camera.chosenFormat(resolution: resolution, limited: settings.limitCameras),
            let recordsAt = camera.frameSize(resolution: resolution, limited: settings.limitCameras) {
-            let kept = camera.isRunningElsewhere && camera.activeFormat != nil
-            lines.append("Format: \(format), " + (kept ? "kept: another app uses it" : reason(for: format, of: camera, settings: settings)))
+            let keepsFormat = camera.isRunningElsewhere && camera.activeFormat != nil
+            lines.append("Format: \(format), " + (keepsFormat ? "kept: another app uses it" : reason(for: format, of: camera, settings: settings)))
             lines.append("Records at: \(recordsAt)")
             let rate: Double?
-            if kept {
+            if keepsFormat {
                 rate = camera.activeFrameRates?.upperBound
                 lines.append("Frame rate: as another app set it" + (camera.activeFrameRates.map { ", now \(CameraFormat.ratesText($0))" } ?? ""))
             } else {

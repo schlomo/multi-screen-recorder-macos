@@ -50,6 +50,11 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
         public var recordsAt: String
         public var gigabytesPerHour: String
         public var details = ""
+        public var uniqueID = ""
+        /// The format it is recorded in; nil when it is not recorded.
+        public var format: CameraFormat?
+        /// Another app uses it: the recording opens it as it is, without setting its format.
+        public var isRunningElsewhere = false
         public var isRecorded: Bool { source.number != nil }
     }
 
@@ -67,6 +72,8 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
         /// Why the channels cannot be read; `text` shows it after "cannot be read".
         public var readError: String? = nil
         public var details = ""
+        /// The input's Core Audio UID, by which the calibration file knows it; nil for the system audio.
+        public var uid: String? = nil
     }
 
     /// The total GB/h max, and what the required recording hours need.
@@ -213,11 +220,12 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
                   gigabytesPerHour: isRecorded ? unknown : notRecorded, readError: ErrorDetail(error).text)
         }
         audio.details = SourceDetails.audioInput(label: source.text, input)
+        audio.uid = input.uid
         return audio
     }
 
     /// A camera not recorded has no number and `-` for Records at and GB/h max; after its name it says
-    /// why, where its own rule leaves it out: "OBS Virtual Camera (virtual)", "(Continuity Camera)", "(no format)", "(suspended)", and one the
+    /// why, where its own rule leaves it out: "OBS Virtual Camera (virtual)", "(Continuity Camera)", "(no format)", "(lid closed)", "(suspended)", and one the
     /// camera mode records "(no Camera permission)".
     private static func camera(_ camera: CameraInfo, number: Int?, settings: Settings) -> Camera {
         guard let number, let frameSize = camera.frameSize(resolution: settings.effectiveResolution, limited: settings.limitCameras) else {
@@ -229,18 +237,72 @@ public struct WhatWillBeRecorded: Equatable, Sendable {
                 "virtual"
             } else if camera.isContinuity && leavesOutVirtual {
                 "Continuity Camera"
+            } else if camera.isLidClosed && settings.cameraModeIncludes(camera) && settings.effectiveResolution.recordsScreens {
+                "lid closed"
             } else if camera.isSuspended && settings.cameraModeIncludes(camera) && settings.effectiveResolution.recordsScreens {
                 "suspended"
             } else { nil }
             let source = SourceCell.camera(nil, name: camera.shownName + (reason.map { " (\($0))" } ?? ""))
             return Camera(source: source, recordsAt: notRecorded, gigabytesPerHour: notRecorded,
-                          details: SourceDetails.camera(label: source.text, camera, settings: settings))
+                          details: SourceDetails.camera(label: source.text, camera, settings: settings), uniqueID: camera.uniqueID)
         }
         let source = SourceCell.camera(number, name: camera.shownName)
         return Camera(
             source: source, recordsAt: "\(frameSize)",
             gigabytesPerHour: DiskEstimate.gigabytesPerHour(DiskEstimate.videoFileBytesPerHour(frameSize: frameSize, settings: settings)),
-            details: SourceDetails.camera(label: source.text, camera, settings: settings))
+            details: SourceDetails.camera(label: source.text, camera, settings: settings), uniqueID: camera.uniqueID,
+            format: camera.chosenFormat(resolution: settings.effectiveResolution, limited: settings.limitCameras),
+            isRunningElsewhere: camera.isRunningElsewhere)
+    }
+
+    /// Each recorded camera's, the system audio's and each recorded audio input's calibration (D94), with its label.
+    /// A calibration run measures each, the system audio only against a recorded screen.
+    public func calibrationLevels(_ calibration: Calibration) -> [(label: String, level: Calibration.Level)] {
+        let cameraLevels = cameras.compactMap { camera in
+            camera.format.map { (camera.source.text, calibration.level(uniqueID: camera.uniqueID, format: $0)) }
+        }
+        let hasRecordedScreen = screens.contains { $0.number != nil }
+        let audioLevels = audio.filter(\.isRecorded).compactMap { audio -> (label: String, level: Calibration.Level)? in
+            if audio.source.kind == .systemAudio { return hasRecordedScreen ? (audio.source.text, calibration.systemAudioLevel) : nil }
+            return audio.uid.map { (audio.source.text, calibration.level(inputUID: $0)) }
+        }
+        return cameraLevels + audioLevels
+    }
+
+    /// The start window's calibration button's mouse-over: `Calibration.buttonHelp`, then one short line per source (no
+    /// "(default)" marker, as a tooltip wraps at about 60 characters), the day measured once when the full sources share
+    /// it, else on each line, then the calibration file's `notes`.
+    public func calibrationTooltip(_ calibration: Calibration, notes: [String]) -> String {
+        let levels = calibrationLevels(calibration)
+        let days = Set(levels.compactMap { if case .full(_, let measured) = $0.level { measured } else { nil } })
+        let sharedDay = days.count == 1 ? days.first : nil
+        let lines = levels.map { label, level in
+            var line = label.replacingOccurrences(of: defaultMarker, with: "") + ": " + level.shortText
+            if sharedDay == nil, case .full(_, let measured) = level { line += ", \(measured)" }
+            return line
+        }
+        let measured = sharedDay.map { ["Measured \($0)."] } ?? []
+        return ([Calibration.buttonHelp] + (levels.isEmpty ? [] : [""] + lines + measured) + notes).joined(separator: "\n")
+    }
+
+    /// What `msr list` and `msr check` print after the table: the summary of each recorded source's calibration
+    /// (per `Calibration.Summary`) and a line each; empty without a recorded camera, audio input or system audio. A source
+    /// the last run heard nothing from is listed but not counted.
+    public func calibrationText(_ calibration: Calibration) -> String {
+        let levels = calibrationLevels(calibration)
+        guard let kind = Calibration.Summary(of: levels.map(\.level)) else { return "" }
+        let counted = levels.filter { $0.level != .heardNothing }
+        let basic = counted.filter { !$0.level.isFull }
+        let basicSync = "Calibration: basic sync; full calibration recommended: msr calibrate"
+        let summary = switch kind {
+        case .full: "Calibration: full"
+        case .basic: basicSync
+        case .partlyFull, .setupChanged:
+            basic.count == counted.count ? basicSync
+                : "Calibration: full for \(counted.count - basic.count) of \(counted.count) sources "
+                + "(basic sync: \(basic.map(\.label).joined(separator: ", "))); recommended: msr calibrate"
+        }
+        return ([summary] + levels.map { "  \($0.label): \($0.level.text)" }).joined(separator: "\n") + "\n"
     }
 
     /// At the recording resolution None a screen not recorded: no number, `-` for Records at and GB/h max.

@@ -29,6 +29,8 @@ final class CameraCapture: @unchecked Sendable {
     let name: String
     let frameSize: FrameSize
     private let isContinuity: Bool
+    /// Nanoseconds each frame is stamped earlier: the camera's picture delay (D94), 0 when not calibrated.
+    private let pictureDelay: Int64
     private let context: RecordingContext
     private let queue: DispatchQueue
     private let source: any CameraFrameSource
@@ -38,6 +40,8 @@ final class CameraCapture: @unchecked Sendable {
     private let onStallEnded: @Sendable (_ length: Int64) -> Void
     private let onFormatTakenOver: @Sendable () -> Void
     private let onPictureInOtherOrientation: @Sendable (_ beforeItsFile: Bool) -> Void
+    /// Gets every frame with a picture as it comes, for the calibration wizard's camera preview (D94).
+    private let frameTap: (@Sendable (CMSampleBuffer) -> Void)?
     // Confined to `queue`.
     /// Nil for a camera whose format has only one orientation.
     private var orientation: CameraOrientation.Watch?
@@ -54,24 +58,28 @@ final class CameraCapture: @unchecked Sendable {
     static let frameWithoutPicture: ErrorDetail = "the camera delivered a frame without a decoded picture"
 
     init(
-        uniqueID: String, number: Int, name: String, frameSize: FrameSize, isContinuity: Bool, source: any CameraFrameSource,
+        uniqueID: String, number: Int, name: String, frameSize: FrameSize, isContinuity: Bool, pictureDelay: Double?,
+        source: any CameraFrameSource,
         context: RecordingContext, guides: GuideTrackFeed, frameWatch: CameraFrameWatch,
         onFileStarted: @escaping @Sendable (RecordingManifest.CameraFile) -> Void,
         onStalled: @escaping @Sendable () -> Void,
         onStallEnded: @escaping @Sendable (_ length: Int64) -> Void,
         onFormatTakenOver: @escaping @Sendable () -> Void,
         checksOrientation: Bool = false,
+        frameTap: (@Sendable (CMSampleBuffer) -> Void)? = nil,
         onPictureInOtherOrientation: @escaping @Sendable (_ beforeItsFile: Bool) -> Void = { _ in },
         onEnded: @escaping @Sendable (VideoStreamEnd, VideoFileEnd<RecordingManifest.CameraFile>?) -> Void
     ) {
         orientation = checksOrientation ? CameraOrientation.Watch() : nil
         holdsBack = checksOrientation
         self.onPictureInOtherOrientation = onPictureInOtherOrientation
+        self.frameTap = frameTap
         self.uniqueID = uniqueID
         self.number = number
         self.name = name
         self.frameSize = frameSize
         self.isContinuity = isContinuity
+        self.pictureDelay = Int64((pictureDelay ?? 0) * 1_000_000_000)
         self.source = source
         self.context = context
         self.frameWatch = frameWatch
@@ -79,10 +87,12 @@ final class CameraCapture: @unchecked Sendable {
         self.onStallEnded = onStallEnded
         self.onFormatTakenOver = onFormatTakenOver
         queue = DispatchQueue(label: "msr.camera.\(number)", qos: .userInteractive)
+        let appliedDelay = pictureDelay
         let ticker = VideoFileTicker<RecordingManifest.CameraFile>(
-            captureStart: context.now(), decisionDelay: RecorderValues.cameraDecisionDelay
+            captureStart: context.now(), decisionDelay: RecorderValues.cameraDecisionDelay, startGate: context.startGate,
+            keepsFrameCaptureTimes: context.keepsFrameCaptureTimes
         ) {
-            [context, uniqueID, number, name, frameSize, guides] firstTick throws(VideoFileWriterError) in
+            [context, uniqueID, number, name, frameSize, guides, appliedDelay] firstTick throws(VideoFileWriterError) in
             let fileName = context.claimCameraFileName(tick: firstTick, number: number, camera: name)
             let writer = try VideoFileWriter(
                 url: context.folder.appending(path: fileName), frameSize: frameSize, firstTick: firstTick,
@@ -94,7 +104,7 @@ final class CameraCapture: @unchecked Sendable {
             return (writer, RecordingManifest.CameraFile(
                 name: fileName, camera: name, cameraUniqueID: uniqueID, frameSize: frameSize,
                 start: TickGrid.recording.seconds(ofTick: firstTick), timecode: context.timecode.text(ofTick: firstTick),
-                guideTracks: guides.tracks.map(\.name)))
+                guideTracks: guides.tracks.map(\.name), pictureDelay: appliedDelay))
         }
         feed = VideoFileFeed(
             queue: queue, context: context, guides: guides, ticker: ticker,
@@ -133,6 +143,7 @@ final class CameraCapture: @unchecked Sendable {
             feed.end(.streamFailed(Self.frameWithoutPicture))
             return
         }
+        frameTap?(buffer)
         if lastFrameAt == nil {
             RecorderLog.detail(
                 "Camera \(number) \(name): first frame \(CVPixelBufferGetWidth(pixelBuffer))×\(CVPixelBufferGetHeight(pixelBuffer)) "
@@ -147,7 +158,7 @@ final class CameraCapture: @unchecked Sendable {
         lastFrameAt = now
         guard recordsFrame(pixelBuffer, at: now) else { return }
         let pts = CMTimeConvertScale(CMSampleBufferGetPresentationTimeStamp(buffer), timescale: 1_000_000_000, method: .roundHalfAwayFromZero)
-        feed.receive(pixelBuffer, capturedAt: context.clock.sinceStart(host: UInt64(max(0, pts.value))))
+        feed.receive(pixelBuffer, capturedAt: context.clock.sinceStart(host: UInt64(max(0, pts.value))) - pictureDelay)
     }
 
     /// Whether the frame goes to the file: not while its picture's orientation is
@@ -196,9 +207,24 @@ final class CameraCapture: @unchecked Sendable {
     /// The running file's frames repeated for lateness and placed late so far, for the status window.
     func lateness() -> (repeated: Int, placedLate: Int)? { feed.lateness() }
 
+    /// The recording's stop moment, told as Stop is pressed.
+    func stopping(at endAt: Int64) { feed.stopping(at: endAt) }
+
+    /// How long, in nanoseconds, a capture runs on after the stop moment `endAt` until its frames stamped up to the
+    /// last tick's middle, half a tick after it at most, have arrived: half a tick, the picture delay (none uncalibrated)
+    /// and a margin.
+    static func runOnWait(endAt: Int64, pictureDelay: Int64, now: Int64) -> Int64 {
+        max(0, endAt + TickGrid.recording.halfTick + pictureDelay + RecorderValues.cameraEndMargin.nanoseconds - now)
+    }
+
     /// Stops the capture at the recorder's request and finalizes its file;
-    /// if the capture is already ending by itself, waits for that.
-    func stop() async -> VideoFileEnd<RecordingManifest.CameraFile>? {
+    /// if the capture is already ending by itself, waits for that. With `endAt`, the recording's stop moment, the
+    /// camera runs on until its picture of the last tick's middle came (D94); its file ends at the stop moment.
+    func stop(endAt: Int64? = nil) async -> VideoFileEnd<RecordingManifest.CameraFile>? {
+        if let endAt {
+            let waiting = Self.runOnWait(endAt: endAt, pictureDelay: pictureDelay, now: context.now())
+            if waiting > 0 { try? await Task.sleep(for: .nanoseconds(waiting)) }
+        }
         queue.sync { stopWatching() }
         return await feed.stop()
     }
@@ -268,36 +294,30 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
         let errorDescription: String?
     }
 
-    private func open(queue: DispatchQueue) throws {
-        guard let device = AVCaptureDevice(uniqueID: uniqueID) else {
-            endOnce(.captureSourceGone)
-            return
-        }
-        var deviceFormat: AVCaptureDevice.Format?
-        if let format {
-            let matching = device.formats.filter { cameraFormat(of: $0) == format }
-            deviceFormat = matching.first(where: { !Self.isMJPEG($0) }) ?? matching.first
-            guard let deviceFormat else {
-                throw SourceError(errorDescription: "the camera no longer offers the format \(format)")
-            }
-            if matching.count > 1 {
-                RecorderLog.detail(
-                    "camera \(uniqueID): \(matching.count) formats are \(format) ("
-                        + matching.map { FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType($0.formatDescription)) }
-                            .joined(separator: ", ")
-                        + "), opened in \(FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType(deviceFormat.formatDescription)))",
-                    category: VideoFileWriter.detailCategory)
-            }
-        }
-        let input = try AVCaptureDeviceInput(device: device)
-        let session = AVCaptureSession()
+    /// The camera's output in the recording's format.
+    static func videoOutput(frameSize: FrameSize) -> AVCaptureVideoDataOutput {
         let output = AVCaptureVideoDataOutput()
         output.videoSettings = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
             kCVPixelBufferWidthKey as String: frameSize.width,
             kCVPixelBufferHeightKey as String: frameSize.height,
         ]
-        output.alwaysDiscardsLateVideoFrames = true
+        // Frames that come while the queue is busy, as when the file's writer is made, wait for it: a discarded one
+        // left its tick showing the frame before. In the VM at a load of about 43 the queue was busy up to 186 ms at
+        // once, up to 11 frames then came back to back and none was dropped (2026-12-04).
+        output.alwaysDiscardsLateVideoFrames = false
+        return output
+    }
+
+    private func open(queue: DispatchQueue) throws {
+        guard let device = AVCaptureDevice(uniqueID: uniqueID) else {
+            endOnce(.captureSourceGone)
+            return
+        }
+        let deviceFormat = try format.map { try recordingDeviceFormat($0, of: device) }
+        let input = try AVCaptureDeviceInput(device: device)
+        let session = AVCaptureSession()
+        let output = Self.videoOutput(frameSize: frameSize)
         output.setSampleBufferDelegate(self, queue: queue)
         session.beginConfiguration()
         guard session.canAddInput(input), session.canAddOutput(output) else {
@@ -307,16 +327,7 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
         session.addOutput(output)
         // After the input is added, so the session keeps the format and the frame rate.
         let wanted = Double(TickGrid.recording.framesPerSecond)
-        let frameDuration = deviceFormat.flatMap { Self.frameDuration(closestTo: TickGrid.recording.framesPerSecond, of: $0) }
-        if let deviceFormat {
-            try device.lockForConfiguration()
-            device.activeFormat = deviceFormat
-            if let frameDuration {
-                device.activeVideoMinFrameDuration = frameDuration
-                device.activeVideoMaxFrameDuration = frameDuration
-            }
-            device.unlockForConfiguration()
-        }
+        let frameDuration = try deviceFormat.flatMap { try setRecordingFormat($0, of: device) }
         session.commitConfiguration()
         let center = NotificationCenter.default
         let observers = [
@@ -368,30 +379,11 @@ final class CameraSource: NSObject, CameraFrameSource, AVCaptureVideoDataOutputS
             category: VideoFileWriter.detailCategory)
     }
 
-    /// A format the camera sends as JPEG pictures, which AVFoundation must decode.
-    private static func isMJPEG(_ format: AVCaptureDevice.Format) -> Bool {
-        let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
-        return subtype == kCMVideoCodecType_JPEG || subtype == kCMVideoCodecType_JPEG_OpenDML
-    }
-
     /// "1920×1080 420v, frame duration 1/30 s to 1/30 s".
     private static func formatText(_ device: AVCaptureDevice) -> String {
         let active = device.activeFormat
         return "\(cameraFormat(of: active).size) " + FrameFacts.fourCharacterCode(CMFormatDescriptionGetMediaSubType(active.formatDescription))
             + ", frame duration \(text(device.activeVideoMinFrameDuration)) to \(text(device.activeVideoMaxFrameDuration))"
-    }
-
-    /// The frame duration for `wanted` frames per second where one of the
-    /// format's ranges allows it, otherwise the range's bound closest to it,
-    /// as the format gives it, so the device takes it.
-    private static func frameDuration(closestTo wanted: Int, of format: AVCaptureDevice.Format) -> CMTime? {
-        let ranges = format.videoSupportedFrameRateRanges
-        return switch CameraFormat.frameDuration(closestTo: wanted, in: ranges.map { $0.minFrameRate...$0.maxFrameRate }) {
-        case .shortestOf(let range): ranges[range].minFrameDuration
-        case .longestOf(let range): ranges[range].maxFrameDuration
-        case .oneOver(let rate): CMTime(value: 1, timescale: CMTimeScale(rate))
-        case nil: nil
-        }
     }
 
     /// "1/30 s".

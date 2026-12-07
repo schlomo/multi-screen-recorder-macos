@@ -30,6 +30,18 @@ final class Driver {
     private(set) var playbackBreakCount: Int?
     /// The last scenario's failing click spacings pardoned because the player broke (D67).
     private(set) var pardons: [String] = []
+    /// The last scenario's lines about the test camera and the draws it used, for the run log.
+    var details: [String] = []
+    /// The audio relay's tap offset while the recording on full calibration runs (`TapOffset`).
+    var calibratedTapOffset: Double?
+    /// What the recording's relay shows of the VM's audio moving during the recording: its largest slip, how far its
+    /// sounds' delays lie apart and its tap offset measured after the recording (nil: not heard alike), as a
+    /// calibration run's (`AudioShift.rigMoved`).
+    var recordingRelay: (slipLargest: Double, spread: Double, tapOffsetAfter: Double?)?
+    /// The recording's too-few-judged failures when its click line-up was skipped on the rig's evidence during or just before it.
+    var recordingRigSkipped: [String]?
+    /// The run's seed: every draw comes from it (`SeededDraws`).
+    let seed: UInt64
     /// The last scenario's recording, for its review files.
     private var lastRecording: (folder: URL, files: [ListedFile], probed: [String: ProbedFile])?
 
@@ -41,7 +53,8 @@ final class Driver {
     let onThisMac: Bool
     var appearances: [Appearance] { Appearance.taken(inThrowawayVM: inThrowawayVM) }
 
-    init(app: URL, scratch: URL, restorer: Restorer, media: Media, inThrowawayVM: Bool, onThisMac: Bool = false) throws {
+    init(app: URL, scratch: URL, restorer: Restorer, media: Media, inThrowawayVM: Bool, onThisMac: Bool = false, seed: UInt64 = 0) throws {
+        self.seed = seed
         self.inThrowawayVM = inThrowawayVM
         self.onThisMac = onThisMac
         msr = app.appending(path: "Contents/MacOS/msr")
@@ -123,13 +136,13 @@ final class Driver {
         playbackBreaks = nil
         playbackBreakCount = nil
         pardons = []
+        details = []
         lastRecording = nil
         let folder = scratch.appending(path: scenario.name)
         try? FileManager.default.removeItem(at: folder)
         let home = folder.appending(path: "home")
-        let output = folder.appending(path: "recordings")
         let logs = folder.appending(path: "logs")
-        for made in [home, output, logs] { try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true) }
+        for made in [home, logs] { try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true) }
         let ownScreenCount = Machine.screenIDs(online: false).filter { !Machine.isVirtualScreen($0) }.count
 
         var tone: TonePlayer?
@@ -144,98 +157,215 @@ final class Driver {
             try tone?.start()
         }
 
-        var environment = ProcessInfo.processInfo.environment
-        environment["HOME"] = home.path
-        let recorder = try ChildProcess(
-            executable: msr.path, arguments: scenario.arguments(outputFolder: output.path), environment: environment,
-            standardOutput: logs.appending(path: "msr.out"), standardError: logs.appending(path: ReviewNames.standardError))
-        defer { disconnectAllScreens() }
-        try restorer.started(recorder, stopSignal: SIGINT)
-        defer {
-            if !recorder.hasExited {
-                recorder.signal(SIGINT)
-                if !recorder.wait(seconds: 60) { recorder.signal(SIGKILL); _ = recorder.wait(seconds: 5) }
-            }
-            try? restorer.ended(recorder)
+        var draws = SeededDraws(seed: seed, stream: scenario.name)
+        var calibrated: Calibrated?
+        if let calibrates = scenario.calibrates {
+            let outcome = try calibrationRuns(scenario, calibrates, home: home, logs: logs, draws: &draws)
+            details += outcome.details
+            if case .fuzz = calibrates { return outcome.failures }
+            guard outcome.failures.isEmpty, let measured = outcome.calibrated else { return outcome.failures }
+            calibrated = measured
+        }
+        // A recording whose click line-up was skipped on the rig's own evidence is made again with the same calibration
+        // (`Scenario.Calibrates.wantsAnExtraRecording`), each in folders of its own, so every recording is kept.
+        var extraRecordings = 0
+        while true {
+            let suffix = extraRecordings == 0 ? "" : "-extra-\(extraRecordings)"
+            let output = folder.appending(path: "recordings\(suffix)"), logs = folder.appending(path: "logs\(suffix)")
+            for made in [output, logs] { try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true) }
+            recordingRigSkipped = nil
+            lastRecording = nil
+            let failures = try record(output: output, logs: logs, review: scenario.name + suffix)
+            guard let calibrates = scenario.calibrates,
+                  calibrates.wantsAnExtraRecording(rigSkippedFailures: recordingRigSkipped, failures: failures, extraRecordings: extraRecordings)
+            else { return failures }
+            extraRecordings += 1
+            details.append("the recording's click line-up was skipped on the rig's evidence (\(failures.joined(separator: "; "))), so extra recording \(extraRecordings) of \(EndToEndValues.extraRecordings) is made")
         }
 
-        let startDeadline = Date().addingTimeInterval(60)
-        while !recorder.output().contains("\n") {
-            try interruption.check()
-            if recorder.hasExited || Date() > startDeadline {
-                return ["msr record did not start recording (\(recorder.exit.map { "\($0)" } ?? "still running after 60 s")): \(recorder.errors())"]
+        /// One recording into `output`, its logs into `logs`, its review files under `review`: its failures.
+        func record(output: URL, logs: URL, review: String) throws -> [String] {
+            var feed: TestCameraFeed?
+            var takeover: CameraTakeover?
+            var relay: AudioRelay?
+            var soundsBeforeRecording = (heard: 0, copied: 0)
+            var marksAfterFailure: String?
+            var flashes: ChildProcess?
+            defer {
+                flashes.map { $0.signal(SIGTERM); _ = $0.wait(seconds: 5); try? restorer.ended($0) }
+                relay?.stop()
+                takeover?.stop()
+                feed?.stop()
             }
-            Thread.sleep(forTimeInterval: 0.02)
-        }
-        let begun = Date()
-        var happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)] = []
-        for (at, event) in scenario.events {
-            try interruption.sleep(until: begun.addingTimeInterval(at))
-            let watch = ScreenWatch()
-            defer { watch.stop() }
-            let asked = Date()
-            let done: Date
-            let uuid: String
-            switch event {
-            case .connectScreen(let spec):
-                let process: ChildProcess
-                (process, uuid) = try VirtualScreenHelper.connect(spec, executable: ownExecutable, folder: logs)
-                done = Date()
-                try restorer.started(process, stopSignal: SIGTERM)
-                screens[spec.serialNumber] = (process, uuid)
-            case .switchScreenMode(let serialNumber, let size):
-                guard let screen = screens[serialNumber] else {
-                    throw DriverError("\(scenario.name): no virtual screen \(serialNumber) for a mode switch")
+            if let held = scenario.feedsCameraHeld {
+                feed = try TestCameraFeed(feedDelay: calibrated?.run.feedDelay ?? draws.rounded(in: EndToEndValues.feedDelays), holding: held)
+                feed?.start()
+            }
+            if let calibrated {
+                relay = try AudioRelay(delay: calibrated.run.relayDelay, effect: calibrated.run.microphone, seed: seed)
+                try relay?.start()
+                recordingRelay = nil
+                self.calibratedTapOffset = try relay.flatMap { try relayTapOffset($0, logs: logs, name: "marks-recording") }
+                soundsBeforeRecording = (relay?.onsets.count ?? 0, relay?.copies.count ?? 0)
+                relay?.resetSlips()
+                let helper = try ChildProcess(executable: ownExecutable, arguments: ["flash"], environment: ProcessInfo.processInfo.environment,
+                                              standardOutput: logs.appending(path: "flash.out"), standardError: logs.appending(path: "flash.err"))
+                try restorer.started(helper, stopSignal: SIGTERM)
+                flashes = helper
+            }
+
+            var environment = ProcessInfo.processInfo.environment
+            environment["HOME"] = home.path
+            let recorder = try ChildProcess(
+                executable: msr.path, arguments: scenario.arguments(outputFolder: output.path), environment: environment,
+                standardOutput: logs.appending(path: "msr.out"), standardError: logs.appending(path: ReviewNames.standardError))
+            defer { disconnectAllScreens() }
+            try restorer.started(recorder, stopSignal: SIGINT)
+            defer {
+                if !recorder.hasExited {
+                    recorder.signal(SIGINT)
+                    if !recorder.wait(seconds: 60) { recorder.signal(SIGKILL); _ = recorder.wait(seconds: 5) }
                 }
-                uuid = screen.uuid
-                try VirtualScreenHelper.requestModeSwitch(screen.process, to: size)
-                done = Date()
-            case .disconnectScreen(let serialNumber):
-                guard let screen = screens.removeValue(forKey: serialNumber) else {
-                    throw DriverError("\(scenario.name): no virtual screen \(serialNumber) to disconnect")
+                try? restorer.ended(recorder)
+            }
+
+            let startDeadline = Date().addingTimeInterval(60)
+            while !recorder.output().contains("\n") {
+                try interruption.check()
+                if recorder.hasExited || Date() > startDeadline {
+                    return ["msr record did not start recording (\(recorder.exit.map { "\($0)" } ?? "still running after 60 s")): \(recorder.errors())"]
                 }
-                uuid = screen.uuid
-                try VirtualScreenHelper.disconnect(screen.process, uuid: uuid)
-                done = Date()
-                try restorer.ended(screen.process)
+                Thread.sleep(forTimeInterval: 0.02)
             }
-            guard let lastChange = try lastChange(of: uuid, watch: watch, done: done) else {
-                return ["\(Self.describe(event)): the screen did not settle within \(Int(EndToEndValues.screensSettleLimit)) s"]
+            let begun = Date()
+            var happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)] = []
+            var cameraActions: [(asked: Date, done: Date, action: CameraAction)] = []
+            for (at, event) in scenario.events {
+                try interruption.sleep(until: begun.addingTimeInterval(at))
+                if case .camera(let action) = event {
+                    guard let feed else { throw DriverError("\(scenario.name): a camera action, but the driver does not feed the test camera") }
+                    let asked = Date()
+                    switch action {
+                    case .stall(let seconds): feed.stall(for: seconds)
+                    case .holdBack(let seconds): feed.holdBack(for: seconds)
+                    case .vanish(let request): try feed.vanish(request)
+                    case .turn(let holding): feed.hold(holding)
+                    case .takeOver: takeover = try CameraTakeover()
+                    }
+                    cameraActions.append((asked, Date(), action))
+                    continue
+                }
+                let watch = ScreenWatch()
+                defer { watch.stop() }
+                let asked = Date()
+                let done: Date
+                let uuid: String
+                switch event {
+                case .connectScreen(let spec):
+                    let process: ChildProcess
+                    (process, uuid) = try VirtualScreenHelper.connect(spec, executable: ownExecutable, folder: logs)
+                    done = Date()
+                    try restorer.started(process, stopSignal: SIGTERM)
+                    screens[spec.serialNumber] = (process, uuid)
+                case .switchScreenMode(let serialNumber, let size):
+                    guard let screen = screens[serialNumber] else {
+                        throw DriverError("\(scenario.name): no virtual screen \(serialNumber) for a mode switch")
+                    }
+                    uuid = screen.uuid
+                    try VirtualScreenHelper.requestModeSwitch(screen.process, to: size)
+                    done = Date()
+                case .camera:
+                    continue
+                case .disconnectScreen(let serialNumber):
+                    guard let screen = screens.removeValue(forKey: serialNumber) else {
+                        throw DriverError("\(scenario.name): no virtual screen \(serialNumber) to disconnect")
+                    }
+                    uuid = screen.uuid
+                    try VirtualScreenHelper.disconnect(screen.process, uuid: uuid)
+                    done = Date()
+                    try restorer.ended(screen.process)
+                }
+                guard let lastChange = try lastChange(of: uuid, watch: watch, done: done) else {
+                    return ["\(Self.describe(event)): the screen did not settle within \(Int(EndToEndValues.screensSettleLimit)) s"]
+                }
+                happened.append((asked, done, lastChange, event, uuid))
             }
-            happened.append((asked, done, lastChange, event, uuid))
-        }
 
-        let stoppedAt: Date
-        switch scenario.stop {
-        case .duration:
-            stoppedAt = begun.addingTimeInterval(scenario.stopAt)
-        case .interrupt, .kill:
-            try interruption.sleep(until: begun.addingTimeInterval(scenario.stopAt))
-            stoppedAt = Date()
-            recorder.signal(scenario.stop == .kill ? SIGKILL : SIGINT)
-        }
-        guard recorder.wait(seconds: scenario.stopAt + 60, interrupted: { interruption.happened }) else {
-            try interruption.check()
-            return ["msr record did not end within 60 s of its stop"]
-        }
-        disconnectAllScreens()
-        tone?.stop()
-        playbackBreaks = tone?.breaks()
-        playbackBreakCount = tone?.breakCount
-        tone = nil
-
-        var failures = try assertions(scenario, recorder: recorder, output: output, logs: logs, ownScreenCount: ownScreenCount,
-                                      happened: happened, stoppedAt: stoppedAt)
-        if let recording = lastRecording {
-            do {
-                try Review(scratch: scratch, scenario: scenario.name, media: media)
-                    .collect(recording: recording.folder, logs: logs, files: recording.files, probed: recording.probed,
-                             playsTone: scenario.playsTone)
-            } catch {
-                failures.append("the review files cannot be made: \(error)")
+            let stoppedAt: Date
+            switch scenario.stop {
+            case .duration:
+                stoppedAt = begun.addingTimeInterval(scenario.stopAt)
+            case .interrupt, .kill:
+                try interruption.sleep(until: begun.addingTimeInterval(scenario.stopAt))
+                stoppedAt = Date()
+                recorder.signal(scenario.stop == .kill ? SIGKILL : SIGINT)
             }
+            guard recorder.wait(seconds: scenario.stopAt + 60, interrupted: { interruption.happened }) else {
+                try interruption.check()
+                return ["msr record did not end within 60 s of its stop"]
+            }
+            disconnectAllScreens()
+            takeover?.stop()
+            takeover = nil
+            if let helper = flashes {
+                helper.signal(SIGTERM)
+                _ = helper.wait(seconds: 5)
+                try? restorer.ended(helper)
+                flashes = nil
+            }
+            if let relay {
+                // Tells a VM that played nothing apart from a recording that lost what was played.
+                details.append("the audio relay heard \(relay.onsets.count - soundsBeforeRecording.heard) sounds and copied \(relay.copies.count - soundsBeforeRecording.copied) during the recording")
+                // Only the recording's own slips and sounds, read before the marks that follow it play.
+                let slips = relay.slips
+                let sounds = Array(relay.onsets.dropFirst(soundsBeforeRecording.heard))
+                let copies = Array(relay.copies.dropFirst(soundsBeforeRecording.heard).prefix(sounds.count))
+                var tapOffsetAfter: Double?
+                do {
+                    tapOffsetAfter = try relayTapOffset(relay, logs: logs, name: "marks-recording-after")
+                } catch {
+                    try interruption.check()
+                    // No rig evidence, but a failure told, and the run goes on to its assertions: the tap offset counts as unmoved.
+                    tapOffsetAfter = calibratedTapOffset
+                    marksAfterFailure = "the rig's: the marks after the recording failed: \(error)"
+                }
+                let measured = RelayDelay.measure(onsets: sounds, copies: copies)
+                recordingRelay = (slips.largest, measured.spread, tapOffsetAfter)
+                details.append(String(format: "the audio relay's time stamps slipped %d times during the recording, up to %.1f ms; its sounds' delays %.1f ms apart; its tap offset after the recording %@",
+                                      slips.count, slips.largest * 1000, measured.spread * 1000,
+                                      marksAfterFailure.map { _ in "unmeasured (the marks failed), counted as no evidence" }
+                                          ?? tapOffsetAfter.map { String(format: "%+.1f ms", $0 * 1000) } ?? "not heard alike"))
+            }
+            relay?.stop()
+            relay = nil
+            var unsent: Set<Int> = []
+            let stoppedFeed = feed
+            if let fed = feed {
+                fed.stop()
+                unsent = fed.unsent
+                details.append(String(format: "test camera: feed delay %.3f s (seed %llu), %d of %d feed frames sent", fed.feedDelay, seed, fed.sent, fed.feedFrameNumbers))
+                feed = nil
+            }
+            tone?.stop()
+            playbackBreaks = tone?.breaks()
+            playbackBreakCount = tone?.breakCount
+            tone = nil
+
+            var failures = try assertions(scenario, recorder: recorder, output: output, logs: logs, ownScreenCount: ownScreenCount,
+                                          happened: happened, cameraActions: cameraActions, stoppedAt: stoppedAt, calibrated: calibrated,
+                                          unsent: unsent, feed: stoppedFeed)
+            if let marksAfterFailure { failures.append(marksAfterFailure) }
+            if let recording = lastRecording {
+                do {
+                    try Review(scratch: scratch, name: review, media: media)
+                        .collect(recording: recording.folder, logs: logs, files: recording.files, probed: recording.probed,
+                                 playsTone: scenario.playsTone)
+                } catch {
+                    failures.append("the review files cannot be made: \(error)")
+                }
+            }
+            return failures
         }
-        return failures
     }
 
     /// The app's start window in each appearance to take.
@@ -308,7 +438,9 @@ final class Driver {
 
     private func assertions(
         _ scenario: Scenario, recorder: ChildProcess, output: URL, logs: URL, ownScreenCount: Int,
-        happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)], stoppedAt: Date
+        happened: [(asked: Date, done: Date, lastChange: Date, event: Scenario.Event, uuid: String?)],
+        cameraActions: [(asked: Date, done: Date, action: CameraAction)], stoppedAt: Date, calibrated: Calibrated?,
+        unsent: Set<Int>, feed: TestCameraFeed?
     ) throws -> [String] {
         var failures: [String] = []
         let expectedExit: ChildProcess.ExitStatus = scenario.stop == .kill ? .signalled(SIGKILL) : .exited(0)
@@ -339,7 +471,29 @@ final class Driver {
                           event: $0.event, screenUUID: $0.uuid)
         }
         let virtual = Scenario.virtualScreenExpectation(changes)
-        let stopped = scenario.stop == .duration ? scenario.stopAt : seconds(stoppedAt)
+        let latestStart = EndToEndValues.latestCommonStart + EndToEndValues.timeTolerance
+        var cameras: [CameraExpectation] = []
+        if scenario.settings.cameraMode != "none" {
+            if let held = scenario.feedsCameraHeld {
+                var fed = CameraExpectation.fed(
+                    startsHeld: held, actions: cameraActions.map { (ChangeTimes(asked: seconds($0.asked), done: seconds($0.done)), $0.action) },
+                    latestStart: latestStart, tolerance: EndToEndValues.timeTolerance)
+                fed.pictureDelay = calibrated?.pictureDelay
+                cameras.append(fed)
+            } else {
+                cameras.append(.whole(TestCameraProtocol.camera, latestStart: latestStart))
+            }
+            if scenario.settings.cameraMode == "all-cameras" { cameras.append(.whole(TestCameraProtocol.virtualCamera, latestStart: latestStart)) }
+        }
+        let stopped: Double
+        if scenario.stop == .duration {
+            guard let byItsDuration = scenario.stoppedByItsDuration(manifest: manifest) else {
+                return failures + ["recording.json lists no file, so the stop by the duration is not known"]
+            }
+            stopped = byItsDuration
+        } else {
+            stopped = seconds(stoppedAt)
+        }
         let expectation = ManifestExpectation(
             app: "Multi Screen Recorder \(version)", settings: scenario.settings,
             ending: scenario.stop == .kill ? .killed(at: stopped) : .finalized, stoppedAt: stopped,
@@ -349,8 +503,10 @@ final class Driver {
             virtualScreenFiles: virtual.files, virtualScreenEvents: virtual.events,
             playedAudioInputs: scenario.playsTone
                 ? [.init(name: Machine.loopbackName, uid: Machine.loopbackUID, channels: 2)] : [],
+            cameras: cameras,
             timeTolerance: EndToEndValues.timeTolerance, finalizeAllowance: EndToEndValues.finalizeAllowance,
-            settleTime: EndToEndValues.settleTime, firstFrameLimit: EndToEndValues.firstFrameLimit)
+            settleTime: EndToEndValues.settleTime, firstFrameLimit: EndToEndValues.firstFrameLimit,
+            latestCommonStart: EndToEndValues.latestCommonStart)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         let check = ManifestCheck(manifest: manifest, folder: names, expectation: expectation)
         eventWindows = changes.enumerated().map { index, change in
@@ -394,8 +550,22 @@ final class Driver {
             }
         }
         lastRecording = (folder, check.files, probed)
+        if scenario.checksCameraCounter {
+            for file in check.files {
+                guard case .camera(TestCameraProtocol.camera.uniqueID, _, let size, _) = file.source, size.count == 2 else { continue }
+                let place = CameraPicture.place(holding: .landscape, frame: ScreenSize(width: size[0], height: size[1]))
+                let blocks = try media.strip(folder.appending(path: file.name), crop: FrameCounter.strip(in: place), samples: FrameCounter.bits)
+                let found = FrameCounter.check(blocks.map(FrameCounter.read), file: file.name, unsent: unsent)
+                failures += found.failures
+                details += found.rig
+            }
+            if let feed, let tooFew = FrameCounter.tooFewSent(unsent: unsent.count, of: feed.feedFrameNumbers) { failures.append(tooFew) }
+        }
         if scenario.playsTone {
             failures += try toneFailures(check.files, probed: probed, folder: folder)
+        }
+        if let calibrated {
+            failures += try lineUpFailures(check.files, started: check.started, folder: folder, logs: logs, calibrated: calibrated, feed: feed)
         }
         return failures
     }
@@ -436,6 +606,7 @@ final class Driver {
         case .connectScreen(let spec): "the connect of \(spec.name) (virtual screen \(spec.serialNumber))"
         case .switchScreenMode(let serialNumber, let size): "the mode switch of virtual screen \(serialNumber) to \(size)"
         case .disconnectScreen(let serialNumber): "the disconnect of virtual screen \(serialNumber)"
+        case .camera(let action): "the test camera's \(action)"
         }
     }
 

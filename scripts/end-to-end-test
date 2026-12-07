@@ -4,7 +4,11 @@
 # the driver (msr-end-to-end, never in the app bundle) on this Mac, clones a throwaway VM from the image scripts/end-to-end-setup built,
 # runs the driver there in the GUI session, copies its scratch folder back and
 # deletes the VM, also when the run fails. Nothing records or plays sound on
-# this Mac. The exit status is the driver's.
+# this Mac. The exit status is the driver's, or the script's own: 0 every
+# scenario passed, 1 a scenario failed, the run could not complete or the driver
+# failed (also the script's own check of its tools, the scratch folder or the
+# VM), 3 the host stayed busy for 600 s (`not run: host busy`) or a scenario was
+# not run for it and none failed, 64 a usage error (the arguments).
 set -euo pipefail
 
 me="scripts/end-to-end-test"
@@ -15,11 +19,15 @@ if [[ ${1-} == -h || ${1-} == --help ]]; then
                   to <folder>, which must be new or empty: run.log, review/ (the quick look, with
                   the app's windows as PNG and video in light and dark in review/app/) and, per
                   scenario, its whole folder with the recordings, recording.json and logs; the
-                  driver's arguments, such as --scenario <name> (repeat for more), pass through
+                  driver's arguments, such as --scenario <name> (repeat for more) and --seed <n>, pass through
   --release       runs the zip of the latest release instead of a fresh build (the driver is
                   still built here), downloaded with scripts/install-app into a scratch folder
   --snapshot <n>  runs the zip of PR <n>'s snapshot release (tag pr-<n>) instead, likewise
   $me --help      prints this, also -h; msr-end-to-end run --help for the driver's own
+The host must be quiet: before the VM is cloned the driver waits up to 600 s for it, else
+it says 'not run: host busy' and the exit status is 3 (neither a pass nor a fail).
+Exit status: 0 every scenario passed, 1 a scenario failed or the run could not complete, 3 not run:
+host busy (no scenario failed), 64 a usage error.
 Needs tart on the PATH and the VM msr-end-to-end (scripts/end-to-end-setup); --release and
 --snapshot also need gh."
     exit 0
@@ -30,12 +38,17 @@ published=()
 driver_arguments=()
 while (( $# )); do
     case $1 in
-        --scratch-folder) scratch=${2:?"$me: --scratch-folder needs a folder"}; shift 2 ;;
+        --scratch-folder)
+            (( $# >= 2 )) || { echo "$me: --scratch-folder needs a folder" >&2; exit 64; }
+            scratch=$2; shift 2 ;;
         --scratch-folder=*) scratch=${1#--scratch-folder=}; shift ;;
         --release|--snapshot)
             (( ${#published[@]} == 0 )) || { echo "$me: give one of --release and --snapshot <n>" >&2; exit 64; }
             if [[ $1 == --release ]]; then published=(--release); shift
-            else published=(--snapshot "${2:?"$me: --snapshot needs a PR number"}"); shift 2; fi ;;
+            else
+                (( $# >= 2 )) || { echo "$me: --snapshot needs a PR number" >&2; exit 64; }
+                published=(--snapshot "$2"); shift 2
+            fi ;;
         *) driver_arguments+=("$1"); shift ;;
     esac
 done
@@ -51,6 +64,9 @@ require tart ssh swift tar
 vm_exists "$image_vm" || die "the VM $image_vm is missing; run scripts/end-to-end-setup"
 
 scratch_vm="$image_vm-run-$$"
+# The throwaway clone's virtual CPUs: one per performance core of the owner's
+# M3 Pro; the image keeps 4 (scripts/end-to-end-setup).
+scratch_vm_cpus=6
 work=$(mktemp -d)
 # Every step runs whatever failed before it: the clone must not outlive the run.
 cleanup() {
@@ -75,7 +91,9 @@ swift build -c release --product msr-end-to-end
 driver="$(swift build -c release --show-bin-path)/msr-end-to-end"
 app="Multi Screen Recorder.app"
 
+"$driver" wait-for-quiet-host
 tart clone "$image_vm" "$scratch_vm"
+tart set "$scratch_vm" --cpu "$scratch_vm_cpus"
 vm_start "$scratch_vm"
 guest "mkdir -p '$guest_app_root/build'"
 tar -C "$app_folder" -cf - "$app" | guest "tar -C '$guest_app_root/build' -xf -"

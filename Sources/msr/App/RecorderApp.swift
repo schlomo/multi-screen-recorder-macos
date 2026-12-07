@@ -18,6 +18,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// For the rest of the process's life.
     private var audioWatch: AudioInputWatch?
     private var cameraWatch: CameraWatch?
+    private var lidWatch: LidWatch?
+    /// Answers a quit that `applicationShouldTerminate` let wait.
+    private let replyToTerminate: @MainActor (Bool) -> Void
+
+    /// `model` stands in for the one the app's launch makes; `replyToTerminate` for `NSApp`'s reply.
+    init(model: StartModel? = nil, replyToTerminate: @escaping @MainActor (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }) {
+        self.model = model
+        self.replyToTerminate = replyToTerminate
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
@@ -40,6 +49,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { model.devicesChanged() }
         }
         cameraWatch = CameraWatch { model.devicesChanged() }
+        do {
+            lidWatch = try LidWatch { _ in model.devicesChanged() }
+        } catch {
+            RecorderLog.error("Changes of the lid cannot be followed: \(ErrorDetail(error).text)", category: "app")
+        }
         self.model = model
         startWindow = makeWindow(
             title: "Multi Screen Recorder", content: StartView(model: model) { [weak self] in self?.startRecording() })
@@ -47,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate()
         model.load()
-        offerReports(homeFolder: model.homeFolder)
+        offerReports(homeFolder: model.homeFolder, fileNotes: model.fileNotes)
     }
 
     /// Start: the window closes; the Dock icon shows "!" when something needs the person.
@@ -55,7 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let model, model.canStart, let facts = model.readyCheckFacts else { return }
         do {
             session = try RecordingSession(
-                settings: model.settings, homeFolder: model.homeFolder, readyCheckFacts: facts, output: nil)
+                settings: model.settings, homeFolder: model.homeFolder, readyCheckFacts: facts, output: nil,
+                toldNotes: model.fileNotes)
         } catch {
             showAlert("Cannot start the recording", ErrorDetail(error).text)
             return
@@ -99,9 +114,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Logout, restart and shutdown finalize without asking; any other quit
-    /// opens the status window.
+    /// opens the status window. Without a recording, an open calibration
+    /// wizard's run ends first, so its throwaway folder is deleted.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let session else { return .terminateNow }
+        guard let session else {
+            guard let ending = model?.quitting() else { return .terminateNow }
+            Task {
+                await ending.value
+                self.replyToTerminate(true)
+            }
+            return .terminateLater
+        }
         switch QuitDecision(isStopping: stopRequests.isStopping, endsTheSession: quitEndsTheSession(reason: currentQuitReason())) {
         case .ignore:
             return .terminateCancel
@@ -109,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let stopping = stopping
             Task {
                 await stopping?.value
-                NSApp.reply(toApplicationShouldTerminate: true)
+                self.replyToTerminate(true)
             }
             return .terminateLater
         case .showStatus:
@@ -119,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = stopRequests.start()
             stopping = Task {
                 await stopRecording(openFolder: false)
-                NSApp.reply(toApplicationShouldTerminate: true)
+                self.replyToTerminate(true)
             }
             return .terminateLater
         }
@@ -157,16 +180,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The crash report offer, then the notice of the last recording's
-    /// problems, from one read of the state file: one that cannot be read is
-    /// one alert, and nothing is offered.
-    private func offerReports(homeFolder: URL) {
+    /// problems, from one read of the state file. What the settings, calibration
+    /// and state files ignored, dropped or set aside is told once, in one alert (D95).
+    private func offerReports(homeFolder: URL, fileNotes: [String]) {
         let stateFile = StateFile(homeFolder: homeFolder)
-        let state: AppState
-        do { state = try stateFile.load() } catch {
-            showAlert("Cannot offer to report a crash or a recording's problems", ErrorDetail(error).text)
-            return
-        }
-        offerProblemReport(state: offerCrashReport(state: state, stateFile: stateFile, homeFolder: homeFolder),
+        let read = stateFile.load()
+        // The settings and calibration notes are in the unified log already, from their reads.
+        for note in read.notes { RecorderLog.notice(note, category: "state") }
+        let notes = fileNotes + read.notes
+        if !notes.isEmpty { showAlert("Multi Screen Recorder's files", notes.joined(separator: "\n")) }
+        offerProblemReport(state: offerCrashReport(state: read.state, stateFile: stateFile, homeFolder: homeFolder),
                            stateFile: stateFile)
     }
 

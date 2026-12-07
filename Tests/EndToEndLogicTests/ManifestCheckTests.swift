@@ -26,6 +26,7 @@ struct SampleRecording {
             var entry = file(name, start: start, end: end, timecode: timecode).merging([
                 "audioSource": source, "channels": channels,
                 "clockDriftCorrection": killed ? NSNull() : 0.0, "clockDriftPpm": NSNull(), "delays": [Any](),
+                uid == nil ? "systemAudioDelay" : "audioInputDelay": NSNull(), "calibration": "basic",
             ]) { first, _ in first }
             if let uid {
                 entry["audioSourceUID"] = uid
@@ -45,10 +46,10 @@ struct SampleRecording {
                 screen("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov", screen: "DELL P3421W",
                        uuid: "A95C2BA6-2796-4EDF-919B-66A6C21CE71F", size: [1920, 802], start: 0.1333333, end: 17.0333333,
                        timecode: "08:27:21:25"),
-                audio("2026-11-19 08.27.22 Audio 0 - System.mov", source: "System audio", uid: nil, channels: "stereo",
-                      start: 0.4, end: 17.08, timecode: "08:27:22:03"),
-                audio("2026-11-19 08.27.22 Audio 1 - BlackHole 2ch.mov", source: "BlackHole 2ch", uid: "BlackHole2ch_UID",
-                      channels: 2, start: 0.4, end: 17.08, timecode: "08:27:22:03"),
+                audio("2026-11-19 08.27.21 Audio 0 - System.mov", source: "System audio", uid: nil, channels: "stereo",
+                      start: 0.1333333, end: 17.08, timecode: "08:27:21:25"),
+                audio("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov", source: "BlackHole 2ch", uid: "BlackHole2ch_UID",
+                      channels: 2, start: 0.1333333, end: 17.08, timecode: "08:27:21:25"),
                 screen("2026-11-19 08.27.25 Screen 2 - Portable Monitor.mov", screen: "Portable Monitor", uuid: Self.virtualUUID,
                        size: [1280, 720], start: 3.4, end: 7.3, timecode: "08:27:25:03"),
                 screen("2026-11-19 08.27.29 Screen 2 - Portable Monitor.mov", screen: "Portable Monitor", uuid: Self.virtualUUID,
@@ -94,7 +95,7 @@ struct SampleRecording {
                 .init(event: "screen disconnected", expected: .init(change: disconnect, kind: .immediate)),
             ],
             playedAudioInputs: [.init(name: "BlackHole 2ch", uid: "BlackHole2ch_UID", channels: 2)],
-            timeTolerance: 0.5, finalizeAllowance: 3, settleTime: 1, firstFrameLimit: 1)
+            timeTolerance: 0.5, finalizeAllowance: 3, settleTime: 1, firstFrameLimit: 1, latestCommonStart: 10)
     }
 
     func check(_ expectation: ManifestExpectation = expectation(), folder: [String]? = nil) -> ManifestCheck {
@@ -138,7 +139,7 @@ struct SampleRecording {
         let extra = sample.check(folder: sample.folder + ["2026-11-19 08.27.30 Screen 3 - Other.mov"]).failures
         #expect(extra == ["2026-11-19 08.27.30 Screen 3 - Other.mov is in the recording folder but not in files"])
         let missing = sample.check(folder: sample.folder.filter { !$0.contains("System") }).failures
-        #expect(missing == ["2026-11-19 08.27.22 Audio 0 - System.mov is in files but not in the recording folder"])
+        #expect(missing == ["2026-11-19 08.27.21 Audio 0 - System.mov is in files but not in the recording folder"])
         let noManifest = sample.check(folder: sample.folder.filter { $0 != "recording.json" }).failures
         #expect(noManifest == ["the recording folder has no recording.json"])
         let noLog = sample.check(folder: sample.folder.filter { $0 != "recording.log" }).failures
@@ -161,15 +162,47 @@ struct SampleRecording {
         #expect(failures.contains("app is \"Multi Screen Recorder 0.1 (abc)\", expected \"Multi Screen Recorder 0.20261119.65 (6ffc65f)\""))
     }
 
+    /// The system audio file's delay is `systemAudioDelay`, not `audioInputDelay`, which only an audio input's file has.
+    @Test func theSystemAudioFileHasNoAudioInputDelay() {
+        var sample = SampleRecording()
+        sample.files[1]["audioInputDelay"] = NSNull()
+        #expect(sample.check().failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 0 - System.mov: the keys are") })
+        #expect(SampleRecording().check().failures.isEmpty)
+    }
+
+    /// Each listed file's delay: the system audio file's is its `systemAudioDelay`, as an input's is its `audioInputDelay`.
+    @Test func theSystemAudioFilesDelayIsListed() {
+        var sample = SampleRecording()
+        sample.files[1]["systemAudioDelay"] = -0.0204
+        sample.files[2]["audioInputDelay"] = 0.1073
+        let files = sample.check().files
+        #expect(files.first { $0.source == .systemAudio }?.delay == -0.0204)
+        #expect(files.first { $0.name.hasSuffix("BlackHole 2ch.mov") }?.delay == 0.1073)
+    }
+
     @Test func aMissingOrExtraKeyFails() {
         var sample = SampleRecording()
         sample.manifest["extra"] = 1
         sample.files[0]["framesRepeatedForLateness"] = nil
         sample.files[2]["note"] = "x"
+        sample.files[1]["systemAudioDelay"] = nil
         let failures = sample.check().failures
         #expect(failures.contains { $0.hasPrefix("recording.json has the keys") })
         #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the keys are") })
-        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.22 Audio 1 - BlackHole 2ch.mov: the keys are") })
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: the keys are") })
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 0 - System.mov: the keys are") })
+    }
+
+    /// An audio file's calibration level is one of the two (basic, full); a screen file has none, as screens are not calibrated.
+    @Test func anAudioFileHasItsCalibrationLevelAndAScreenFileNone() {
+        var sample = SampleRecording()
+        sample.files[1]["calibration"] = "full"
+        #expect(sample.check().failures.isEmpty)
+        sample.files[2]["calibration"] = nil
+        sample.files[0]["calibration"] = "basic"
+        let failures = sample.check().failures
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: the keys are") })
+        #expect(failures.contains { $0.hasPrefix("2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the keys are") })
     }
 
     @Test func aWrongTimecodeFails() {
@@ -201,11 +234,11 @@ struct SampleRecording {
 
     @Test func aLabelThatIsNotTheSourcesFails() {
         var sample = SampleRecording()
-        sample.files[1]["name"] = "2026-11-19 08.27.22 Audio 3 - System.mov"
-        sample.files[2]["name"] = "2026-11-19 08.27.22 Audio 1 - BlackHole.mov"
+        sample.files[1]["name"] = "2026-11-19 08.27.21 Audio 3 - System.mov"
+        sample.files[2]["name"] = "2026-11-19 08.27.21 Audio 1 - BlackHole.mov"
         let failures = sample.check().failures
-        #expect(failures.contains("2026-11-19 08.27.22 Audio 3 - System.mov: the label is not Audio 0 - System"))
-        #expect(failures.contains("2026-11-19 08.27.22 Audio 1 - BlackHole.mov: the label is not \"Audio <n> - BlackHole 2ch\""))
+        #expect(failures.contains("2026-11-19 08.27.21 Audio 3 - System.mov: the label is not Audio 0 - System"))
+        #expect(failures.contains("2026-11-19 08.27.21 Audio 1 - BlackHole.mov: the label is not \"Audio <n> - BlackHole 2ch\""))
     }
 
     @Test func aSlashOrColonInANameBecomesADash() {
@@ -349,12 +382,36 @@ struct SampleRecording {
         #expect(failures.contains { $0.hasPrefix("a failure event:") })
     }
 
+    /// An `audio input gap` naming the system audio fails and does not exempt its file from ending at the stop.
+    @Test func aGapOfTheSystemAudioFailsAndDoesNotExemptItsFileFromEndingAtTheStop() {
+        var sample = SampleRecording()
+        var events = sample.manifest["events"] as! [[String: Any]]
+        events.append(["at": 5.0, "event": "audio input gap", "audioSource": "System audio", "length": 0.25])
+        sample.manifest["events"] = events
+        sample.files[1]["end"] = 12.0
+        let failures = sample.check().failures
+        #expect(failures.contains { $0.hasPrefix("the system audio has an audio input gap") }, "\(failures)")
+        #expect(failures.contains { $0.contains("Audio 0 - System.mov: ends at 12.0 s") }, "\(failures)")
+    }
+
+    /// The gap's text says what the event gives; a missing time or length is "unknown", never 0.
+    @Test func aGapOfTheSystemAudioWithoutATimeOrLengthSaysUnknown() {
+        var sample = SampleRecording()
+        var events = sample.manifest["events"] as! [[String: Any]]
+        events.append(["event": "audio input gap", "audioSource": "System audio"])
+        events.append(["at": 5.0, "event": "audio input gap", "audioSource": "System audio", "length": 0.25])
+        sample.manifest["events"] = events
+        let failure = sample.check().failures.first { $0.hasPrefix("the system audio has an audio input gap") } ?? ""
+        #expect(failure.contains("at an unknown time, length unknown"), "\(failure)")
+        #expect(failure.contains("at 5.0 s, length 0.25 s"), "\(failure)")
+    }
+
     @Test func thePlayedInputAndTheSystemAudioAreThereOnce() {
         var sample = SampleRecording()
         sample.files[2]["channels"] = 1
         var noSystemAudio = SampleRecording()
         noSystemAudio.files.remove(at: 1)
-        #expect(sample.check().failures == ["2026-11-19 08.27.22 Audio 1 - BlackHole 2ch.mov: channels 1, expected 2"])
+        #expect(sample.check().failures == ["2026-11-19 08.27.21 Audio 1 - BlackHole 2ch.mov: channels 1, expected 2"])
         #expect(noSystemAudio.check().failures == ["the system audio has 0 audio files, expected 1"])
     }
 
@@ -398,42 +455,138 @@ struct SampleRecording {
             sample.files[1]["end"] = end
             return sample.check().failures.filter { $0.contains(": ends at") }
         }
-        #expect(endFailures(16.4) == ["2026-11-19 08.27.22 Audio 0 - System.mov: ends at 16.4 s, expected 16.5 s to 20.0 s, the stop"])
+        #expect(endFailures(16.4) == ["2026-11-19 08.27.21 Audio 0 - System.mov: ends at 16.4 s, expected 16.5 s to 20.0 s, the stop"])
         #expect(endFailures(16.6) == [])
         #expect(endFailures(19.9) == [])
-        #expect(endFailures(20.1) == ["2026-11-19 08.27.22 Audio 0 - System.mov: ends at 20.1 s, expected 16.5 s to 20.0 s, the stop"])
+        #expect(endFailures(20.1) == ["2026-11-19 08.27.21 Audio 0 - System.mov: ends at 20.1 s, expected 16.5 s to 20.0 s, the stop"])
     }
 
-    @Test func aFileWithoutEventsRunsFromTheStartToTheStop() {
+    @Test func aFileWithoutEventsRunsFromTheCommonStartToTheStop() {
         var sample = SampleRecording()
-        sample.files[0]["start"] = 1.6
-        sample.files[0]["timecode"] = "08:27:23:09"
-        sample.files[0]["name"] = "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov"
+        sample.files[0]["start"] = 10.6
+        sample.files[0]["timecode"] = "08:27:32:09"
+        sample.files[0]["name"] = "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov"
         sample.files[1]["end"] = 12.0
         // Moved, the file is also out of the order of the starts: only the span lines matter here.
         let failures = sample.check().failures.filter { $0.contains(": starts at") || $0.contains(": ends at") }
         #expect(failures == [
-            "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov: starts at 1.6 s, expected by 1.5 s, the settle time and the tolerance after the start",
-            "2026-11-19 08.27.22 Audio 0 - System.mov: ends at 12.0 s, expected 16.5 s to 20.0 s, the stop",
+            "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov: starts at 10.6 s, expected by 10.5 s, the latest common start and the tolerance",
+            "2026-11-19 08.27.21 Audio 0 - System.mov: ends at 12.0 s, expected 16.5 s to 20.0 s, the stop",
         ])
     }
 
-    @Test func thePlayedInputIsRecordedFromTheStart() {
+    /// The video files of sources no event names end together, and not more than a frame after the audio's end (the
+    /// stop moment), where a timer that fired after the stop moment once added a frame.
+    @Test func theVideoFilesWithoutEventsEndTogetherAndWithinAFrameAfterTheAudiosEnd() {
+        func videoEndFailures(_ change: (inout SampleRecording) -> Void) -> [String] {
+            var sample = SampleRecording()
+            change(&sample)
+            return sample.check().failures.filter { $0.contains("video") }
+        }
+        #expect(videoEndFailures { _ in } == [])
+        #expect(videoEndFailures { $0.files[0]["end"] = 17.08 + 1.0 / 30 } == [])
+        #expect(videoEndFailures { $0.files[0]["end"] = 17.08 + 1.0 / 30 + 0.01 } == [
+            "2026-11-19 08.27.21 Screen 1 - DELL P3421W.mov: the video ends at 17.123 s, more than a frame after the audio's end at 17.080 s",
+        ])
+        let second = videoEndFailures {
+            var other = $0.files[0]
+            other["name"] = "2026-11-19 08.27.21 Screen 3 - Other.mov"
+            other["screen"] = "Other"
+            other["screenUUID"] = "B95C2BA6-2796-4EDF-919B-66A6C21CE71F"
+            other["end"] = 17.0333333 + 1.0 / 30
+            $0.files.append(other)
+        }
+        #expect(second == ["the video files of sources no event names end at 17.033 s to 17.067 s, expected together"])
+    }
+
+    /// The files of sources no event names start together, at the common start (D94).
+    @Test func filesWithoutEventsStartTogether() {
         var sample = SampleRecording()
-        sample.files[2]["start"] = 3.0
-        sample.files[2]["timecode"] = "08:27:24:21"
-        sample.files[2]["name"] = "2026-11-19 08.27.24 Audio 1 - BlackHole 2ch.mov"
+        sample.files[1]["start"] = 0.1666667
+        sample.files[1]["timecode"] = "08:27:21:26"
         #expect(sample.check().failures.contains(
-            "2026-11-19 08.27.24 Audio 1 - BlackHole 2ch.mov: starts at 3.0 s, expected by 1.5 s, the settle time and the tolerance after the start"))
+            "the files of sources no event names start at 0.133 s to 0.167 s, expected together at the common start"), "\(sample.check().failures)")
+    }
+
+    @Test func thePlayedInputIsRecordedFromTheCommonStart() {
+        var sample = SampleRecording()
+        sample.files[2]["start"] = 11.0
+        sample.files[2]["timecode"] = "08:27:32:21"
+        sample.files[2]["name"] = "2026-11-19 08.27.32 Audio 1 - BlackHole 2ch.mov"
+        #expect(sample.check().failures.contains(
+            "2026-11-19 08.27.32 Audio 1 - BlackHole 2ch.mov: starts at 11.0 s, expected by 10.5 s, the latest common start and the tolerance"))
     }
 
     @Test func aKilledRecordingsFilesStillStartWithIt() {
         var sample = SampleRecording(killed: true)
-        sample.files[0]["start"] = 2.0
-        sample.files[0]["timecode"] = "08:27:23:21"
-        sample.files[0]["name"] = "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov"
+        sample.files[0]["start"] = 11.0
+        sample.files[0]["timecode"] = "08:27:32:21"
+        sample.files[0]["name"] = "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov"
         #expect(sample.check(SampleRecording.expectation(killedAt: 12)).failures.filter { $0.contains(": starts at") } == [
-            "2026-11-19 08.27.23 Screen 1 - DELL P3421W.mov: starts at 2.0 s, expected by 1.5 s, the settle time and the tolerance after the start",
+            "2026-11-19 08.27.32 Screen 1 - DELL P3421W.mov: starts at 11.0 s, expected by 10.5 s, the latest common start and the tolerance",
         ])
+    }
+}
+
+/// The sample recording with the test camera's file, as `msr record` writes it in auto mode with the test camera.
+@Suite struct ManifestCheckCameraTests {
+    static func withCamera(stalled: Bool = false, calibration: String = "basic", pictureDelay: Double? = nil) -> SampleRecording {
+        var sample = SampleRecording()
+        var camera: [String: Any] = [
+            "name": "2026-11-19 08.27.21 Camera 1 - MSR Test Camera.mov", "camera": "MSR Test Camera",
+            "cameraUniqueID": TestCameraProtocol.camera.uniqueID, "frameSize": [1280, 720], "start": 0.1333333, "end": 17.0333333,
+            "timecode": "08:27:21:25", "state": "finalized", "guideTracks": ["Audio inputs", "System audio"],
+            "framesRepeatedForLateness": 0, "calibration": calibration, "pictureDelay": pictureDelay ?? NSNull(),
+        ]
+        if stalled { camera["end"] = 17.0333333 }
+        sample.files.insert(camera, at: 3)
+        var events = sample.manifest["events"] as! [[String: Any]]
+        if stalled {
+            events.append(["at": 6.1, "event": "camera stalled", "camera": "MSR Test Camera"])
+            events.append(["at": 7.2, "event": "camera stall ended", "camera": "MSR Test Camera"])
+        }
+        sample.manifest["events"] = events
+        return sample
+    }
+
+    static func expectation(_ camera: CameraExpectation) -> ManifestExpectation {
+        var expectation = SampleRecording.expectation()
+        expectation.cameras = [camera]
+        return expectation
+    }
+
+    @Test func theTestCamerasFileAsExpectedPasses() {
+        let check = Self.withCamera().check(Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10)))
+        #expect(check.failures == [])
+        #expect(check.files[3].source == .camera(uniqueID: TestCameraProtocol.camera.uniqueID, name: "MSR Test Camera",
+                                                    frameSize: [1280, 720], guideTracks: ["Audio inputs", "System audio"]))
+    }
+
+    @Test func aCameraFileNotExpectedFails() {
+        #expect(Self.withCamera().check().failures.contains { $0.hasPrefix("camera MSR Test Camera (") && $0.contains("expected none") })
+    }
+
+    @Test func aMissingCameraFileFails() {
+        let failures = SampleRecording().check(Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10))).failures
+        #expect(failures.contains { $0.hasPrefix("camera MSR Test Camera has 0 files, expected 1") })
+    }
+
+    @Test func theWrongSizeOrCalibrationFails() {
+        let expected = CameraExpectation.whole(TestCameraProtocol.camera, frameSize: TestCameraProtocol.portrait, latestStart: 10,
+                                               pictureDelay: 0.1)
+        let failures = Self.withCamera().check(Self.expectation(expected)).failures
+        #expect(failures.contains { $0.hasSuffix("frameSize [1280, 720], expected [720, 1280]") })
+        #expect(failures.contains { $0.hasSuffix("calibration basic with the picture delay null, expected full with 0.1") })
+        #expect(Self.withCamera(calibration: "full", pictureDelay: 0.1).check(
+            Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10, pictureDelay: 0.1))).failures == [])
+    }
+
+    @Test func aProvokedStallIsNoFailureButAnUnprovokedOneIs() {
+        let stall = CameraExpectation.fed(startsHeld: .landscape, actions: [(ChangeTimes(asked: 4, done: 4), .stall(seconds: 3))],
+                                          latestStart: 10, tolerance: 0.5)
+        #expect(Self.withCamera(stalled: true).check(Self.expectation(stall)).failures == [])
+        let failures = Self.withCamera(stalled: true).check(Self.expectation(.whole(TestCameraProtocol.camera, latestStart: 10))).failures
+        #expect(failures.contains { $0.hasPrefix("a failure event:") && $0.contains("camera stalled") })
+        #expect(failures.contains { $0.contains("events are [\"camera stalled\", \"camera stall ended\"]") })
     }
 }

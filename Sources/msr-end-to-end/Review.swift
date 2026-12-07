@@ -5,7 +5,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// The review artifact of one scenario, in `review/<scenario>/` of the
+/// The review artifact of one recording, in `review/<name>/` of the
 /// scratch folder: its `recording.json`, `recording.log` and `msr.err`, a contact sheet with a still from
 /// the middle of each screen file, and the first seconds of one screen
 /// file and of the loopback device's audio file. What it shows is for a
@@ -14,8 +14,9 @@ struct Review {
     let folder: URL
     let media: Media
 
-    init(scratch: URL, scenario: String, media: Media) throws {
-        folder = scratch.appending(path: ReviewNames.folder).appending(path: scenario)
+    /// `name`: the scenario's, or `<scenario>-extra-<n>` for an extra recording.
+    init(scratch: URL, name: String, media: Media) throws {
+        folder = scratch.appending(path: ReviewNames.folder).appending(path: name)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         self.media = media
     }

@@ -52,6 +52,19 @@ import Testing
         #expect(DetailLine.cameras(cameras, resolution: .none, limitCameras: true) == "FaceTime HD Camera (default) suspended, iPhone Camera Continuity Camera")
     }
 
+    @Test func theBuiltInCameraAndTheInternalMicrophoneBehindAClosedLidSayIt() {
+        let formats = [CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: 30)]
+        let camera = CameraInfo(uniqueID: "A", name: "FaceTime HD Camera", isDefault: true, isVirtual: false, formats: formats, isLidClosed: true)
+        #expect(DetailLine.cameras([camera], resolution: .native, limitCameras: true)
+            == "FaceTime HD Camera (default) lid closed 1920×1080 at 30 fps")
+        let facts = ReadyCheckFacts(
+            screenRecording: nil, microphoneGranted: nil, screens: .success([]),
+            audioInputs: .success([AudioInputInfo(name: "MacBook Pro Microphone", channelCount: .success(1), isDefault: true, isLidClosed: true)]),
+            outputFolder: .usable(.bytes(1_000_000_000)))
+        #expect(DetailLine.facts(facts, resolution: .native, limitCameras: true)
+            .contains("audio inputs: MacBook Pro Microphone (default) 1 channel lid closed;"))
+    }
+
     @Test func theFramesPlacedLateAreCountedWithTheLatestArrival() {
         #expect(DetailLine.framesPlacedLate(file: "Camera 1 - BRIO.mov", count: 222, largestLateArrival: 1_492_400_000)
             == "Camera 1 - BRIO.mov: 222 frames arrived after their tick was decided and were placed late, the latest 1492 ms after its capture")

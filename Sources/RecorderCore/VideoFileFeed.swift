@@ -58,11 +58,16 @@ final class VideoFileFeed<File: VideoFileEntry>: @unchecked Sendable {
     func receive(_ frame: CVPixelBuffer, capturedAt: Int64) {
         guard !isEnding, let ticker else { return }
         defer { latenessSoFar.withLock { $0 = self.ticker?.lateness } }
-        switch ticker.receive(frame, capturedAt: capturedAt, arrivedAt: context.now()) {
+        handle(ticker.receive(frame, capturedAt: capturedAt, arrivedAt: context.now()))
+        if ticker.waitsForTheCommonStart, timer == nil { startTicking() }
+    }
+
+    private func handle(_ outcome: VideoFileTicker<File>.Outcome) {
+        switch outcome {
         case .none: break
         case .fileStarted(let entry):
             onFileStarted(entry)
-            startTicking()
+            if timer == nil { startTicking() }
             guideListener = guides.listen { [weak self] guide, channels, position in
                 guard let self else { return }
                 queue.async {
@@ -89,6 +94,10 @@ final class VideoFileFeed<File: VideoFileEntry>: @unchecked Sendable {
 
     private func tick() {
         guard !isEnding, let ticker else { return }
+        if ticker.waitsForTheCommonStart {
+            handle(ticker.startIfDue(now: context.now()))
+            return
+        }
         let reason = ticker.tick(now: context.now())
         latenessSoFar.withLock { $0 = ticker.lateness }
         if let reason { end(reason) }
@@ -104,6 +113,12 @@ final class VideoFileFeed<File: VideoFileEntry>: @unchecked Sendable {
         guard !isEnding else { return }
         guard let finishing = beginFinishing(writeWaitingTicks: reason != .writerFellBehind) else { return }
         Task { onEnded(reason, await finishing.value) }
+    }
+
+    /// The recording's stop moment, told as Stop is pressed: the file's last frame is the last tick before it, however
+    /// late the capture is asked to stop. Not told to a ticker whose finish already runs.
+    func stopping(at endAt: Int64) {
+        queue.sync { if !isEnding { ticker?.ending(at: endAt) } }
     }
 
     /// Stops the capture at the recorder's request and finalizes its file;

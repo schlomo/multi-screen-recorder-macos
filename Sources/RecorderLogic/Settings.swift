@@ -176,10 +176,10 @@ public struct Settings: Equatable, Sendable, Encodable {
     /// Why the audio input is not recorded, as the table of what will be recorded says it after its
     /// name: nil when it is recorded, and under the audio modes None and Default microphone, whose
     /// settings line gives the reason. Under Wired it is the input's connection; with any mode that
-    /// includes it, it is a missing Core Audio ID.
+    /// includes it, it is a closed lid (the internal microphone) or a missing Core Audio ID.
     public func reasonNotRecorded(_ input: AudioInputInfo) -> String? {
         guard !AudioTracker.records(input, settings: self) else { return nil }
-        if audioModeIncludes(input) { return "no device ID" }
+        if audioModeIncludes(input) { return input.isLidClosed ? "lid closed" : "no device ID" }
         return effectiveAudioMode == .wired ? input.transport.notWiredReason : nil
     }
 
@@ -296,6 +296,13 @@ public struct SettingsRead: Equatable, Sendable {
         guard !ignored.isEmpty else { return nil }
         let named = ignored.map { "\($0.key) (\($0.reason))" }.joined(separator: ", ")
         return "Settings file: ignored \(named); using defaults for those."
+    }
+
+    /// The sentence for the start window's alert, nil unless the whole file was set aside: a key not understood is
+    /// only named on standard error (D44).
+    public var setAsideNote: String? {
+        guard let whole = ignored.first(where: { $0.key == IgnoredSetting.wholeFile }) else { return nil }
+        return "The settings file could not be used (\(whole.reason)); the defaults are used."
     }
 }
 
@@ -439,8 +446,8 @@ public struct SettingsFileError: Error, Sendable, CustomStringConvertible {
     public var description: String { "Settings file \(fileURL.path(percentEncoded: false)) cannot be written (\(reason))" }
 }
 
-/// The settings file: only read, never refused, and written only when a
-/// person saves.
+/// The settings file: never refused, written only when a person saves; one
+/// that cannot be read at all is set aside first (D95).
 public struct SettingsFile: Sendable {
     public let url: URL
 
@@ -454,22 +461,42 @@ public struct SettingsFile: Sendable {
     }
 
     /// What the file gives; the defaults for a missing file, which is not
-    /// written, and for one that cannot be read.
+    /// written, and for one that cannot be read or is no JSON object, which
+    /// is set aside first (D95).
     public func load() -> SettingsRead {
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
-            return SettingsRead(settings: .defaults, ignored: [])
-        }
         let data: Data
-        do { data = try Data(contentsOf: url) } catch {
+        do {
+            guard let contents = try SetAsideFile.contents(of: url) else { return SettingsRead(settings: .defaults, ignored: []) }
+            data = contents
+        } catch {
+            let said = SetAsideFile.saying(url)
             return SettingsRead(
                 settings: .defaults,
-                ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile,
-                                         reason: "cannot be read: \(ErrorDetail(error).text)")])
+                ignored: [IgnoredSetting(key: IgnoredSetting.wholeFile, reason: "cannot be read: \(ErrorDetail(error).text), \(said.sentence)")])
         }
-        return Settings.read(json: data)
+        var read = Settings.read(json: data)
+        // The next save must not overwrite what cannot be read at all (D95).
+        if let whole = read.ignored.firstIndex(where: { $0.key == IgnoredSetting.wholeFile }) {
+            let said = SetAsideFile.saying(url)
+            read.ignored[whole].reason += ", \(said.sentence)"
+        }
+        return read
+    }
+
+    /// Whether the file on disk is one that cannot be read at all, which only a set-aside removes (D95).
+    private var holdsAFileThatCannotBeRead: Bool {
+        do {
+            guard let data = try SetAsideFile.contents(of: url) else { return false }
+            return Settings.read(json: data).ignored.contains { $0.key == IgnoredSetting.wholeFile }
+        } catch {
+            return true
+        }
     }
 
     public func save(_ settings: Settings) throws(SettingsFileError) {
+        guard !holdsAFileThatCannotBeRead else {
+            throw SettingsFileError(fileURL: url, reason: "the file holds what cannot be read and is not set aside, so it is not overwritten")
+        }
         do {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

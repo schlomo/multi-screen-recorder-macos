@@ -184,6 +184,19 @@ import Testing
         #expect(CameraFormat.frameRate(closestTo: 30, in: []) == nil)
     }
 
+    /// A camera's frame interval is one over the rate the recorder sets for its format, never its highest.
+    @Test func theFrameIntervalIsTheRateTheRecorderSets() {
+        func interval(_ rates: ClosedRange<Double>) -> Double {
+            CameraFormat(size: FrameSize(width: 1920, height: 1080), maxFramesPerSecond: rates.upperBound, minFramesPerSecond: rates.lowerBound)
+                .frameInterval
+        }
+        #expect(interval(5...30) == 1.0 / 30)
+        #expect(interval(1...60) == 1.0 / 30)
+        #expect(interval(60...60) == 1.0 / 60)
+        #expect(interval(25...25) == 1.0 / 25)
+        #expect(interval(15...15) == 1.0 / 15)
+    }
+
     /// Of formats recording as much, the one turned as the camera's active format (D74).
     @Test func aTieGoesToTheActiveFormatsOrientationElseLandscape() {
         var faceTime = camera([format(1920, 1080, 30), format(1080, 1920, 30), format(1552, 1552, 30)])
@@ -492,6 +505,24 @@ import Testing
         #expect(on == CameraTracker.Step())
         #expect(cameras.due(at: 20 * second + second / 2).actions.isEmpty)
         #expect(starts(cameras.due(at: 21 * second)) == ["A"])
+    }
+
+    /// The built-in camera of a laptop whose lid is closed is left out as a suspended one is: its file ends with no
+    /// event and no problem; with the lid open it starts again after the settle time.
+    @Test func aLidClosedLeavesTheBuiltInCameraOutAndTheOpenLidBringsItBack() {
+        var closed = Self.builtIn
+        closed.isLidClosed = true
+        #expect(!CameraTracker.records(closed, settings: .defaults))
+        var cameras = tracker()
+        _ = cameras.begin([Self.builtIn], at: 0)
+        let off = cameras.observe([closed], at: 10 * second)
+        #expect(off.actions == [.stop(uniqueID: "A")])
+        #expect(off.events.isEmpty)
+        #expect(cameras.sources.first?.state == .notRecorded)
+        #expect(cameras.observe([Self.builtIn], at: 20 * second) == CameraTracker.Step())
+        #expect(starts(cameras.due(at: 21 * second)) == ["A"])
+        var closedAtStart = tracker()
+        #expect(closedAtStart.begin([closed], at: 0) == CameraTracker.Step())
     }
 
     /// A camera another app uses keeps its active format, fitted into the camera's box (D74).

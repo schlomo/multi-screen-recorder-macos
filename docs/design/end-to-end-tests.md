@@ -11,15 +11,61 @@ the pipeline, on GitHub's hosted runner; D67 took them out again and
 made them a manual step in a VM ("Running them", "Why the VM"). Built (backlog item 3,
 first PR): the driver, the device helper's virtual screens and mode
 switches, the test tone, the restore file and `restore`, and six named
-scenarios ("Built so far"). Not built yet: the picture's pattern and
-its assertions, combinations and random runs, the self-test, audio
+scenarios ("Built so far"); since then the test camera, the audio
+relay and the calibration scenarios with their seeded random draws
+([vm-test-devices.md](vm-test-devices.md)). Not built yet: the picture's
+pattern and its assertions, combinations, random runs beyond the
+calibration scenarios', the self-test, audio
 inputs appearing and vanishing, broken settings files, a full disk,
 an unwritable folder, the clock scenario set, BetterDisplay and real
 hardware.
 
+The test devices (the test camera, the audio relay and the test microphone, their truths and how they were made to work in the VM) are described in [vm-test-devices.md](vm-test-devices.md), the authority on them; this document keeps the scenarios and the driver.
+
 Every statement about what a tool or macOS does comes from web
 research of 2026-11-13 (sources at the end) and is UNVERIFIED on this
 project's Mac, except what "Unknowns" marks as tried.
+
+## Why a green run means something
+
+A test that cannot fail proves nothing, and a test that checks the
+recorder against the recorder's own numbers proves only that it agrees
+with itself. These tests are built so that neither can happen:
+
+- **The real app, nothing faked.** The VM runs the app as shipped. It
+  has no test mode, and the screens, the camera and the microphone it
+  records come through macOS like real ones.
+- **The truth comes from outside the recorder.** The test camera and
+  the test microphone are driven by the test with delays the test
+  chose. The test measures those delays with its own clocks, the
+  camera's frame stamps and the microphone's tap, sharing no code with
+  the recorder's calibration. So a run can say "saved 0.2101 s, the
+  truth is 0.1667 s: wrong" ([vm-test-devices.md](vm-test-devices.md)).
+- **Each file is judged against that truth, never against another
+  recorded file.** Every flash in the camera file must sit within half
+  a frame of where the test sent it, every click in the test
+  microphone's file within half a frame of when the test played it;
+  lip sync, which compares two recorded files, is only reported. Comparing two recorded files would
+  hide a fault both share and blame one for the other's noise.
+- **The checks were shown to fail.** Faults were planted in the
+  recorder one at a time (a delay not applied, frames two ticks late,
+  a sign flipped, …) and each turned the run red
+  ([vm-test-devices.md](vm-test-devices.md), "The proof"). Done by hand
+  at one commit, not re-run automatically: a check changed since is
+  proven only by its unit tests until the faults run again.
+- **Unsure is never green.** When the VM itself misbehaves (its audio
+  shifts, the test camera's tap goes deaf), that check is "not judged"
+  and named. Skips never add up to a pass, and too few judged checks
+  fail the scenario.
+- **Everything is kept for a human.** Each run keeps every recording,
+  log and screenshot. A person can watch the files and judge for
+  themselves what the run did.
+- **Repeatable.** Random choices come from a seed in the log, so a red
+  run can be repeated exactly.
+
+What the VM cannot prove: how real cameras, microphones and rooms
+behave. That is measured on the owner's Mac, and the real-room
+measurements become fixtures for the unit tests.
 
 ## What this covers
 
@@ -115,16 +161,20 @@ pipeline.
 
 Once, `brew install openai/tools/tart hashicorp/tap/packer` and `scripts/end-to-end-setup`: it
 clones Cirrus Labs' `macos-tahoe-vanilla` image to the VM
-`msr-end-to-end` (50 GB disk, 27 GB used, 4 CPUs, 8 GB memory), disables
+`msr-end-to-end` (50 GB disk, 27 GB used, 4 CPUs, 8 GB memory; each run's throwaway clone gets 6 CPUs, `scratch_vm_cpus` in `scripts/end-to-end-test`), disables
 SIP through Recovery with Packer's `tart-cli` template
 (`scripts/end-to-end-vm/disable-sip.pkr.hcl`), writes the Screen &
-System Audio Recording, Microphone, Accessibility and Automation rows
+System Audio Recording, Microphone, Camera, Accessibility and Automation rows
 into the system's and the admin user's TCC.db the way actions/runner-images does for GitHub's
 runners (`scripts/end-to-end-vm/guest-configure-tcc`), installs Python
 3.15 (its signature is checked) and then ffmpeg, ffprobe and BlackHole
 2ch at fixed versions by their SHA-256
-(`scripts/install-end-to-end-tools`). Re-running rebuilds it; it took
-3.5 minutes with the base image cached. It needs `tart` and `packer` on
+(`scripts/install-end-to-end-tools`), and installs and approves the
+test camera that `scripts/build-test-camera` builds here ("The test
+camera"). Re-running rebuilds it; it took
+3.5 minutes with the base image cached before the test camera, and 22
+minutes on 2026-12-04 with the base image downloaded (24 GB compressed,
+28 GB on disk) on a busy Mac. It needs `tart` and `packer` on
 the `PATH` and installs neither. Every SSH login to the VM, the setup's
 and each run's, uses the image's published default login, `admin` with
 the password `admin`, no secret (`scripts/end-to-end-vm/askpass`, D67).
@@ -138,7 +188,12 @@ the release before it and a local build alike; with those stopped the
 release passed 3 runs of 3 (`docs/troubleshooting.md`, "The end-to-end
 tests fail at a mode switch on a busy Mac"). This qualifies "Why the
 VM" below: the VM avoids the hosted runner's contention only while the
-Mac itself is idle.
+Mac itself is idle. `scripts/end-to-end-test` therefore runs
+`msr-end-to-end wait-for-quiet-host` before `tart clone`: it waits up to
+600 s for a 1-minute load of at most 6, else says `not run: host busy`
+and exits 3, neither a pass nor a fail; the calibration scenarios also
+probe the VM's audio first ([vm-test-devices.md](vm-test-devices.md),
+"How to run it").
 
 Per run, `scripts/end-to-end-test --scratch-folder <folder>`: builds the
 app and the driver on the Mac, clones a throwaway VM from
@@ -161,9 +216,12 @@ path and bundle id with no code requirement, hold for it too (a
 `--release` run of 0.20261122.79 on 2026-11-22 passed, no prompt; D72).
 Arguments other than `--scratch-folder`, `--release` and `--snapshot`
 go to the driver (`--scenario <name>`). The exit
-status is the driver's. All 7 scenarios and the start window's
-screenshot took 2 minutes 10 seconds with the build. Nothing records or
-plays sound on the Mac itself.
+status is the driver's. When there were 7 scenarios, they and the start
+window's screenshot took 2 minutes 10 seconds with the build; there are
+16 now. Nothing records or plays sound on the Mac itself: the VM runs
+with tart's `--no-audio`, as [ASSUMED] without it the VM's sound device
+is the Mac's own speakers and microphone
+([vm-test-devices.md](vm-test-devices.md), appendix C).
 
 **On the owner's Mac:** `scripts/update-homepage-screenshots --this-mac
 [--app <path>]` (D82) builds the driver from the checkout and runs only
@@ -202,14 +260,14 @@ throwaway clones `msr-end-to-end-run-<pid>`, named after the process of
 the script that made them.
 
 1. Find them: `tart list` (State `running` or `stopped`); a running
-   one has a `tart run --no-graphics msr-end-to-end-run-<pid>` process,
+   one has a `tart run --no-graphics --no-audio msr-end-to-end-run-<pid>` process,
    `pgrep -fl "tart run"`.
 2. Its IP address: `tart ip msr-end-to-end-run-<pid>` (waits with
    `--wait 60`).
 3. Get in: `ssh admin@<ip>` with the password `admin`, the image's
    published default login. See its screen: `open vnc://admin:admin@<ip>`
    (macOS's Screen Sharing; the guest's port 5900 answers), or, for a
-   stopped clone, start it with a window: `tart run msr-end-to-end-run-<pid>`.
+   stopped clone, start it with a window: `tart run --no-audio msr-end-to-end-run-<pid>`.
 4. Stop it: `tart stop msr-end-to-end-run-<pid>`; if it stays running,
    end its process: `pkill -f "tart run .*msr-end-to-end-run-<pid>"`, and
    `pkill -9 -f ...` if that does not end it.
@@ -238,7 +296,11 @@ named scenarios, or those given with `--scenario`), `restore`, `state`
 `virtual-screen` (one virtual screen, given its `--serial-number`, its
 `--name` and its `--size`s, held until SIGTERM or until its
 standard input closes, which happens when the driver ends in any way;
-a line `size <width>x<height>` switches its mode) and `switch-mode`.
+a line `size <width>x<height>` switches its mode) and `switch-mode`, the flash helper's `flash` and the relay's marks' `marks` (below),
+`test-camera` (lists the test camera's devices with their protocol;
+`--feed <seconds>` feeds it the screen for a look in another app) and
+`install-test-camera` (the test camera's installer, below). `run
+--seed <n>` replays a run's random draws ("Seeds").
 Its logic is the library `EndToEndLogic`, under unit tests in
 `scripts/test` (`EndToEndLogicTests`): the scenarios, what the manifest
 must say, the assertions on the manifest, on `ffprobe`'s output and on
@@ -268,7 +330,10 @@ status line (D63).
 Every `msr record` gets a `--duration`: the scenario's own, or for a
 scenario stopped by a signal its stop plus 120 s, a ceiling, so a
 driver killed or crashed before it sends the signal never leaves the
-recorder recording the person's session.
+recorder recording the person's session. As `--duration` counts from
+the common start (D94), a scenario ended by it stops that long after
+the earliest file's start in `recording.json`, the first tick at or
+after the common start.
 
 The named scenarios, each about 10 to 25 s of recording:
 
@@ -281,6 +346,14 @@ The named scenarios, each about 10 to 25 s of recording:
 | `system-audio` | as `tone`, with the system audio | the system audio's file: one stereo track, its length |
 | `stop-by-ctrl-c` | auto mode, SIGINT | exit 0, finalized |
 | `stop-by-kill` | auto mode, `kill -9` | no `ended`, every file `recording` and readable up to its last fragment, less 0.5 s of slack (`killSlack`); a screen file's less the guide tracks' delay of 1 s too, as its fragment is written only once its guide samples arrive (`EndToEndValues.guideTrackDelay`, D80) |
+| `camera` | auto mode, the test camera fed the screen; at 5 s the feed holds its frames back 0.3 s and sends them late at once; SIGINT at 12 s | the test camera's one file, 1280 × 720, from the common start to the stop; every frame's frame counter one more than the frame before: no frame repeated or missing |
+| `camera-all` | camera mode All (`all-cameras`), the test camera not fed | a file of the test camera and one of its virtual device, each from the common start to the stop |
+| `camera-comes-and-goes` | at 4 s the test camera vanishes for 3 s and comes back held portrait | `camera disconnected` and `camera connected` at their times; a landscape file ending at the disconnect, a portrait one starting after the connect |
+| `camera-portrait` | the test camera held portrait from the start, turned to landscape at 5 s | the first file portrait (720 × 1280: the recorder turns a camera boxed at its start, D76), `camera orientation changed`, then a landscape file |
+| `camera-stall` | the feed sends nothing for 3 s at 4 s, for 12 s at 10 s | `camera stalled` and `camera stall ended` for the short stall; `camera stalled`, `camera stream failed` and a new file after the long one; these failure events expected, any other fails |
+| `camera-taken-over` | at 4 s another app (the driver) opens the test camera in portrait | `camera frame size changed` and a new file of the turned size |
+| `calibration` | two to four runs of `msr --debug calibrate --unattended --audio-mode all-inputs`, all clean, then a recording on their full calibration while the flash helper flashes the main screen and plays clicks; SIGINT at 12 s | each saved value right or refused; here a refusal fails too, as the recording needs both values. The recording: the test camera's file and BlackHole's on `full` calibration with the saved values; every flash in the test camera's file, while it recorded, where the feed stamped it less the picture delay (within half a frame either way), the screen file's flashes near the feed's screenshots, the camera against the screen only reported; the clicks in BlackHole's within half a frame of the system audio's, each file placed by its timecode; each click in BlackHole's, placed by `started` and its `start`, within half a frame of when the flash helper played it; lip sync only reported |
+| `calibration-fuzz` | a clean run and `EndToEndValues.calibrationFuzzRuns` (5) more, each with a scene effect and a microphone effect, the next kind each run from a drawn start; no recording | each saved value right or refused, never wrong, and a refusal of the clean first run fails too; the run log counts right, refused and wrong per effect |
 
 The tone scenarios record only BlackHole, made the default microphone
 for the run, so it is the anchor and in the guide track "Audio inputs"
@@ -303,6 +376,84 @@ guide. So no scenario checks a late input's placement: that is
 `RecorderTests`' (backlog item 52).
 The virtual-screen scenarios still record every input (`all-inputs`),
 and `plain-recording` and the stop scenarios run in auto mode (Wired).
+Auto mode records every real camera, so every auto-mode scenario also
+records the test camera: one landscape file from the common start to
+the stop, on basic sync. Where the driver does not feed it, the test
+camera sends its own moving pattern.
+
+### The test camera
+
+The test camera, its feed device and the feed that writes the VM's
+screen into it are described in [vm-test-devices.md](vm-test-devices.md),
+the authority on them: the devices and formats, the feed delay, the
+frame counter, the installation, and their numbers. What the scenarios
+use (the table above): the feed's troubles, a stall (no frames), a hold
+back (frames sent late at once, with their own stamps), a turn, a
+vanish (the custom property `vnsh`) and another app opening the camera
+in its other format; and the frame counter read back from the decoded
+file, so a repeated or missing frame is found. A feed frame the feed
+did not send, though no trouble asked it to (it fell behind under load,
+or its frame could not be made or queued), is kept; a repeat or gap in
+the file at such feed frames only is the rig's, a detail line (`the rig's:
+the feed did not send feed frame …`), not a failure; other repeats and gaps
+fail, and more than 2 % of the feed frames unsent fails the scenario as
+`too few frames sent` (`EndToEndValues.maxUnsentFeedFrameShare`). The driver stops with
+"run scripts/end-to-end-setup" when the VM's test camera speaks an
+older protocol than the checkout's.
+
+### The audio relay
+
+The audio relay, the test microphone (BlackHole 2ch) it plays into, the
+relay's marks and the tap offset are described in
+[vm-test-devices.md](vm-test-devices.md). The relay runs only in the
+calibration scenarios, which record every input (`all-inputs`), the
+test microphone among them. While it runs, Core Audio adds an input of
+its own, `CADefaultDeviceAggregate-<pid>-0`, a private aggregate, which
+the recorder leaves out (`audioDeviceIsPrivateAggregate`).
+
+### Seeds
+
+Every random draw of a run comes from its seed (`SeededDraws`,
+SplitMix64): the feed delay, the relay delay, the scene and
+microphone effects and their strengths. A scenario draws from its own
+stream, the seed mixed with its name, so a scenario run alone with the
+seed draws what it drew in the whole run. `run.log`'s first line gives
+the seed and `--seed <n>` to replay it; every scenario's line gives it
+again. Without `--seed` it is drawn at random. The ranges are data in
+`EndToEndValues`.
+
+### The calibration scenarios
+
+Each judges what `msr calibrate` saved in the calibration file against
+the truth, only from outside (the decision above): a value within one
+frame of a 30 fps camera (picture delay, against its truth plus half a
+feed frame, the half frame the saved value carries) or half of one
+(audio input delay), each plus a millisecond for rounding, is right; none saved is
+refused; any other is wrong and fails the scenario (`CalibrationJudge`);
+in `calibration` a refusal fails too. Only while nothing has failed and the last run's microphone is skipped on the rig's evidence (`RigSkip`), up to 2 extra runs are made before the recording (`EndToEndValues.extraCalibrationRuns`); when the recording's click line-up was skipped on the rig's evidence and nothing else failed, up to 2 extra recordings (`EndToEndValues.extraRecordings`; both in [vm-test-devices.md](vm-test-devices.md)). In `calibration-fuzz` a refusal of the clean first run (`Scenario.Calibrates.cleanRunNumber`) fails. The truths and their bounds, the
+scene and microphone effects, the flash helper, the played clicks and
+lip sync are in [vm-test-devices.md](vm-test-devices.md), with the numbers and
+the history of how they were found. The recording that follows
+`calibration` checks the line-up in its files too: every flash in the
+test camera's file against where the feed stamped it, within half a
+frame either way, the screen file
+against the feed's screenshots (the camera against the screen only
+reported), the test microphone's
+clicks against the system audio's less the tap offset and the saved
+system audio delay within half a frame, each file carrying the value the
+last run saved, and each of the test microphone's clicks against when
+the flash helper played it, within half a frame, the file placed by
+`started` and its `start`; lip sync, against the feed's first sight of
+each flash, is reported, not judged; its last run draws delays of
+at least 3 frames, so a delay not applied shows. A check the test devices could
+not judge is skipped, and too few judged fails the scenario (`too few
+judged: …`, `EndToEndValues.leastJudged`). Each run deletes
+the calibration file first, runs `msr --debug calibrate --unattended`
+with the scenario's flags (about 20 s each), and moves the throwaway
+recording it keeps into the scenario's logs as `calibration-<n>`, with
+its detail lines in `calibration-<n>.err`. The run log names, per run,
+the delays, the effects, the saved values and the verdicts, and the
+flashes the feed saw.
 
 Every scenario's checks: `msr record`'s exit status, the recording
 folder's path alone on standard output, `recording.log` present next to `recording.json`, the timeline file (D68) in the folder not counted as a recorded file (its content is not checked here), `recording.json` exactly
@@ -311,14 +462,19 @@ and `cpu` for how it stopped, each file's name, label, number, state,
 start, end and timecode from `started` and its start (within half a
 millisecond of a half frame, either neighbouring frame, as `started` is
 written to the millisecond after the timecode is taken), the guide
-tracks, no failure event, the played audio input and the system audio
+tracks, no failure event, no `audio input gap` of the system audio (it fails, and
+does not exempt the system audio's file from ending at the stop),
+the played audio input and the system audio
 once; the recording ran from `started` to `ended` as long as the
 driver let it, and each file of a source no event names, the played
-audio input among them, starts within the settle time of the start;
+audio input among them, starts by the latest common start, 10 s, and
+the tolerance, those of screens and the system audio together, within
+1 ms, as an audio input's file starts with its sound (D94);
 both end not before the stop and at most a finalize allowance of 3 s
 after it, as `ended` follows the finalizing of every file; each
 scenario prints that margin, so the runs calibrate the
-allowance),
+allowance; the video files of such sources end together, within 1 ms, and
+at most one frame, 1/30 s, after the end of their audio files, the stop moment),
 and every file through `ffprobe` and `ffmpeg`: it decodes without an
 error, its timecode track, its tracks and their names, the video's
 codec, frame size and 30 frames for each second of its length, an audio
@@ -360,7 +516,7 @@ a missing or misplaced notice fails the start too, naming it. `run.log`
 shows each change's times, the screen's last change, the anchor and
 where it came from, the windows' widths and, after a connect or mode
 switch, how long after the settle time its file started. The `virtual-screen`
-scenarios record with `--debug`, so their `msr.err` keeps the recorder's detail;
+scenarios record with `msr --debug`, so their `msr.err` keeps the recorder's detail;
 it changes only standard error, which nothing asserts.
 
 **The system log of a failed scenario (D66).** When a scenario fails,
@@ -453,9 +609,11 @@ video from the e2e runs"):
   recordings (the screen files, the "desktop video", and the audio
   files) in `recordings/`, `recording.json` and `recording.log` in
   there, the recorder's output in `logs/` and, for a failed scenario,
-  `logs/system.log`. A run's folder is a few hundred megabytes; the
+  `logs/system.log`; each extra recording of `calibration` in
+  `recordings-extra-<n>/` and `logs-extra-<n>/`. A run's folder is a few hundred megabytes; the
   review folder below is the quick look.
-- `review/<scenario>/` for each scenario, passed ones included:
+- `review/<scenario>/` for each scenario, passed ones included (an
+  extra recording's in `review/<scenario>-extra-<n>/`):
   `recording.json`, `recording.log` and `msr.err` (the recorder's
   standard error: its detail lines with `--debug`, and what macOS
   prints into it, such as `IOServiceMatchingfailed for:
@@ -500,7 +658,7 @@ video from the e2e runs"):
     traffic lights and the pointer; the video has no shadow, its margin is
     black. The audio rows are final when every audio source whose newest
     file is being written shows its clock drift (no longer "measuring")
-    and, for an audio input, its sync (no longer "not synced yet"); the
+    and, for an audio input, its sync (no longer "syncing…"); the
     system audio's sync is not shown, so only its clock drift is waited
     for. It is read from the recording's `recording.log`, polled once a
     second (`AudioRowsFinal`), keyed by the source's number N of its
@@ -517,7 +675,7 @@ video from the e2e runs"):
     has `no clear sound to sync`, which the source's newer files keep (the anchor's own
     file joins at its start, and a new file of the anchor's device logs
     nothing); a `reference … every input starts over` line clears it for
-    every input but the new anchor, which show "not synced yet" again
+    every input but the new anchor, which show "syncing…" again
     until they join or have their audio delay set or, unable to sync to the new anchor, show "no clear
     sound" (D89); a reference miss's line `reference <file>: no counted window …`
     and a re-base change no row. A source in no audio (a `no audio started` event

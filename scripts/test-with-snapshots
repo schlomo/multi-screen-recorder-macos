@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Runs scripts/test and writes snapshots of what the machine is doing, so a run
+# that hangs or is cut off by a time limit names its own cause.
+set -euo pipefail
+
+me="scripts/test-with-snapshots"
+usage="Runs scripts/test with the arguments after the folder and writes into
+the folder: snapshots.txt, memory and the processes using the most processor
+time every 20 seconds, and from 9 minutes on (longer than a whole test run on
+CI) a stack sample of each test process every 2 minutes,
+sample-<seconds>-<pid>.txt. Exits as scripts/test does. SNAPSHOT_EVERY,
+SAMPLES_FROM and SAMPLE_EVERY, in seconds, change the 20, 540 and 120.
+  $me <folder> [scripts/test arguments]
+  $me --help     prints this, also -h"
+if [[ ${1-} == -h || ${1-} == --help ]]; then
+    echo "$usage"
+    exit 0
+fi
+folder=${1:?"$me: needs a folder, see $me --help"}
+shift
+for tool in sample vm_stat ps awk pgrep; do
+    command -v "$tool" >/dev/null || { echo "$me: $tool is not on the PATH" >&2; exit 1; }
+done
+mkdir -p "$folder"
+
+snapshot_every=${SNAPSHOT_EVERY:-20}
+samples_from=${SAMPLES_FROM:-540}
+sample_every=${SAMPLE_EVERY:-120}
+
+(
+    sleeping=""
+    trap 'if [[ -n $sleeping ]]; then kill "$sleeping" 2>/dev/null || true; fi; exit 0' TERM
+    next_sample=$samples_from
+    while true; do
+        {
+            echo "=== $(date -u +%T) UTC, ${SECONDS} s"
+            vm_stat || echo "vm_stat failed"
+            # awk reads all of ps's output, so ps never dies of a closed pipe
+            ps -Ao pid,pcpu,pmem,rss,state,comm -r | awk 'NR <= 11' || echo "ps failed"
+        } >> "$folder/snapshots.txt" 2>&1
+        if (( SECONDS >= next_sample )); then
+            for pid in $(pgrep -f swiftpm-testing-helper || true); do
+                sample "$pid" 3 -mayDie -file "$folder/sample-$SECONDS-$pid.txt" >/dev/null 2>&1 \
+                    || echo "sample of $pid failed (it may have ended)" >> "$folder/snapshots.txt"
+            done
+            next_sample=$((SECONDS + sample_every))
+        fi
+        sleep "$snapshot_every" &
+        sleeping=$!
+        wait "$sleeping" || true
+        sleeping=""
+    done
+) &
+watcher=$!
+# the tests' exit status is the script's, whatever the watcher's
+trap 'kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true' EXIT
+
+"$(dirname "$0")/test" "$@"

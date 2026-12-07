@@ -46,8 +46,52 @@ public struct AppState: Codable, Equatable, Sendable {
         self.lastRecording = lastRecording
     }
 
-    public init(json: Data) throws {
-        self = try JSONDecoder().decode(AppState.self, from: json)
+    /// What a state file gave: the entries that decode, and a note for each one dropped.
+    public struct Read: Equatable, Sendable {
+        public var state: AppState
+        public var notes: [String]
+        /// Top-level entries this version does not know: the file layer names them when it cleans the file.
+        public var unknownKeys: [String]
+
+        public init(state: AppState, notes: [String], unknownKeys: [String] = []) {
+            self.state = state
+            self.notes = notes
+            self.unknownKeys = unknownKeys
+        }
+    }
+
+    /// Keeps every entry that decodes (D95). Throws when the content is no state object at all.
+    public static func read(json: Data) throws -> Read {
+        let stored = try JSONDecoder().decode(Stored.self, from: json)
+        var notes: [String] = []
+        func keep<Value>(_ entry: LossyEntry<Value>?, _ what: String) -> Value? {
+            guard let entry else { return nil }
+            if entry.value == nil {
+                notes.append("The app's memory of \(what) could not be read and was dropped (\(entry.reason ?? "it cannot be read")).")
+            }
+            return entry.value
+        }
+        let crashReport = keep(stored.lastOfferedCrashReport, "the last crash report offered")
+        let recording = keep(stored.lastRecording, "the last recording")
+        return Read(
+            state: AppState(lastOfferedCrashReport: crashReport, lastRecording: recording), notes: notes,
+            unknownKeys: stored.unknownKeys)
+    }
+
+    private struct Stored: Decodable {
+        var lastOfferedCrashReport: LossyEntry<String>?
+        var lastRecording: LossyEntry<LastRecording>?
+        var unknownKeys: [String] = []
+
+        private enum CodingKeys: String, CodingKey { case lastOfferedCrashReport, lastRecording }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            lastOfferedCrashReport = try container.decodeIfPresent(LossyEntry<String>.self, forKey: .lastOfferedCrashReport)
+            lastRecording = try container.decodeIfPresent(LossyEntry<LastRecording>.self, forKey: .lastRecording)
+            unknownKeys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+                .filter { CodingKeys(rawValue: $0) == nil }.sorted()
+        }
     }
 
     /// The state with `crashReportName` marked as offered.

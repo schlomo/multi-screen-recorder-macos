@@ -23,12 +23,13 @@ signature); if that fails it exits 71 (`EX_OSERR`).
 
 | Command | Does | Exit code |
 |---|---|---|
-| `msr list` | Prints "What will be recorded" as `msr check` does, from the settings and the devices, without the ready check and without asking for any permission, then whether the program running `msr` may record the system audio | 0, 1 when the screens, the audio inputs or an audio input the settings record cannot be read |
-| `msr check [flags] [--debug]` | Prints the banner and "What will be recorded", then runs the ready check and prints each item; `--debug` also prints the detail lines on standard error (and at `.debug` in the unified log) | 0 ready, 1 not ready |
-| `msr record [flags] [--duration 1h30m] [--debug \| --quiet]` | Records the screens, the cameras and the audio sources (the recording core, D45, D49, D74). Without flags it does what Start in the window does, with the same settings file; it prints the banner (as `msr check`) and "What will be recorded" at its start, then runs the ready check, records until Ctrl-C, SIGTERM, SIGHUP, the duration or Stop in the status window (below), and prints the recording folder at the start and a summary at the end (the summary: every file with its state, the screens' by number, then the cameras' by number, then the audio sources' by number with the system audio first, and our process's CPU use, average and peak, then a `Problem at` line for each problem whose call to action was given and for each file not finalized, in time order, nothing else (D91), and, when the recording asks to report it, the link to report it and the files to attach, see "Problem report offer"). It runs as a full AppKit app without a Dock icon (the `accessory` activation policy) until the ready check passed and the recording starts, then shows the icon; a run that is not ready shows none, and an icon macOS refuses is a problem, and the recording goes on (Ctrl-C stops it); while it records, the icon shows with its badge, and clicking it or Quit opens the status window as in the app (D45, D46). When it stops, for any reason, it first prints `Stopping the recording and finalizing the files…` on standard error, then finalizes and prints the summary; a Ctrl-C while it finalizes prints `Still finalizing the files…` and does nothing more. It prints every event of the recording manifest as one line on standard error, a failure's repeats counted instead (see "Logging"). `--debug` also prints the detail lines on standard error (and at `.debug` in the unified log); the recording log has them always (see "Logging"). **Output split:** standard output carries exactly one line, the recording folder's bare path, when recording starts; everything for people goes to standard error (the banner, "What will be recorded", the ready check, `Recording into <path>`, events, the status line, the summary, detail lines), all of it, and every other line this code writes on standard error (the settings file note, `Error:` lines, detail lines; ArgumentParser writes its own usage errors, before any status line exists), through one writer so nothing prints into the middle of the status line; a failed write to standard error, SIGPIPE included, is ignored, as there is nowhere left to report it, and `msr record` ignores SIGPIPE for the whole process from its start, before it writes anything, so a closed reader of standard output does not end it. **Status line:** only when standard error is a terminal whose `TERM` is set, not empty and not `dumb`, with no option: one line redrawn once a second (`\r`, the text, `ESC[K`). Its text, joined by ` · ` as the window's line is: `<n> problems` (`1 problem`) first when there are any, counting the problems whose call to action was given and that have not ended (D84: only a problem a person has to do something about counts, a source that fails only once it lasted 10 s without coming back; once a problem ended, nothing is left to do and it no longer counts; one that comes back counts again, though the window shows a kind's repeats on one line; low disk space is not a problem, though it sets the Dock badge), nothing when there are none; then the text of the window's line (time with seconds, size written, files, free space), the CPU use when known, and `<n> screens, <m> audio` for the sources being recorded (`1 screen`; a stalled camera counts, as its file is still written), with `<k> cameras` between them when cameras are recorded (`2 screens, 1 camera, 5 audio`), such as `1 problem · Recording 0:12:34 · 1.2 GB in 7 files · 143.8 GB free · CPU 23 % · 2 screens, 5 audio`. It is cut to the terminal's width minus 1, taking 80 columns when the width is unknown, so it does not wrap. An event or detail line clears it, prints, and it is drawn again, all in one write; at the end it is cleared and the summary follows. Not a terminal: no status line and no escape code. **`--quiet`:** no output for people (no banner, table, passing ready check, events, status line or summary); still written are the path on standard output and, on standard error, a failing ready check, `Error:` lines, the settings file note, each problem whose call to action is given, as it is given (D91; without `--quiet` standard error mirrors the log, every failure and problem), and the summary of a run that exits 3 or asks to report it; exit codes are unchanged; with `--debug` it is a usage error. `--duration` takes hours, minutes and seconds (`1h30m`, `45m`, `90s`); a number without a suffix is minutes (`90` is 90 minutes) | 0 ok (every file finalized, no call to action given, D47, D91), 1 not ready, 3 when the recording manifest's `result` is `problems`, the finalized manifest could not be written, or the recording could not start |
+| `msr list` | Prints "What will be recorded" as `msr check` does, from the settings and the devices, without the ready check and without asking for any permission, then whether the program running `msr` may record the system audio, then the "Calibration" section (D94), shown when a camera, an audio input or the system audio is recorded | 0, 1 when the screens, the audio inputs or an audio input the settings record cannot be read |
+| `msr [--debug] check [flags]` | Prints the banner and "What will be recorded", then the "Calibration" section (D94), shown when a camera, an audio input or the system audio is recorded, then runs the ready check and prints each item; `msr --debug check` also prints the detail lines on standard error (and at `.debug` in the unified log) | 0 ready, 1 not ready |
+| `msr [--debug] record [flags] [--duration 1h30m] [--quiet]` | Records the screens, the cameras and the audio sources (the recording core, D45, D49, D74). Without flags it does what Start in the window does, with the same settings file; it prints the banner (as `msr check`) and "What will be recorded" at its start, then runs the ready check, records until Ctrl-C, SIGTERM, SIGHUP, the duration or Stop in the status window (below), shows the start cues on the recorded screens as Start does (see "Start cues"), and prints the recording folder at the start and a summary at the end (the summary: every file with its state, the screens' by number, then the cameras' by number, then the audio sources' by number with the system audio first, and our process's CPU use, average and peak, then a `Problem at` line for each problem whose call to action was given and for each file not finalized, in time order, nothing else (D91), and, when the recording asks to report it, the link to report it and the files to attach, see "Problem report offer"). It runs as a full AppKit app without a Dock icon (the `accessory` activation policy) until the ready check passed and the recording starts, then shows the icon; a run that is not ready shows none, and an icon macOS refuses is a problem, and the recording goes on (Ctrl-C stops it); while it records, the icon shows with its badge, and clicking it or Quit opens the status window as in the app (D45, D46). When it stops, for any reason, it first prints `Stopping the recording and finalizing the files…` on standard error, then finalizes and prints the summary; a Ctrl-C while it finalizes prints `Still finalizing the files…` and does nothing more. It prints every event of the recording manifest as one line on standard error, a failure's repeats counted instead (see "Logging"). `--debug` also prints the detail lines on standard error (and at `.debug` in the unified log); the recording log has them always (see "Logging"). **Output split:** standard output carries exactly one line, the recording folder's bare path, when recording starts; everything for people goes to standard error (the banner, "What will be recorded", the ready check, `Recording into <path>`, events, the status line, the summary, detail lines), all of it, and every other line this code writes on standard error (the settings file note, `Error:` lines, detail lines; ArgumentParser writes its own usage errors, before any status line exists), through one writer so nothing prints into the middle of the status line; a failed write to standard error, SIGPIPE included, is ignored, as there is nowhere left to report it, and `msr record` ignores SIGPIPE for the whole process from its start, before it writes anything, so a closed reader of standard output does not end it. **Status line:** only when standard error is a terminal whose `TERM` is set, not empty and not `dumb`, with no option: one line redrawn once a second (`\r`, the text, `ESC[K`). Its text, joined by ` · ` as the window's line is: `<n> problems` (`1 problem`) first when there are any, counting the problems whose call to action was given and that have not ended (D84: only a problem a person has to do something about counts, a source that fails only once it lasted 10 s without coming back; once a problem ended, nothing is left to do and it no longer counts; one that comes back counts again, though the window shows a kind's repeats on one line; low disk space is not a problem, though it sets the Dock badge), nothing when there are none; then the text of the window's line (time with seconds, size written, files, free space), the CPU use when known, and `<n> screens, <m> audio` for the sources being recorded (`1 screen`; a stalled camera counts, as its file is still written), with `<k> cameras` between them when cameras are recorded (`2 screens, 1 camera, 5 audio`), such as `1 problem · Recording 0:12:34 · 1.2 GB in 7 files · 143.8 GB free · CPU 23 % · 2 screens, 5 audio`. It is cut to the terminal's width minus 1, taking 80 columns when the width is unknown, so it does not wrap. An event or detail line clears it, prints, and it is drawn again, all in one write; at the end it is cleared and the summary follows. Not a terminal: no status line and no escape code. **`--quiet`:** no output for people (no banner, table, passing ready check, events, status line or summary); still written are the path on standard output and, on standard error, a failing ready check, `Error:` lines, the settings file note, each problem whose call to action is given, as it is given (D91; without `--quiet` standard error mirrors the log, every failure and problem), and the summary of a run that exits 3 or asks to report it; exit codes are unchanged; with `msr --debug` it is a usage error. `--duration` takes hours, minutes and seconds (`1h30m`, `45m`, `90s`); a number without a suffix is minutes (`90` is 90 minutes); it counts from the common start (D94), so the files have the full duration whatever the wait before it | 0 ok (every file finalized, no call to action given, D47, D91), 1 not ready, 3 when the recording manifest's `result` is `problems`, the finalized manifest could not be written, or the recording could not start |
+| `msr [--debug] calibrate [flags] [--unattended]` | A calibration run (D94): prints the banner, "What will be recorded" and the ready check as `msr check` does, with one more item, `Screen unlocked` (failing with `Fix: unlock it: no window shows over the lock screen, so no camera sees a flash`), and stops with exit 1 when not ready. It then starts the run's recording: the settings' sources into a throwaway folder in the temporary folder, without calibration, deleted at the run's end (kept with `msr --debug`). Without `--unattended` it prints "Point the cameras at you or at a screen, as you would for a recording (a camera that can't see a screen: hold a white sheet of paper close in front of it, lit by the screen). Then press Return." and waits for Return while the recording runs, so the recorder's orientation check (D76) turns a camera before the flashes; a camera that faces the person, such as a laptop's own, sees the flashes in the regions of its picture that show a screen or its light, and is calibrated like any other (one that saw no flash sees them on a white sheet of paper held in front of it in another run). Ctrl-C, SIGTERM or SIGHUP while the recording runs (or a quit, such as at logout, which then lets the process end) prints `Stopping the recording and finalizing the files…` as `msr record` does (a later one `Still finalizing the files…`), stops it, deletes the folder (kept with `msr --debug`, its path printed) and exits 130, printing no error; ended after the last flash, it saves and prints nothing. Left at the prompt for the wait limit, 10 minutes (`calibrationWaitLimit`, *data*: about 6 GB an hour go to the boot volume's temporary folder), the run stops by itself, its folder deleted, prints `Stopped after 10 minutes at the prompt. Run msr calibrate again to continue.` and exits 1; low disk space (the low disk warning threshold) at any time during the run ends it the same way (a recording only warns of it, but the run's throwaway recording goes to the boot volume's temporary folder, which it must not fill) with `Low disk space: the calibration run stopped. Free up disk space. Run msr calibrate again to continue.` Then, once the common start has passed (so the files have started; with `--unattended` at once), every screen goes black, shows a large countdown of whole seconds to the run's end (the last flash plus 1 s) with "Please stay quiet." and "Keep still, and keep the cameras still." below it, and flashes white 10 times, about 1.2 to 1.6 s apart, the first 2 s after the screens go black (so the cameras' exposure settles), and the default output plays a calibration tone with each flash (only on a built-in or wired output: over Bluetooth, AirPlay or a virtual or aggregate output, whose delay is not known, the run says so and measures no microphone). It measures each recorded camera's picture delay (per camera and format) against the screen files' flashes (each flash's time in the camera less the earliest screen file's frame showing it: the screens show a flash 16 to 65 ms after its aimed time, unevenly, as the owner's DELL and Wacom did on 2026-12-03, and a camera sees what they show; a flash no screen file shows is not counted, and a screen file's flash counts only up to 0.1 s after its aimed time (`screenFlashLatest`, *data*: a screen file showing it later, a starved stream, does not show when the light came; the owner's screens lagged at most 65 ms, so 35 ms of margin; late by 0.1 s or more a screen file shows none. Known limit: a screen file late by less than about 0.1 s less its real lag still counts and gives a wrong delay; in the review's lab a window of 0.15 s let a file 0.1 s late count 8 of 10 flashes, and a camera of 350 ms agreed on 267 ms); the search windows, the quiet rise and the following delay stay with the aimed times) and each recorded microphone's audio input delay against the host clock, each from its first file still recording when the screens went black, and a camera's in the format that file was recorded in, and, when the system audio is recorded, the system audio delay: the median of each calibration tone's time in the system audio file less the time the same flash appears in the screen files (the earliest screen file's frame showing it, as the screens flash at once), kept at -100 to 200 ms; it prints the result and merges the values kept into the calibration file (see "Output on disk"), keeping the values of a source it did not measure. A source is measured only when at least 6 of the 10 flashes or calibration tones agree, the delay being the group's median (a camera's picture delay saved is that median of halfway delays plus half its frame interval, as it delivered its frames in the run when slower than the 30 fps ticks (a recording then keeps all of them: a camera slowed in dim light, or set below 30 fps), otherwise one over the frame rate the recorder sets for its format, 30 fps where the format allows it, otherwise its rate closest to 30; so a recording, which shows a flash from the first frame lit, lands its flashes on their sound on average; the range below applies to that saved value): a camera's flashes and the system audio's calibration tones are both measured against the screen files' flashes, the system audio's within one frame of the recording, 1/30 s, either way of their group's center (`agreementOfFrameTimes`: the tones are timed to the sample, off the screen files' 30 fps ticks, so one delay near a frame boundary is found a frame early or late), a camera's within a span of at most 1.25 frames, from the group's lowest delay to its highest (`spanOfCameraFrameTimes`: set when its frames and the screen files' were both on ticks, where two delays differ by whole frames plus float rounding that depends on the file's start; a frame apart agrees, two frames apart never, and no chain of frames agrees; both are on capture times since 2026-12-05, and two largest groups at different delays are no agreement, shown as `saw too few flashes at one delay`; the owner's BRIO showed a delay near a frame boundary found a frame early or late on 2026-12-03 at +0, +33 and +67 ms, against the aimed times, which are off the ticks); a microphone's calibration tones, timed to the sample, within half a frame, 1/60 s, either way of their group's center (`agreementOfSampleTimes`) and the value lies in range: a picture delay 0 to 400 ms, an audio input delay -20 to 800 ms (a little below 0 is the speaker's reported delay being slightly off). A camera file's frames are read as 16 by 9 regions (see region in the glossary), each region's mean brightness (0 to 1) per frame, from every 8th pixel of every 8th row; a region, or the whole picture, follows the flashes at the earliest delay (tried a frame of the recording apart from 1/30 s before the aimed time to 0.8 s after, never reaching into the next flash's search window) at which at least 6 of the 10 (`followingFlashesNeeded`, *data*) rise at least its rise needed (below) within 3 frames, halfway up within 2 frames (`flashHalfwayFrames`, *data*), to a top as far above the brightness just before the search window, with no frame between them more than a quarter of the rise needed below it (`noDipShare`, *data*), and fall at least halfway back after their top within 4 frames of the halfway frame (`flashFallFrames`: the screens are white for `flashLength`, 0.1 s or 3 frames, and a camera's fall lags them by up to a frame; of the owner's BRIO's and Osmo's 70 flashes on 2026-12-03 in the chosen brightness, 69 fell halfway back in 1 to 4 frames, 1 in 1, 19 in 2, 45 in 3 and 4 in 4, and the Osmo's first at 20:54 not at all while its exposure settled; the Osmo is at the limit: of its single regions' flashes, 86 of 790 took 4 frames and 23 took 5 to 7 at 20:54, 159 of 561 took 4 frames and 21 took 5 to 6 at 21:25, and a camera falling back later than 4 frames sees no flash), while at no delay more than 3 frames from it does a rise passing these same rules reach a quarter of their median rise (`otherDelayShare`, *data*): a region where someone moves, a lamp flickers or another screen changes rises at other delays too, so it follows none, an auto-exposure's rebound climbs out of a dip after the flash, a slow climb rises too little within 3 frames, and a person reacting to a flash stays brighter longer than a flash (one brightening for 4 frames or less, up to 0.133 s, still passes for a flash); its following delay (see the glossary) is the median of those flashes' halfway frames less their aimed times. The regions following first, within a frame of the earliest (`oneFrameAtMost`, 1.25 frames: a following delay is a median of frame times less aimed times, which are off the ticks by a different phase each flash, so two of them differ by any amount; a limit between 1 and 1.5 frames is safe against float rounding of a whole frame, and a gap near it is decided by the flashes' phases), see a screen's light; of those, the camera's brightness is the mean of those whose strength (their median rise at the flashes, as below, over their rise needed) is at least half the strongest one's (`regionStrengthShare`, *data*), or that of the whole picture (all regions) when it follows the flashes as early and shows them at least as strongly, so a camera facing the person finds its flashes where it sees a screen or its light (the owner's BRIO and Osmo facing the room, 2026-12-03 20:54, read so: the whole picture rose 0.034 to 0.039 and 0.018 to 0.029, the 3 and 5 regions kept 0.18 to 0.19 and 0.08 to 0.13), and a flash too faint for any one noisy region is found in the mean of all; a series of one region is its own whole picture. The camera is refused, its detail saying why: `saw no flash` when no part of the picture follows the flashes; `saw the flashes unevenly` when the mean of the regions kept does not follow them (each region follows most of the flashes, but they miss different ones: someone leaning into the light at some of them), the chosen brightness then being the strongest of those regions; `saw the flashes at two delays` when a fainter follower, a region or the whole picture following them with half its rise needed (`fainterFollowerShare`, *data*), follows them more than half a frame earlier than the chosen brightness (`fainterFollowerLeadFrames`, 0.75 frames, *data*: a faint flash before a reaction to it, as a blink starts 40 to 50 ms, 1.2 to 1.5 frames, after a flash; it catches a blink starting about a frame after the flash, while with the aimed times off the ticks a small residual passes, a frame late, 2 of 60 simulated runs in the review's lab; a wrong delay is worse than a refusal, and the largest lead of a fainter follower in the owner's recordings is 7.5 ms, so none of them changed), when a region following later shows them more strongly than the chosen brightness (a reaction, a lagging screen or a rebound may be what follows first), or when at least 6 of the chosen brightness's flashes agree on a delay more than a frame (`oneFrameAtMost`) from its following delay, both against the aimed times (the same flashes in the same reference: the screens' lag only moves the delay kept) (a brightening that stays up, with a flash-like rise on it later: the flashes are timed at the brightening's rise, the brightness follows them at the later rise); the last two show how many flashes of the chosen brightness agree, and none is ever calibrated, however many agree. A flash is found in that brightness as the first rise within the aimed time's search window (1/30 s before, as a camera cannot see a flash before the screens show it, to 0.8 s after) of at least the rise needed reached within 3 frames, measured from the frame in it that climbs the furthest within 3 frames, to a top at least the rise needed above the brightness just before the search window (the frame at or before 1/30 s before the aimed time), its time the first frame at least halfway up the whole rise. The rise needed is 0.04 for a screen file (`screenFlashRiseNeeded`, *data*); for a camera it is 4 times its quiet rise (the 95th percentile of its rises within 3 frames between the flashes: after each search window and before the next, never before the first flash or after the last, where the screens go black and come back), at least 0.01 (`flashRiseFloor`, `flashNoiseFactor`, `quietRisePercentile`, *data*): a still picture shows a clean step of a few brightness levels (the owner's Osmo in a lamp-lit room, 2026-12-03 21:14, rose about 0.02 at each flash and hardly at all between them; at 21:25 only 0.012 to 0.018, still timed: 198 ms, 10 of 10), while the BRIO's auto-exposure and a moving page make its frames between the flashes restless (its quiet rise 0.0055 and 0.0082, so it needs 0.022 and 0.033, against flashes rising 0.023 to 0.102 and at least 0.040); a camera's flash is timed where it crossed halfway up, between the frame before and the first frame at least halfway up, a screen file's at that frame: a camera's auto-exposure spreads a flash over 2 to 3 frames (a Logitech BRIO's rise by about 0.1 within a series ranging 0.267 to 0.604, owner's Mac, 2026-12-03), a slow drift (auto-exposure) rises less than the rise needed in 3 frames, the rebound of a camera's auto-exposure after a flash, which can rise as far, comes after the flash's own rise and only climbs back to where the brightness was before the flash, so it is no flash (a BRIO facing the room, owner's Mac, 2026-12-03 19:41), and a chance rise (a moving page) is outvoted by the agreement of at least 6 of the 10 flashes; the screen files' flashes, used for the system audio, are found the same way in the whole picture. A calibration tone is found in a microphone's sound, from 0.1 s before the aimed time to 0.8 s after, by its shape (see the calibration tone in the glossary), so a cough or an echo is not taken for it. Every file is read only from the moment the screens went black on, so the wait before, at the prompt or in the wizard's preview, however long, costs no measuring time; what is found is the same as from the whole file. The result is a table, its columns aligned, a row per recorded camera, then the system audio when it is recorded, then each recorded audio input: Source (its label, `Camera 1 - OsmoPocket4P`), Delay (`188 ms`, `–` when not kept), Agree (`10 of 10` flashes or calibration tones; a source refused shows its largest group, `3 of 10`, `0 of 10` when none was found; `–` when none could be looked for) and Result, one of `calibrated`; for a camera `saw no flash: turn it so it sees a screen, or hold a white sheet of paper in front of it` (also a camera whose picture falls back from a flash later than 4 frames after it, see above), `saw too few flashes at one delay: hold a white sheet of paper in front of it and calibrate again` (fewer than 6 agree), `saw the flashes at two delays: keep still, keep a second screen out of view and calibrate again` and `saw the flashes unevenly: keep still and calibrate again` (refused, as above, Agree showing how many flashes of the chosen brightness agree; a camera recorded at less than 30 frames per second, its format's highest rate below the recording's, adds to these four `; at 15 frames per second it may not calibrate` with its rate: in the reviewers' simulation of cameras at 7.5 to 25 frames per second, those refused mostly saw no flash, then the flashes at two delays, too few at one delay or unevenly), `not plausible (609 ms): calibrate again` (out of range), `the screen recording failed: calibrate again` (no screen file: a camera is recorded only with a screen, so every screen recording failed) and `a screen file could not be read: calibrate again` (as for the system audio: its picture delay is measured against the screen files' flashes), `the screen files show too few flashes: calibrate again` (fewer than 6 flashes in the screen files, as the system audio says too; before the camera's own refusals, as its flashes are measured against them) and `the screens flashed too far apart: calibrate again` (the earliest and the latest screen file show the flashes more than 1.25 frames apart, the median over the flashes, `oneFrameAtMost`: which screen the camera sees then decides its delay; the owner's DELL and Wacom, the Wacom a frame later at 5 of 10 flashes on 2026-12-03 21:25, were half a frame apart; never with one screen; the system audio, which sees no screen, is measured against the earliest screen file all the same), `no picture recorded: calibrate again` (its file is missing or cannot be read, or the camera was recorded but has no file; a camera no longer wanted before its first file, or one without a number yet, is left out, and the rows are in the cameras' number order); for a microphone `heard no calibration tone: is it on and can it hear the speaker?` (with 0 of 10 found the input is kept in the calibration file as not measurable, until a later run measures it, but only when at least one other audio input of the same run was calibrated, which proves the tones were audible; when every input heard nothing, the output may be muted or in headphones, and nothing is written for any of them; the merge never lets a not-measurable entry replace an entry with a delay), `the calibration tones disagree: calibrate again`, `not plausible (<N> ms): calibrate again`, `no calibration tone played: the sound output is not built in or wired`; for the system audio `in sync with the screens` (kept, within 1/30 s), `calibrated`, `heard no calibration tone`, `the calibration tones disagree: calibrate again`, `not plausible (<N> ms): calibrate again`, `no calibration tone played: the sound output is not built in or wired` `no screen recorded to compare with`, `a screen file could not be read: calibrate again`, `the screen files show too few flashes: calibrate again` and `no sound recorded: calibrate again` (also for a microphone: its audio file cannot be read) and `no sound came: is it on?` for a microphone (the source was recorded but has no file, usually as it delivered only zeros, a muted input; its error line says no file was recorded; the audio inputs' rows are in their number order, as the cameras'; the system audio recorded without a file says `no sound came: calibrate again`, as it has no check for silence). The recorder's event lines are not printed, but its failure lines are; the error of a file that could not be read is a line below the table (in the wizard too), the other rows kept; a run that failed as a whole prints its error instead of the table; a calibration file never stops it: what the file dropped or set aside is named on standard error before the run starts, and the merge writes the replacements (D95). It is also refused when the screen is locked as the flashes are to start (locked after the ready check: at the prompt, or with `--unattended` before the recording's files started), saying `Error: The screen was locked as the flashes were to start: unlock it and calibrate again.`, and exits 1, not ready. It runs in the event loop as `msr record` does. All output goes to standard error. With `msr --debug` the throwaway folder is kept, its path printed at the end, and below the table each source's analysis detail is printed: for a camera which part of its picture was used and its brightness range (`brightness of 6 of 144 regions, following the flashes at +0.188 s, from 0.16 to 0.41, a flash needs 0.012 (quiet 0.003)`, or `of the whole picture, …`, or why it was refused: `no part of its picture follows the flashes`, `the regions following the flashes first do not follow them together`, `a fainter part of its picture follows the flashes earlier, …`, `regions following the flashes at … show them more strongly than …`, `its flashes agree on …, more than a frame from …`, then, when a brightness followed the flashes, that line for it; its following delay is the one it follows them at, not the delay kept) and each flash's aimed time, the time found, all times on the frames' capture times (the first frame at least halfway up, then for a camera `halfway up at …`, where it crossed halfway up between frames, the time its delay uses; each with its delay from the aimed time, not from the screens; or `not found` with the reason: the rise too small, `0.012 needed`, or its top too low, `a top 0.012 above 0.35 needed`, with the camera's rise needed) and the brightness rise taken for it (the first that is a flash, else the largest in its search window) with its baseline, top and frames, and each of the screen files' flashes with the camera's flash after it (`the screens' flash at 4.033 s: halfway up at 4.133 s (+0.100 s)`, or `not found`), the pairs its picture delay is measured from, and their spread (`the delay is 0.0293 s, the median of 10 flashes, from 0.0173 to 0.0368 s`: halfway delays, before half its frame interval is added); for an audio input and the system audio each calibration tone's aimed time, the time found (or `not found`) and the match score (0 to 1, at least 0.3 is the tone); last, for each screen file each flash's aimed time and the time found, as for a camera, and with two screens or more how far apart they show the flashes (`the screen files show the flashes 0.017 s apart`). Machine-readable detail is the calibration file; the exit code does not say which sources were measured (owner's ruling, 2026-12-03) | 0 the run completed and saved what it measured, whichever sources were measured, 1 not ready, or the run stopped by itself before its result (the wait limit, low disk space), 3 the run failed (it could not record or could not save), 130 ended by Ctrl-C, SIGTERM or SIGHUP |
 | `msr settings [flags]` | Without flags prints the effective settings as JSON (show); with any settings flag, `--auto` included, saves the run's effective settings into the settings file and prints them (change). The only command that writes the file; the window also writes it | 0, 1 when it cannot write the file |
 | `msr timeline <folder>` | Writes the recording folder's timeline file (see "Output on disk") from its `recording.json`, replacing an older one, and prints its path. Reads no settings. Writes nothing else and deletes nothing. A file without an end gets its length from the media file | 0, 1 with the error on standard error when `recording.json` or a file's length cannot be read, or the file cannot be written |
-| `msr version` | Prints the version and commit | 0 |
+| `msr version` | Prints the version and commit; `msr --version` prints the same | 0 |
 
 A usage error (unknown command or flag, invalid value) prints a usage
 message and exits 64, the convention of Swift Argument Parser. Every
@@ -37,9 +38,11 @@ command that reads the settings (all but `msr version` and `msr timeline`) exits
 file is never refused (see "Settings file"), so `msr check` exiting 1
 means only "not ready".
 
+`--debug` is not a settings flag but a global option, given before the command, `msr --debug <command>`, for every command (see "Logging"), and `msr --help` lists it with `--version` under its options; after the command's name it is a usage error saying where it goes (`--debug goes before the command: msr --debug record`). `msr --debug` alone starts the app, as `msr` alone does, with the detail lines, and the app's calibration wizard then keeps its calibration run's folder as `msr --debug calibrate` does.
+
 Each flag is a settings key in kebab case and changes it for this run;
 a command without flags uses the settings file as it is. The flags are
-the same for `msr settings`, `msr check` and `msr record`; only `msr
+the same for `msr settings`, `msr check`, `msr record` and `msr calibrate`; only `msr
 settings` saves them (D44):
 
 | Flag | Values |
@@ -118,14 +121,15 @@ includes the input, `(no device ID)` when it has no Core Audio ID, as
 the recording opens an input by it; under None and
 Default microphone nothing, as the settings line gives the reason,
 except that a default input without a Core Audio ID still says `(no
-device ID)` under Default microphone. An input whose channels
+device ID)` under Default microphone, and `(lid closed)` for the internal microphone of a laptop whose lid is closed under any audio mode that includes it. An input whose channels
 cannot be read shows `cannot be read (<reason>)` in Records at. A camera
 not recorded shows its name with the `Camera <n> - ` part blank and `-`
 in Records at and GB/h max; it says `(virtual)` or `(Continuity
 Camera)` when the camera modes Default camera and All real leave out a
 virtual or an iPhone camera, `(no
 format)` when it offers no format to record, `(suspended)` when the
-camera mode would record it but it is suspended, and `(no Camera
+camera mode would record it but it is suspended, `(lid closed)` when it is
+the built-in camera of a laptop whose lid is closed, and `(no Camera
 permission)` when the camera mode would record it but the Camera
 permission is denied (`msr list` reads the permission without asking); under None, at the
 recording resolution None, and for a real camera not the default under
@@ -143,6 +147,26 @@ recording resolution the settings choose: Native with auto mode, the
 default. The drawn-at size is never recorded (D44). `--debug` shows a
 screen as `looks like 1728×1117, drawn at 3456×2234`, or by its size
 alone where both are equal.
+
+The "Calibration" section (D94) follows the table in `msr list` and
+`msr check`, when a camera, an audio input or the system audio is
+recorded (the system audio only when a screen is recorded, as a calibration
+run measures it against one). A recording has basic sync by itself
+and full calibration for a source whose value is in the calibration file
+and applied (glossary). The first line is the summary, `Calibration: full`,
+`Calibration: basic sync; full calibration recommended: msr calibrate` when no
+source is on full calibration, or `Calibration: full for 1 of 3 sources
+(basic sync: Camera 2 - Brio, Audio 0 - System); recommended: msr calibrate`; it is
+followed by a line per recorded camera (for the format it is recorded in),
+the system audio and audio input, by its label, each with its calibration level: `full calibration
+(picture delay 185 ms, measured 2026-12-02)` (`audio input delay`, `system audio delay`
+for the others), `basic sync`, for a camera measured in another
+format, `basic sync (measured in <format>, calibrate again)`, or, for an
+audio input the last calibration run heard no calibration tone from,
+`basic sync (the last calibration heard nothing from it)`; such an input is
+not counted in the summary. What the
+calibration file dropped or set aside is named on standard error, once per
+command (D95).
 
 `msr check` first prints a banner, the name with the version as
 `msr version` shows it and the build date, such as `Multi Screen
@@ -237,13 +261,27 @@ saves, so a fresh Mac has none and the defaults apply:
   the recording resolution's alone (see "Cameras").
 - **Read what is valid, never refuse.** A missing key takes its default;
   an unknown key and an invalid value are ignored (the key takes its
-  default); a file that cannot be read, is no JSON or no JSON object
-  gives the defaults. One line on standard error, from every command
+  default); a file that exists and cannot be read at all (it cannot be opened, is
+  no JSON or no JSON object) is renamed aside (`settings.json.set-aside-<yyyy-MM-dd-HHmmss>`,
+  never deleted; nothing is written until a person saves) and gives the
+  defaults. The same holds for the calibration and the state file, which are
+  also kept as a set-aside file, written aside when a cleaned file replaces
+  them and renamed when they cannot be read. A key or value not understood is
+  only named and stays in the file until the next save, which writes only
+  what this version understands (a save of the state or calibration file
+  likewise writes only the entries it understands: unknown top-level entries
+  are not carried over; a save of the settings or the state file never overwrites
+  an original that could not be set aside, and says so); the file is not set aside for it (D44). One line on standard error, from every command
   that reads the settings and by the app at its start, names what was ignored: `Settings file:
   ignored agc (unknown key), audioMode (invalid value, expected one of
   none, default-microphone, wired, all-inputs); using defaults for
-  those.` Nothing is rewritten on read, no copy of the earlier file is
-  kept, and the window says nothing about it. A file written before auto
+  those.` The same line goes to the unified log, and `msr record` writes it to
+  the recording log. Nothing else is rewritten on read. The start window's
+  one alert tells only a settings file that was set aside (`The settings
+  file could not be used (not valid JSON, was set aside as <path>); the
+  defaults are used.`), never a key not understood. The line says where a
+  renamed file went: `ignored the whole file (not valid JSON, was set aside
+  as <path>)` (D95). A file written before auto
   mode (`resolution: native`, `audioMode: default-microphone`) stays
   valid.
 - **Written only when a person saves:** a choice changed in the window,
@@ -388,6 +426,54 @@ for system audio, each
 files; `recording.log`, the recording log, is next to it (see
 "Logging").
 
+**The calibration file (D94).** `calibration.json` is beside the
+settings file, `~/Library/Application Support/Multi Screen Recorder/`
+(`HOME` decides where), not in a recording folder. Plain JSON, written
+by `msr calibrate` and the app's wizard, atomically, merging: the
+values of a camera or microphone a run did not measure stay, a missing
+file means nothing is calibrated. It is read per entry (D95): a camera,
+microphone or system audio entry that does not decode, or holds a value
+outside what a calibration run keeps (a picture delay 0 to 400 ms, an
+audio input delay -20 to 800 ms, a system audio delay -100 to 200 ms),
+is dropped and the rest applied. A file with dropped entries is kept as it
+was, with the raw entries, as `calibration.json.set-aside-<yyyy-MM-dd-HHmmss>`
+(`-2`, `-3`… when that name is taken): its bytes are written aside without
+overwriting anything, then the cleaned file is written over the live one; when
+the copy aside fails nothing is cleaned and nothing overwrites the live file
+(a calibration run or a save of the state then says so). The damage is named once in
+total, by whichever reads first (`msr list`, `msr check`, `msr calibrate`,
+`msr record`, the app's start or a recording). Each dropped entry is named in
+plain words, `Calibration of Osmo dropped: its picture delay 2.0 s is not 0
+to 400 ms; calibrate again` (or `its pictureDelay has the wrong type`,
+`its uid is missing`, `it is not an object`), followed by `The calibration
+file as it was is kept as <path>.`; an unknown entry of the file is named
+too (`Unknown entry future dropped from the calibration file.`) when the file
+is cleaned. The note goes on standard error (every command, and `msr
+record`'s before the recording starts), to the unified log, to the recording
+log of a recording (`msr record` and the app) and, in the app, into the start
+window's one alert "Multi Screen Recorder's files" and the calibration
+button's mouse-over. A file that is no
+calibration object at all, or cannot be opened, is renamed to `calibration.json.set-aside-<yyyy-MM-dd-HHmmss>`
+beside it (`-2`, `-3`… when that name is taken), never deleted, counts as no
+calibration, and is told the same way with where it went; a file that is
+missing is no file, not a damage. A
+list of the wrong type (`"cameras": 3`) drops that list only. A calibration
+run never refuses for the file: its merge writes the replacements of the
+dropped entries, and prints the notes of its own read.
+It holds a camera's
+picture delay per camera (its unique ID) and format, and a microphone's
+audio input delay per device (its UID), each with the day measured; the
+age of a value is ignored; a microphone from which the run heard no
+calibration tone at all (0 of 10) is an entry with `"measurable": false`, no
+delay and the day, written only when another audio input of the same run was
+calibrated and never over an entry that has a delay; it keeps that input from
+counting against full calibration until a later run measures it and replaces
+the entry (an entry
+without `measurable` is measurable and must have its delay, a `measurable`
+of the wrong type drops the entry as any value does, D95); and the system audio delay, the top-level
+`systemAudio` `{delay, measured}`, missing when the system audio is not
+calibrated (an older file has none). A recording reads it once, at its start.
+
 **The timeline file (D68).** `<folder name>.otio` is an OpenTimelineIO
 file, plain JSON written by our own code, in the form DaVinci Resolve 21.2
 exports and reads: File > Import > Timeline loads every file of the
@@ -505,7 +591,9 @@ every change:
       "timecode": "14:03:05:04",
       "state": "recording",
       "guideTracks": ["Audio inputs", "System audio"],
-      "framesRepeatedForLateness": 0
+      "framesRepeatedForLateness": 0,
+      "pictureDelay": 0.042,
+      "calibration": "full"
     },
     {
       "name": "2026-11-12 14.03.05 Audio 1 - MacBook Pro Microphone.mov",
@@ -519,6 +607,8 @@ every change:
       "clockDriftCorrection": null,
       "clockDriftPpm": null,
       "inputVolume": 0.757,
+      "audioInputDelay": null,
+      "calibration": "basic",
       "delays": []
     },
     {
@@ -531,6 +621,8 @@ every change:
       "state": "recording",
       "clockDriftCorrection": null,
       "clockDriftPpm": null,
+      "systemAudioDelay": null,
+      "calibration": "basic",
       "delays": []
     },
     {
@@ -584,7 +676,16 @@ shared clock. A screen file's `screenUUID` is its screen's identity (see
 "Screen identity"). A camera file (D74) has the keys of a screen file,
 with `camera` (the camera's device name) and `cameraUniqueID`
 (AVFoundation's unique ID of the camera, its identity) in place of
-`screen` and `screenUUID`; `settings.cameraMode` is the camera mode, and
+`screen` and `screenUUID`, and `pictureDelay`, the seconds its frames
+were stamped earlier by the camera's calibration (D94), null when the
+camera is not calibrated, and `calibration`, `full` when that delay was
+applied, else `basic` (a screen file has no such key: screens are not
+calibrated). In a calibration run's manifest only, a screen or camera
+file also has `frameCaptureTimes`: each frame's capture time, seconds
+on the shared clock, in the file's order (a frame repeated keeps its
+own), so calibration can measure on when a frame was captured, not on
+the tick that shows it (it can hold more entries than the file has
+frames, such as ticks written after the stop moment); `settings.cameraMode` is the camera mode, and
 a manifest written before cameras, without it, reads as `none`. The events: `screen connected`, `screen
 disconnected`, `screen frame size changed`, `screen mirroring started`,
 `screen mirroring stopped`, `main screen changed`, `screen stream
@@ -593,7 +694,7 @@ fell behind`, `screen file writer failed`, for cameras (D74) `camera
 connected`, `camera disconnected`, `camera frame size changed`,
 `camera orientation changed` (D76),
 `default camera changed`, `camera stream failed`, `camera stalled`, `camera stall ended`, `camera file
-writer fell behind`, `camera file writer failed`, then `disk full`, `sleep`, `wake`,
+writer fell behind`, `camera file writer failed`, then `disk full`, `sleep`, `wake`, `lid closed`, `lid opened`,
 and for audio `audio input connected`, `audio input disconnected`,
 `system audio started`, `system audio stopped`, `default microphone
 changed`, `audio input gap`, `audio input failed`, `system audio
@@ -617,7 +718,8 @@ the new input volume, 0 to 1, for `audio input volume changed` (D69);
 `mirrors` (the
 screen mirrored) for `screen mirroring started`; `length` (seconds, to
 the millisecond) for `audio input gap` and `camera stall ended` (from
-the camera's last frame before the stall to its next); `offset` (the
+the camera's last frame before the stall to its next); an `audio input
+gap`'s `at` is the gap's end, so it spans `at − length` to `at` (at Stop, the stop moment); `offset` (the
 file's distance in seconds from the staying group's earliest input,
 negative when earlier, to 0.0001 s) for `audio input left the guide track` (D79, no longer written, D90); `error` (why, as one line) and
 `errorDetail` (the same error as its full chain, below) for `screen stream
@@ -687,6 +789,11 @@ as shown at the file's end (see "Audio"), to 0.1 ppm, null until the
 file ends and if it was not measured by then; `inputVolume` an audio
 input's input volume at the file's start, 0 to 1 to the thousandth,
 null when it cannot be read, absent for the system audio (D69);
+`audioInputDelay` (an audio input's file) the seconds its calibration
+placed the sound earlier, its audio input delay, and `systemAudioDelay`
+(the system audio's file, instead of it) the system audio delay, each
+null when not calibrated (D94); `calibration` `full` when that
+delay was applied, else `basic`;
 `delays` the file's audio delays (D80), for a processor of the files
 to line the audio inputs up: a list of `{at, delay}`, in order; empty
 when the file has no audio delay against the anchor: never measured
@@ -911,11 +1018,68 @@ checked, reported or rewritten at the next start (D47).
   system audio, its own switch, not set by Auto. Then system audio and output
   folder, which stay as they are; the ready check, with "Check again";
   and, in the lower right corner, Cancel and Start, Start on the right
-  in blue as the default button. Cancel quits the app without
+  in blue as the default button. At the bottom left, whenever a camera, an audio input or the system audio
+  is recorded (the system audio only with a recorded screen, as a calibration run
+  measures it against one), the plain bordered button "Full calibration…" (D94), tinted
+  green when every recorded source a calibration run can measure is on full calibration (an
+  audio input the last run heard no calibration tone from is not counted), yellow
+  when a camera was calibrated in another format and every other source is on full calibration,
+  and plain (no tint, not prominent) otherwise, such as when a source never
+  was; never red, as basic sync is no fault. Its mouse-over says
+  "Basic sync is on. Full calibration lines up audio and video for optimum lip
+  sync.", a blank line, one short line per recorded source that fits a
+  tooltip line (about 60 characters), such as `Camera 1 - Osmo: full, 168 ms`
+  or `Camera 2 - BRIO: basic sync`, without "(default)", "Measured 2026-12-03."
+  once when the full sources share the day (else the day ends each full
+  line), then what the calibration file dropped or set aside (D95). It is disabled
+  whenever Start is, and Start is disabled while a calibration run runs. It opens the calibration wizard "Full calibration", a sheet that explains the run
+  (an optional upgrade to basic sync; a source not measured stays as it was: on basic sync, or on the value measured earlier)
+  and keeps rolling from the preview into the calibration: its opening
+  starts the calibration run's recording, as `msr calibrate` does, with the
+  window's settings and its ready check's facts (not ready: the sheet says
+  "Not ready: see the ready check."; a recording that cannot start: its
+  error). It shows a camera preview of each recorded camera, to aim it: the frames that camera's capture in that recording delivers, so the
+  recorder's orientation check (D76) turns a camera during the preview and a
+  camera whose capture restarts (a turn, a reconnect) shows on; a preview is
+  black until its camera's first frame and takes the shape of the frames it
+  shows, of the format the recording opens the camera in until then. Its text:
+  "Point the cameras at you or at a screen, as you would for a recording (a camera that can't see a screen: hold a white sheet of paper close in front of it, lit by the screen). The
+  screens will flash white about ten times over 20 seconds, each time with a
+  short beep. Please stay quiet while it runs. If a camera saw no flash, hold a
+  white sheet of paper in front of it and calibrate again." It then has Cancel and Calibrate.
+  Calibrate starts the countdown and the flashes on the running recording,
+  nothing reopened, the sheet saying "Calibrating…" while the screens flash and
+  "Measuring the delays…" while the recording is read; Cancel (or Esc) stays
+  until the measuring starts, so it also ends the countdown. Cancel, or closing
+  the sheet, stops the recording and deletes its folder; so does quitting the
+  app with the sheet open, which waits for that. The camera previews stop with
+  Calibrate. The run's problems show below the previews as they come, and again
+  with the result. A preview left open stops after the wait limit, 10 minutes
+  (`calibrationWaitLimit`, *data*: about 6 GB an hour go to the boot
+  volume): the recording stops, its folder is deleted, and the sheet says "The
+  preview stopped after 10 minutes. Close and open Full calibration again to
+  continue."; low disk space (the low disk warning threshold) during the run
+  ends it the same way, the sheet saying "Low disk space: the calibration run
+  stopped. Free up disk space. Close and open Full calibration again to
+  continue.". Opened again while the last run is still ending, the sheet
+  says "The last calibration run is still ending. Close and open Full
+  calibration again."; Calibrate after the run ended by itself says "The
+  calibration run has ended. Close and open Full calibration again.". A run
+  cancelled, even as it ends after its measurement, saves nothing and shows
+  no result. With `msr --debug` the
+  folder is kept and its path is a link below the result that opens it in
+  Finder (on standard error for a run cancelled), and what was found per source goes to standard error as
+  `msr --debug calibrate` prints it. The ready check does not run while the
+  sheet is open, and runs again when it closes. The sheet shows the
+  result as `msr calibrate` prints it, a table in the start window's
+  style (each source's icon, number and name, Result wrapping within a
+  fixed width), with the run's problems below it, or the error of a run
+  that failed as a whole, with Done. The built-in camera is calibrated
+  like any other. Cancel quits the app without
   recording, as Cmd-Q does. Esc presses Cancel and quits; Return
   presses Start. A change of a choice is saved at once; if the settings file
   cannot be written, a red line says so. The window has no "Reset to
-  defaults": a settings file is never refused.
+  defaults": a settings file is never refused (D95).
   The table and the line below it are the same data that `msr check`
   prints as text.
    All green,
@@ -937,7 +1101,8 @@ checked, reported or rewritten at the next start (D47).
 
 2 hours need 12.8 GB, 3.1 GB free.
 
-- **Recording:** the window closes; the Dock icon has no badge while
+- **Recording:** the window closes and the start cues show (see
+  "Start cues"); the Dock icon has no badge while
   all is well, no timer (D47). Low disk space shows as a "!" badge and a
   bouncing Dock icon; no notification, which would need a third
   permission and is hidden by Focus modes. A recording problem (the
@@ -950,8 +1115,8 @@ checked, reported or rewritten at the next start (D47).
   permission (the Camera permission missing),
   unplug and plug in the device again (an audio input silent right
   after its gaps), report it (a file incomplete), and stop and start
-  the recording again, or replug, and report it (the audio inputs'
-  changes not followed, and a screen, camera, audio source or audio
+  the recording again, or replug, and report it (the audio inputs' or the
+  screens' changes not followed, and a screen, camera, audio source or audio
   file that failed or an audio input not recordable, only once it
   lasted 10 s, `unrecoveredAfter` (*data*), without coming back, or
   once its failures since the recording's start add up to 10 s (D91:
@@ -999,34 +1164,39 @@ checked, reported or rewritten at the next start (D47).
   longer in the audio mode, such as the default microphone before a
   change, `not recorded`, for one with no audio `no audio`, see
   "Audio", and for a camera whose stream stalled `stalled`, see
-  "Cameras") and "Clock drift" (an audio source's clock
-  drift while it records, with the sound the correction added so far,
-  `-116 ppm (+34.9 ms)`; `measuring (+0.3 ms)` until the clock drift is
-  known, `measuring` before any correction; zero is `0`, never `+0` or
-  `-0`; empty for a screen; for an audio input's file being written,
-  uncoloured and short, `· synced 553 ms`, how much earlier the
-  "Audio inputs" mix places the file, once its audio delay is set or
-  confirmed by its own windows, `· synced 0 ms` for the earliest input
-  and the anchor's own file at 0 (D86), also once the reference moved
-  away, until its first counted window (D90), `· synced 533 ms (carried)` while it
-  holds its earlier file's, `· not synced yet` before it has one,
-  `· no clear sound` once its file had sound in 3 measurements
-  (`audioDelayUnclearMeasurements`, *data*) without a counted window
-  (it is still recorded and joins once a window counts); the row's
+  "Cameras"), "Clock drift" (an audio source's clock
+  drift while it records, `-116 ppm`; `measuring` until the clock drift is
+  known; zero is `0`, never `+0` or `-0`; empty for a screen; the sound
+  the clock drift correction added so far is in the row's mouse-over,
+  `Clock drift: -116.1 ppm, corrected +34.94 ms so far`) and "Sync" (an audio
+  source's audio delay, for an audio input's file being written,
+  uncoloured and short, empty for a screen and a camera): `reference` for the
+  anchor's own file at 0, `in sync` once the file's audio delay is set or
+  confirmed by its own windows, also while it holds its earlier file's
+  (carried), and for the earliest input, the mix's zero (D86), `calibrated` for
+  an input with a calibration in the guide track, its audio input delay
+  applied (D94), `syncing…` before it has an audio delay, `no clear sound` once its file had
+  sound in 3 measurements (`audioDelayUnclearMeasurements`, *data*) without
+  a counted window (it is still recorded and joins once a window counts),
+  `out of sync by 950 ms` for a synced file not mixed, `calibrate again` for
+  a calibrated input not mixed because its calibration no longer fits; the row's
   mouse-over adds the full reason as its last line: `Placed 553 ms
   earlier in the guide track, in line with the earliest microphone;
   measured` (or `; carried over from its previous file until
   measured`; for the anchor's own file, which an earlier input moves,
-  the placement alone, as its audio delay is 0 by definition; at 0 ms,
+  the placement alone, as its audio delay is 0 by definition; for a
+  calibrated input `; its calibration's audio input delay applied`; at 0 ms,
   `The guide track's zero: not moved` instead of the placement, with
   the same ending),
   `Not in the guide track until its audio
   delay is measured; its own audio track is recorded`, `Not in the
   guide track: no clear sound to measure its audio delay against; its
-  own audio track is recorded`; for a synced file not mixed, `· not in
-  the guide track, 950 ms from the others` and `Not in the guide track:
+  own audio track is recorded`, and for a synced file not mixed `Not in the guide track:
   its audio delay lies 950 ms from the inputs it mixes, more than the
-  800 ms it can shift; its own audio track is recorded` (D90); see
+  800 ms it can shift; its own audio track is recorded` (D90), and for a
+  calibrated input whose calibration no longer fits `Not in the guide
+  track: its calibration no longer fits; calibrate it again; its own audio
+  track is recorded`; see
   "Audio delay", D80), then, drawn for an audio source only,
   "Level" (its level meter) and "Input volume" (an audio input's
   slider, where its input volume can be set; see "Audio", D69). Each
@@ -1041,7 +1211,9 @@ checked, reported or rewritten at the next start (D47).
   input's audio delay (above); under
   it the line "Recording 1:07:00 ·
   1.3 GB in 3 files · 120.4 GB free", the elapsed time as `h:mm:ss`
-  (D47) and the sizes as in Written; then "CPU 23 %", our process's CPU
+  (D47) counted from the common start (0:00:00 before it, as does the
+  `Recorded` time of the summary, also for a recording stopped before
+  it) and the sizes as in Written; then "CPU 23 %", our process's CPU
   use in percent of one core as Activity Monitor shows it, sampled every
   second, with the line "Encoding and capture also run in macOS's own
   processes (VTEncoderXPCService, replayd, WindowServer), which this
@@ -1150,10 +1322,17 @@ checked, reported or rewritten at the next start (D47).
   to drag into the issue; the dialog asks, for a crash while recording,
   for that recording's `recording.json` and `recording.log` too (D64); GitHub takes no file through a link. The app
   opens no connection itself (D15, D40). The state file is read once
-  for this offer and the problem report offer below; one that cannot be
-  read or decoded shows one alert "Cannot offer to report a crash or a
-  recording's problems" with the error, and nothing is offered that
-  start. A crash report folder that cannot be read, or a failed write,
+  for this offer and the problem report offer below, per entry (D95): a
+  damaged entry is dropped, told once (`The app's memory of the last
+  recording could not be read and was dropped (its result is missing).`), and
+  the file as it was is set aside (a set-aside file) with a cleaned one
+  written in its place; a file that is no state object at all, or cannot
+  be opened, is set aside as `state.json.set-aside-<yyyy-MM-dd-HHmmss>`
+  and the app starts fresh: `The app's memory of past recordings could not
+  be read and was set aside as <path>.` What the settings file, the
+  calibration file and the state file ignored, dropped or set aside is told
+  in one alert at the start, "Multi Screen Recorder's files", with a line
+  each in the unified log. A crash report folder that cannot be read, or a failed write,
   shows an alert "Cannot offer the crash report" with the error; a failed text copy (the dialog was
   already answered) shows "Cannot copy the crash report" with the
   error; a browser that cannot be opened shows
@@ -1164,16 +1343,16 @@ checked, reported or rewritten at the next start (D47).
   `noticeWanted` (D84): a problem whose call to action includes
   "report it" was given it (a file incomplete, unless a full disk cut
   it short, a failing source not back within 10 s or still failing at
-  Stop, the audio inputs' changes not followed), or data
+  Stop, the audio inputs' or the screens' changes not followed), or data
   was lost (a file not finalized, unless a full disk ended it, or the
   final manifest not written); a disk full, a permission or a replug
   asks nothing once the recording ended, and a camera stall or a
   failure that recovered asks nothing either (its result is `ok`, D91).
   Beside it, `result` stays (`problems` when it exits 3, otherwise
   `ok`), which an earlier release reads. `noticeShown` is false. A state
-  file of an earlier release, with `result` only, wants no notice; one
-  without `result` is an error. A state file that cannot be read or written
-  there leaves the recording unremembered: an `Error:` line in `msr
+  file of an earlier release, with `result` only, wants no notice; a
+  `lastRecording` without `result` is dropped as damaged. A state file
+  that cannot be written there leaves the recording unremembered: an `Error:` line in `msr
   record`, an alert "The recording is not remembered" after the
   person's Stop in the app, the unified log at logout. When the app
   starts, after the crash report offer, a last recording that wants
@@ -1239,22 +1418,55 @@ as with screens: the audio files, `recording.json` (its settings say
 delivers complete frames when the screen changes; the newest is kept.
 The mouse pointer is recorded.
 Tick k is at t0 + k/30 s, computed, never accumulated. Every tick
-writes the newest frame captured before it, with exactly the tick's
-timestamp: a frame appears at the first tick after its capture time,
-never early. No tick is ever dropped: when the encoder is not ready, the
+writes the newest frame captured at or before its tick middle, half a
+tick (1/60 s) after its time, with exactly the tick's timestamp: a frame
+first appears at the tick nearest its capture time (the earlier one when
+it lies exactly at a middle), up to half a tick early or late, so a
+screen file's and a camera file's pictures land on their sound on
+average rather than half a tick late (owner's ruling 2026-12-06,
+revising "never early", D11). The middle only chooses the frame: a
+frame keeps its own capture time (`frameCaptureTimes` records it
+unshifted). A tick is decided once its middle has passed (a camera
+file's with its decision delay, see "Placement" under Cameras). No tick
+is ever dropped: when the encoder is not ready, the
 tick is written late with its correct timestamp and counted in
 `framesRepeatedForLateness`. A tick written late carries the newest
-frame captured before the tick's own time, never one captured while it
-waited, so its picture is right and only its writing is late. At most
+frame captured at or before the tick's own middle, never one captured while it
+waited, so its picture is right and only its writing is late. A
+camera's frames that come while its queue is busy, as when its file's
+writer is made, wait for it rather than being discarded
+(`alwaysDiscardsLateVideoFrames` off): a discarded one left its tick
+showing the frame before and the next a gap (the end-to-end `camera`
+scenario, 2026-12-04). In the VM at a load of about 43 the queue was
+busy up to 186 ms at once, up to 11 frames then came back to back, a
+frame was handed over up to 364 ms after its stamp (the feed's own
+stalls included), and none was dropped (2026-12-04). At most
 6 s of ticks wait (*data*, D53); a writer further behind ends its screen
 file with the event `screen file writer fell behind`, and a new
 screen file starts, as after a failing stream. The v1 gate's clock
 recording checks this from outside the recorder. A screen file starts
-at the first tick after its stream's first frame that passes the
-screen check (below), and never before the stream's own start. A
+at the tick nearest its stream's first frame that passes the
+screen check (below), and never before the stream's own start or the
+common start (see "Start gate"); a camera file at the tick nearest its
+first frame, as well. A
 screen file and a camera file end at the tick at or before the moment
-their end was asked (Stop, sleep, a change or a failure), however long
-the stream then takes to stop: an audit of a 240 s recording on the
+their end was asked (sleep, a change or a failure), however long
+the stream then takes to stop; at Stop every video file ends at the same
+frame boundary: the recorder tells each capture the stop moment as Stop is
+pressed, no tick whose time is not before it is written (`TickLoop.end(before:)`),
+so the last frame is the last tick before the stop moment and the file ends at the
+first tick boundary at or after it, however late the capture is asked to stop;
+the file's end (`writer.finish(lastTick:)`, `end` in the manifest and the end of
+the guide tracks) is capped at that last tick, as a feed's timer can fire between
+the stop moment and the moment its capture is told of it (37.896 s stop, timer at
+37.905 s: the file ends at 37.900 s, not 37.933 s), and a feed whose finish already
+runs is not told again; a file whose first tick is at or after the stop moment
+(its first frame came during a camera's run-on, below) ends at its own first
+tick, at most one frame, never before its start; the end-to-end check holds every video file of a
+source no event names to the same end, at most one frame after the audio's end
+(before, a file asked later wrote one more frame whose tick lay after the stop
+moment: on the owner's Mac, 2026-12-03, the Wacom screen file ended at 37.900 s
+and the other video files at 37.933 s, the audio at the stop moment 37.896 s): an audit of a 240 s recording on the
 owner's Mac, 2026-11-23, found a suspended FaceTime HD Camera's
 `stopRunning` blocking about 2.6 s and its file, ended when the stream
 had stopped, repeating its last frame 77 times after Stop, and every
@@ -1263,6 +1475,147 @@ ticks due by then are written, then those still waiting,
 for at most the late-tick bound (6 s, D53) on a clock that does not count
 sleep, and the file is finalized also when the writer fell behind or
 the wait ran out; what failed is in the manifest.
+
+Two use-after-free crashes the end-to-end rig found are fixed (2026-12-04):
+the lid watch and the screen-change callback gave macOS an unretained
+pointer, and a watch let go without `cancel` left it registered, so the
+next lid or screen change reached freed memory; each now cancels in its
+`deinit`. A screen-change watch that macOS refuses to register is a told
+problem, `Changes of the screens cannot be followed` (as the audio inputs'
+equivalent, with the same call to action: stop and start the recording
+again and report it, and the report offer), and the recording goes on with the screens as read at its
+start: the recorder then does not follow screen changes.
+
+**Start gate (D94).** No screen file, camera file or audio file starts
+before the common start, the first moment at which every source
+expected before it has delivered and 3 s
+(`RecorderValues.commonStartMinimum`, *data*) have passed, at the latest 10 s
+(`commonStartMaximum`, *data*). Every file then starts at its first tick at or
+after that moment, so they all start together; the tick grid stays
+t0's. Until then a screen file or a camera file holds only its newest
+frame and an audio file only its last second; the first tick after the
+common start uses them. An audio input's silence counts as delivered,
+and a capture that ends before it delivered (a camera replaced for its
+orientation, or one with no first frame) is waited for no more, the
+common start then not before that moment, so that what the others held
+still starts together. A screen whose picture does not
+change sends no further frame, so its file's timer asks for the common
+start every tick. A source still missing at 10 s starts its file at its
+own first tick when it delivers, and one that appears after the common
+start is decided is not waited for. Nothing is played while it waits;
+what is shown are the start cues (below). `StartGate` holds the rule. It makes the files agree
+on where they start, so that a camera that needs seconds to deliver
+its first frame does not leave the others starting long before it.
+
+**Start cues.** A recording started with Start or `msr record` (not a
+calibration run, which shows its own signals) shows on every recorded
+screen, centred, the starting sign: "Starting the recording…" in white,
+34 pt semibold, on a solid dark rounded rectangle (black at 80 %,
+corner radius 18 pt; a translucent one washed out over a bright
+desktop) with a soft shadow, from Start until the
+common start; our own windows are recorded as they are, and a screen
+file starts with the frame held from before the common start, at the
+common start even when its display time is a little later than its
+arrival (in the VM by 0.3 to 4.2 ms, which had started a file a tick
+late, the end-to-end tests 2026-12-04), so its
+first moments, up to about 0.2 s, show the starting sign. At the common start every screen recorded then shows the
+green dot: a filled circle 56 pt across, a calm green (sRGB `#3DBE6B`
+at 90 %) with a thin white ring (3 pt at 60 %) and a soft shadow, fading
+in over 0.2 s and out over 0.3 s, gone 2 s after the common start. The
+screen capture excludes no window, so every screen file starts with
+the green dot on purpose: it shows the screen is included. A screen
+added later shows neither. Each cue is a window of its own per screen
+(matched to the screen capture's screen by its display ID), above
+normal windows (the status bar level), on all Spaces, that takes no
+clicks and no focus; Stop closes them. The recorder tells its observer
+once that the common start has passed (`RecorderObserver`), asking the
+start gate every 100 ms (`RecorderValues.commonStartPollInterval`,
+*data*), as no source may ask once all have failed. `StartCues` holds
+the values (*data*) and which screen shows which cue when;
+`StartCueWindows` draws them.
+
+**Camera picture delay (D94).** A camera delivers its frames some time
+after the scene they show. A calibrated camera's frames are stamped
+earlier by its picture delay when they arrive (a camera tick then waits
+for them as before), so the camera file, its guide tracks and the
+timeline file agree with the host clock; the value applied is the
+camera file's `pictureDelay` in `recording.json`, the full shift. It is
+the calibration file's value: the median of the camera's halfway delays
+plus half its frame interval, so its flashes land on their sound on
+average, each within half its frame interval and half a tick (a 30 fps
+camera within a frame of the recording, about 3 in 4 within half a
+frame; see calibration.md). An uncalibrated camera
+is recorded as it comes, `pictureDelay` null. The value is looked up by
+the camera's unique ID and the format it is recorded in.
+
+**Audio input delay applied (D94).** A calibrated microphone's audio is
+placed earlier by its audio input delay as it comes (in `AudioCapture`,
+after the clock drift correction), so its file starts with the sound of
+the common start and raw files stack in an editor without timecode. The
+guide track and the audio delay measurement get the same shifted sound,
+so the "Audio inputs" mix keeps its zero at the earliest input as
+without calibration; the recorder tells `AudioDelays` which inputs are
+calibrated. The value applied is the audio file's `audioInputDelay` (the system audio's: `systemAudioDelay`) in
+`recording.json`. The system audio, when calibrated, is placed earlier by
+the system audio delay in the same way, into its own guide track; it is
+not in the audio delays. Between two calibrated inputs (the input
+and the reference) a lag measured live is taken as 0 and logged as
+`<file>: lag 121 ms early taken as 0, as <file> and <reference> are both
+calibrated`; a repeating sound fooled the window measurement by about
+120 ms on the owner's Mac. So an input and the reference both calibrated
+have their audio delay from the first update, the reference's, logged as
+`<file>: audio delay 0 ms, as <file> and <reference> are both
+calibrated`, and the input joins the "Audio inputs" guide track at once,
+without waiting about 20 s for its first counted window. The
+lowest-numbered calibrated input being written is the reference (see
+"Audio delay"). The mix waits for sound placed up to 0.8 s earlier
+(`guideTrackSyncLimit`, see "Guide tracks"), and a calibrated input's
+sound comes its audio input delay later than its place: one whose audio
+input delay and placement add up to more would reach the mix after its
+place was mixed, so it is not mixed and shown as not in the guide track,
+with `calibrate again` in the Sync column, logged as `<file>:
+not in the guide track, its sound comes 600 ms late by its calibration
+and would be placed 300 ms earlier, beyond the 800 ms the mix waits for:
+calibrate it again`; its calibration no longer fits. The log does not also
+say how far it lies from the others.
+
+**Where audio files end (D94).** Every audio file still being written at
+Stop ends at the stop moment (`stoppedAt`, the shared clock when Stop
+began; see the missing sound below), told to every audio capture at once: no audio at or after it is
+placed, no file starts for sound at or after it nor at a first tick at or
+after it, the events `no audio started` and `no audio stopped` are not told
+for silence found at or after it, and a file that ends by itself before
+its capture stops ends there too; a calibrated input runs on (its run-on) until its sound of that moment came,
+plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*), and the capture of every camera
+runs on at Stop until its frames stamped up to the last tick's middle (half a tick after the stop
+moment at most) have arrived: half a tick plus its picture delay, if it is on full calibration, plus a margin of
+200 ms (`RecorderValues.cameraEndMargin`, *data*), so the last stretch of
+its file, as long as its picture delay and half a tick, is not a repeated frame, its file still ending at the stop
+moment (an uncalibrated camera stopped at once left its last tick the frame before, a repeat, in the end-to-end
+`camera` scenario on 0f01376). Measured
+on the owner's Mac, 2026-12-02: all files start at 3.0 s, the audio ends at
+35.108 s and the video at 35.133 s (a video file ends at the first tick boundary at or after the stop moment: 35.133 s is the end of the last tick before it).
+Stop's order for every audio source: the capture runs on as above, then stops taking buffers and finishes and
+finalizes its file, and only then stops its source, for at most `RecorderValues.audioSourceStopBound` (2 s, *data*): a
+source whose teardown hangs (ScreenCaptureKit's stop took 15 s inside replayd in a VM) cannot hold back a file's
+finalization, and a stop past the bound is told in a detail line (`did not stop within`, see the
+[troubleshooting log](../troubleshooting.md#an-audio-sources-stop-hangs-at-stop)) and goes on. The sources deliver no
+buffer during their stop (both sources drop their delivery callback first), so nothing is lost by this order. A
+capture that ends by itself (a lost device) likewise finalizes its file first and stops its source within the same
+bound before it reports its end. Known limit: a screen's or a camera's stop is not bounded; a hanging screen teardown
+holds back every file's finalization at Stop, audio included (the backlog).
+A file still being written at Stop whose audio ends before the stop
+moment is padded with silence up to it, so it ends there too, in chunks
+of at most 1 s (`RecorderValues.stopPaddingChunk`, *data*), when its audio
+ends within the no audio time (10 s, `RecorderValues.noAudioTime`) of the
+stop moment. A shortfall above the gap tolerance (32 ms) is told as a gap
+in the middle of a recording is: an `audio input gap` event, its `at` the
+stop moment and its `length` the shortfall; a smaller one is padded and
+not told. A capture that delivered nothing for longer than the no audio
+time while running (also the system audio, which has no no audio
+detection) is not padded: its file ends at its last sound, and the event
+tells it. A file that ended before by itself (no audio, a gap, a failure)
+is not padded.
 
 **Timecode (D21, D31).** Every screen file and every audio file
 carries a timecode track: local time of day at 30 fps, non-drop, the
@@ -1338,7 +1691,8 @@ the metadata items (see "Output on disk").
   its own (D49), its PCM converted to 32-bit float at 48 kHz by the
   session's output; the system audio comes from a ScreenCaptureKit
   stream of its own on the main screen, with `capturesAudio`, our own
-  process's audio excluded, its video at 2×2 pixels and one frame a
+  process's audio included (recorded as is; the calibration run
+  measures the system audio delay by its calibration tones), its video at 2×2 pixels and one frame a
   second and dropped, so a failing screen stream never takes the
   audio with it. The stream reads the main screen each time it
   starts, never an older reading. When the system audio's screen goes,
@@ -1360,7 +1714,12 @@ the metadata items (see "Output on disk").
   Bluetooth headset's microphone switches to call quality when
   recorded, and a virtual microphone often carries a copy of other
   sound, so those are recorded only under `all-inputs` or as the
-  default microphone. Audio inputs are known by their Core Audio UID,
+  default microphone. A private aggregate (its composition's `private`
+  key set) is no audio input in any mode: Core Audio makes one for a
+  process, `CADefaultDeviceAggregate-<pid>-0` for ours as it plays the
+  calibration tones while it records the system audio, which `all-inputs`
+  recorded (the end-to-end `calibration` scenario, 2026-12-04); an
+  aggregate a person made is listed as before. Audio inputs are known by their Core Audio UID,
   which is also `AVCaptureDevice`'s `uniqueID`; one whose UID cannot be
   read cannot be recorded, which is a problem.
 - **Coming and going.** The recorder reads the audio inputs again
@@ -1397,8 +1756,7 @@ the metadata items (see "Output on disk").
   with one append per buffer, which the owner accepted (2026-11-16); the
   decoded audio is the same sample for sample (`AudioFileWriterTests`).
 - **No audio (D69).** An audio input that delivers exact zeros (every
-  channel exactly 0) for 10 s (*data*), such as the MacBook's
-  microphone with its lid closed or a microphone muted at the device,
+  channel exactly 0) for 10 s (*data*), such as a microphone muted at the device,
   has no audio: its audio file ends where the 10 s are reached, the
   event `no audio started` is told there, and its State is `no audio`;
   its capture keeps running. Its first sample that is not zero is the
@@ -1408,7 +1766,8 @@ the metadata items (see "Output on disk").
   audio file starts only with sound, so an input with no audio from
   the start gets no file, and one whose file ended for another reason
   (a gap, a change of the channel count) starts its next file with
-  its next sound; zeros shorter than 10 s within a file stay in it.
+  its next sound; zeros shorter than 10 s within a file stay in it, as
+  do those in the audio held until the common start (D94).
   The 10 s count from the recording's start or from the last file
   end: zeros before a gap or a change of the channel count count for
   nothing after it, so an input that alternates shorter zeros with
@@ -1607,7 +1966,12 @@ the metadata items (see "Output on disk").
   over their latest common 10 s, searching ±1 s. Every
   audio delay is against the recording's **anchor**, the first input
   whose file is written, its own 0. The reference is the anchor at
-  first, and the reference in use stays the reference while its capture
+  first, the lowest-numbered calibrated input being written when there
+  is one (D94): one that starts after another became the reference
+  takes over from it while the reference in use is not calibrated and
+  no window has counted since the anchor became the anchor. The old,
+  uncalibrated anchor then leaves the guide track until it is measured
+  against the new reference. The reference in use stays the reference while its capture
   runs and its newest file did not end on no audio, so every input is
   measured against the reference in use, the anchor's own changing
   audio delay included; a file of it ending on a gap or a channel
@@ -1634,10 +1998,11 @@ the metadata items (see "Output on disk").
   (`audioDelayGroupWindows`, *data*). One counted window, as a burst on
   an empty line-in gives, proves nothing. Once it is in no audio (muted,
   D69) or its capture ended (unplugged), the reference goes to the
-  lowest-numbered input being written that has an audio delay, whose
+  lowest-numbered input being written that has an audio delay, a
+  calibrated one first (D94), whose
   own audio delay turns its lags into ones against the anchor; with
-  none such, the lowest-numbered input being written becomes the new
-  anchor (see below). The lags of a measurement against a reference
+  none such, the lowest-numbered input being written, a calibrated one
+  first, becomes the new anchor (see below). The lags of a measurement against a reference
   that moved while it ran are dropped and count toward none of this.
   The reference stays with the input it moved to: the anchor's
   returning file does not take it back (D85). So a near-silent, dead or
@@ -1710,9 +2075,9 @@ the metadata items (see "Output on disk").
   file by its entry less the smallest of the files' latest audio delays
   (never above the anchor's 0), so the earliest input is at 0, a file
   never measured and the system audio unchanged. The
-  status window's Clock drift column shows how much earlier the mix
-  places the file (`· synced 553 ms`, `· synced 533 ms (carried)`),
-  `· synced 0 ms` for the earliest, the anchor included (D86). The
+  status window's Sync column shows `in sync` for it, `reference` for the
+  anchor's own file, the earliest included (D86), and its mouse-over how much earlier
+  the mix places the file (`Placed 553 ms earlier`, `; carried over`). The
   audio files are not changed; the "Audio inputs"
   guide track places each input by its audio delay (see "Guide tracks",
   D80); the detail lines say every decision (see "Logging").
@@ -1759,15 +2124,19 @@ the metadata items (see "Output on disk").
   *data*) behind real time, so every source's buffers have arrived, also
   those of an input placed up to 0.8 s earlier; the video file's frames
   are still written live, its guide samples carry their own time. The
-  anchor is in the mix from the start; any other input joins only
+  anchor is in the mix from the start, and so is a calibrated input
+  beside a calibrated reference, its audio delay the reference's from
+  the first update (D94); any other input joins only
   once its file has an audio delay (see "Audio delay"; before that it
-  is received but not mixed, `· not synced yet`, or `· no clear
+  is received but not mixed, `syncing…`, or `no clear
   sound`), and a
   file carrying its earlier file's audio delay over is placed, or not
   mixed, at once. Each input is placed earlier by its audio delay less
   the smallest latest audio delay of the inputs mixed, the mix's zero,
   so the earliest input in the mix is not moved and none moves more
-  than 0.8 s; an input whose file ended (no audio) keeps its audio
+  than 0.8 s; a calibrated input's audio input delay is already taken
+  off as its audio comes (D94), so its sound is on the host clock and the
+  same zero holds; an input whose file ended (no audio) keeps its audio
   delay and its place until its capture ends, so a noise-gated earliest
   microphone falling silent moves no other. An input that moves
   crossfades from the next sample to mix: over 20 ms
@@ -1789,7 +2158,11 @@ the metadata items (see "Output on disk").
   included, so an Osmo as input 1 more than 0.8 s late against two
   microphones in sync with each other is not mixed; it is mixed again
   once its audio delay fits, the audio delay's own rules keeping it from
-  going back and forth. Its status row says so, `· not in the guide
+  going back and forth. Nor is a calibrated input whose audio input
+  delay and placement add up to more than 0.8 s, as its sound would
+  reach the mix after its place was mixed (see "Audio input delay
+  applied", D94); the earliest input is placed by nothing, so the zero
+  holds. Its status row says so, `· not in the guide
   track, 950 ms from the others` (from the furthest input mixed), and so
   do the recording log's detail lines; there is no event and no
   problem: nobody can act on it, and only a problem a person can act on
@@ -1955,6 +2328,22 @@ no audio of the camera's own.
   recorded, and its file ends when it is suspended and starts again
   after the settle time when it is resumed; the recorder and the app
   observe the suspension and read the cameras again when it changes.
+  The lid itself is read too (`LidSensor`, `SystemLid`: IOKit's `IOPMrootDomain`
+  property `AppleClamshellState`, absent on a Mac without a lid, which reads as
+  open) when the cameras and audio inputs are listed: with the lid closed the
+  built-in camera (transport type built in) and the internal microphone (Core Audio UID
+  `BuiltInMicrophoneDevice`, `RecorderValues.internalMicrophoneUID`, *data*; the headset jack's
+  input, `BuiltInHeadphoneInputDevice`, is built in too and still works) are
+  `isLidClosed`, left out as a suspended camera is, shown `(lid closed)`,
+  with no problem, no "no audio" and no calibration row; `LidWatch`
+  (an IOKit interest notification on the same entry, told with whether the lid is
+  closed only when the lid changed; the recorder builds it through `RecorderDevices`,
+  as the audio inputs' watch) makes the recorder and the app read both lists again, so the built-in
+  sources join when the lid opens as a plugged-in device would, after the settle
+  time, and leave when it closes. In a recording each change is an informational
+  event, `lid closed` or `lid opened`, in `recording.json` and the recording log,
+  neither a problem nor a failure. Where it cannot be followed the recorder says
+  so in the unified log only.
 - **Format.** A camera's box is the recording resolution's box limited
   to 1920×1080 (*data*, `RecorderValues.cameraLargestSize`) while the
   setting `limitCameras` is on, the default; off, the recording
@@ -2064,17 +2453,24 @@ no audio of the camera's own.
   screen's: USB cameras deliver them in bursts, seen 0.1 s to 1.5 s
   after their capture when the USB bus was overloaded (a BRIO and a DJI
   Osmo Pocket on the owner's Mac, 2026-11-22). So a camera file's tick
-  is decided once a frame captured after the tick's time has arrived, or
-  0.5 s (*data*, `RecorderValues.cameraDecisionDelay`) after the tick's
-  time, whichever is first, and shows the newest frame captured at or
-  before the tick's time; a screen file's tick is decided at its time.
+  is decided once a frame captured after the tick's middle has arrived,
+  or 0.5 s (*data*, `RecorderValues.cameraDecisionDelay`) after the
+  tick's middle, whichever is first, and shows the newest frame captured
+  at or before the tick's middle; a screen file's tick is decided once
+  its middle has passed. A calibrated camera's picture delay counts
+  against that 0.5 s: at the highest kept, 400 ms, 0.1 s remains for its
+  frames' delivery lag; as the saved value holds half the camera's frame
+  interval, the same camera's value is about 17 ms higher at 30 fps than
+  its halfway delay, so it has about 17 ms less of that lag.
   A frame arriving after its tick was decided goes to the next tick
   decided, as a screen's would, and is placed late (counted only when a
   tick shows it, not when a newer frame supersedes it first): at the
   file's end a detail line gives the count and the longest such frame
   took from its capture to its arrival. A frame placed late is not a
   frame repeated for lateness (`framesRepeatedForLateness`, a tick the
-  writer took late). At the file's end every tick due is decided.
+  writer took late). At the file's end every tick before the end is
+  decided with the frames already there, whether its middle has passed
+  or not.
 - **No frames.** A camera delivers frames whether its picture changes
   or not. No frame for 2 s while recording is a stall (event `camera
   stalled`): the camera file goes on, repeating its last frame, the
@@ -2159,7 +2555,7 @@ drift -116.1 ppm, corrected +34.94 ms so far, 0.04 ms off`, or `clock
 drift not measured yet`; zero is `0`, never `+0.0`, and at each gap in
 an audio source a line such as `Audio 3 - Razer Seiren V3 Mini: gap of
 100.0 ms, clock drift corrected +3.45 ms so far, lateness 12.30 ms
-before, 12.41 ms after`. `--debug` (for `msr record` and `msr check`)
+before, 12.41 ms after`. `--debug` (a global option before the command, `msr --debug <command>`, read and removed by `main` before the command is parsed, `EntryRoute.asksForDebug`; `msr --help` describes it)
 also prints the detail lines on standard error, each as `detail
 <category>: …`, and writes them at `.debug` in the unified log; while a
 recording runs, each line on standard error carries the time since its
@@ -2220,7 +2616,12 @@ them:
   mix's zero: <file>)` followed by `the Audio inputs guide track
   crossfades from its sample 1440000`, and at every update while a
   synced input is not mixed `<file>: not in the guide track, 950 ms
-  from the others`; a new file of a device placed before is no new
+  from the others`, after `<file>: not in the guide track, its sound
+  comes 600 ms late by its calibration and would be placed 300 ms
+  earlier, beyond the 800 ms the mix waits for: calibrate it again` for
+  a calibrated input whose sound would come too late (D94); a calibrated
+  input joining beside a calibrated reference: `<file>: audio delay 0
+  ms, as <file> and <reference> are both calibrated`; a new file of a device placed before is no new
   join. A placement its capture did not take: `<file>: its capture did
   not take the placement, the file no longer its current one`; it is
   not retried.
@@ -2282,7 +2683,7 @@ fails on some Macs only (the hosted runner, about 2 of 7 runs, with
   frames arrived after their tick was decided and were placed late, the
   latest <ms> ms after its capture` (see "Cameras"). In category
   `recorder`, at every reading of the cameras, `cameras, read in <ms>
-  ms: <name> [virtual] [Continuity Camera] [suspended] <format>, …`, how
+  ms: <name> [virtual] [Continuity Camera] [suspended] [lid closed] <format>, …`, how
   long listing them took (AVFoundation's list and the Core Media I/O
   read, on the main thread) and the format the camera is opened with at
   the recording resolution (none at None), and when
@@ -2309,7 +2710,9 @@ order: `started: <app and version>, recording folder <name>`; `macOS
 prints them (category `settings`: the output folder, the low disk
 warning minutes and the rest); "What will be recorded" line by line as
 `msr record` prints it (category `what will be recorded`, its empty
-lines left out); and the ready check's facts and its result, line by
+lines left out); a line per recorded camera, audio input and the system
+audio (category `calibration`), `<label>: full calibration (picture delay
+184 ms, measured 2026-12-03)` or `<label>: basic sync`; and the ready check's facts and its result, line by
 line (category `ready check`), of the ready check before Start. The
 block is written and synchronized to disk before the recording starts,
 so a crash in its first seconds leaves it. It goes to the recording log
@@ -2362,12 +2765,15 @@ report.
 
 ```
 Package.swift             Swift 6 language mode, macOS 26, arm64
+Sources/Statistics/       the one median every module shares, the recorder and the end-to-end tests' truth alike
 Sources/RecorderLogic/    pure logic, Foundation and Accelerate only, fully unit-tested
 Sources/RecorderCore/     ScreenCaptureKit, AVFoundation, Core Audio, Core Media I/O and IOKit adapters
 Sources/msr/              entry point: the command line and the app
 Sources/EndToEndLogic/    the end-to-end tests' logic: scenarios and assertions (never in the app)
 Sources/VirtualScreen/    Objective-C: the private CGVirtualDisplay, looked up when it runs (test equipment)
 Sources/msr-end-to-end/   the end-to-end tests' driver and device helper (end-to-end-tests.md)
+Sources/TestCamera/       the test camera, a camera extension installed only in the VM (vm-test-devices.md)
+Tests/StatisticsTests/    the shared median
 Tests/RecorderLogicTests/ Swift Testing, as all tests
 Tests/RecorderCoreTests/  the adapters that need no device or permission
 Tests/AppTests/           the start window's model, with stand-in probes
@@ -2385,7 +2791,7 @@ Swift Argument Parser, Apple's own package for command lines.
 ## Tests
 
 `scripts/test` runs them all (Swift Testing, `swift test`), layered as
-the code layout above: `RecorderLogicTests` for the pure logic, with
+the code layout above: `StatisticsTests` for the shared median, `RecorderLogicTests` for the pure logic, with
 the examples of this document held to the code by tests that compare
 the text (so a changed output fails there until the document follows),
 `RecorderCoreTests` for the adapters with stand-ins for devices,
@@ -2441,7 +2847,9 @@ BlackHole with the built app (D67).
 - **Sequenced after v0** (D18, D44, `backlog.md`): AGC.
 - **A settings file refused, repaired on read or kept as a copy:** a
   settings file is read, what is invalid is ignored and named on
-  standard error, and nothing is written until a person saves (D44).
+  standard error, and nothing is written until a person saves (D44);
+  since D95 a settings file that cannot be read at all is set aside on read
+  (see "Settings file").
 - **A "Reset to defaults" in the window, an `--auto on` / `--auto off`
   value, a repair of the file on read:** the settings file is not
   something people deal with by hand (the owner, D44).

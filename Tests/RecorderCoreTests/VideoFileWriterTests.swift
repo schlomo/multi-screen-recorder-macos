@@ -17,7 +17,7 @@ private final class CollectingFile: RecordingLogFile {
 extension GlobalRecordingLog {
     /// Writes screen files from synthetic frames and reads them back with
     /// AVFoundation: no screen, no permission.
-    @Suite struct VideoFileWriterTests {
+    @Suite final class VideoFileWriterTests {
         private let scratch: URL
         private let frameSize = FrameSize(width: 320, height: 180)
         private let berlin = TimeZone(identifier: "Europe/Berlin")!
@@ -28,7 +28,7 @@ extension GlobalRecordingLog {
             try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         }
 
-        private func removeScratch() {
+        deinit {
             try? FileManager.default.removeItem(at: scratch)
         }
 
@@ -106,7 +106,6 @@ extension GlobalRecordingLog {
         private let trackNames = [AVMetadataIdentifier.quickTimeUserDataFullName.rawValue: "Screen 2 - LG HDR 4K"]
 
         @Test func aScreenFileCarriesItsReelNameAndMetadata() async throws {
-            defer { removeScratch() }
             let timecode = Timecode(start: try startDate(), timeZone: berlin)
             let (url, _) = try await write(rate: RecorderValues.framesPerSecond, firstTick: 0, seconds: 1, timecode: timecode)
             let asset = AVURLAsset(url: url)
@@ -132,7 +131,6 @@ extension GlobalRecordingLog {
 
         @Test(arguments: [RecorderValues.framesPerSecond, 60])
         func aScreenFileHasAConstantFrameRateTheTimecodeAndBT709(rate: Int) async throws {
-            defer { removeScratch() }
             let timecode = Timecode(start: try startDate(), timeZone: berlin, framesPerSecond: rate)
             let firstTick = Int64(rate) * 3 / 2
             let (url, _) = try await write(rate: rate, firstTick: firstTick, seconds: 5, timecode: timecode)
@@ -169,7 +167,6 @@ extension GlobalRecordingLog {
         /// A screen file's guide tracks, "Audio inputs" mono and "System audio"
         /// stereo, cover its time, written as the guide track feed does.
         @Test func aScreenFileCarriesItsGuideTracks() async throws {
-            defer { removeScratch() }
             let rate = RecorderValues.framesPerSecond
             let url = scratch.appending(path: "guide.mov")
             let writer = try VideoFileWriter(
@@ -202,7 +199,6 @@ extension GlobalRecordingLog {
         /// A file the process never finalized, as after a crash, is readable up
         /// to its last fragment of 2 s.
         @Test func aWriterTellsItsVideoSettingsAndWhatItsInputsTookWhenItFails() async throws {
-            defer { removeScratch() }
             let file = CollectingFile()
             let log = RecordingLog(file: file, started: Date(), timeZone: berlin, now: { 0 }, writing: { _ in })
             RecorderLog.recording(since: { 0 }, log: log)
@@ -266,7 +262,6 @@ extension GlobalRecordingLog {
         }
 
         @Test func anUnfinalizedScreenFileIsReadableUpToItsLastFragment() async throws {
-            defer { removeScratch() }
             let rate = RecorderValues.framesPerSecond
             // The writer is kept, never finished: the process "crashed".
             let timecode = Timecode(start: try startDate(), timeZone: berlin)

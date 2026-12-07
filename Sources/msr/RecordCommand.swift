@@ -27,15 +27,8 @@ extension CommandLineInterface {
         @Option(help: "Stop after this long: hours, minutes and seconds, such as 1h30m, 45m or 90s; a number alone is minutes.")
         var duration: RecordingDuration?
 
-        @Flag(help: "Also prints the detail lines on standard error, and writes them at debug level in the unified log.")
-        var debug = false
-
-        @Flag(help: "No output for people: only the recording folder's path on standard output, and on standard error a failing ready check, errors, the settings file note, each problem whose call to action is given, and the summary of a run that exits 3 or asks to report it. Not with --debug.")
+        @Flag(help: "No output for people: only the recording folder's path on standard output, and on standard error a failing ready check, errors, the settings file note, each problem whose call to action is given, and the summary of a run that exits 3 or asks to report it. Not with msr --debug.")
         var quiet = false
-
-        func validate() throws {
-            if quiet && debug { throw ValidationError("--quiet cannot be combined with --debug.") }
-        }
 
         /// Never called: `main` runs `msr record` in the event loop, through `RecordCommandDelegate`.
         func run() async throws {
@@ -71,11 +64,13 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
     private func checkAndStart() async {
         // A closed reader of standard output must not end the process with the files not finalized.
         signal(SIGPIPE, SIG_IGN)
-        if record.debug { RecorderLog.enableDebug() }
         let settings: Settings
         let home: URL
+        let settingsNotes: [String]
         do {
-            settings = try record.flags.effectiveSettings(from: standardSettingsFile())
+            let read = readSettings(from: try standardSettingsFile())
+            settingsNotes = [read.note].compactMap(\.self)
+            settings = try record.flags.effectiveSettings(of: read)
             home = try homeFolderOrExit()
         } catch {
             exitStatus = CommandLineInterface.exitCode(for: error).rawValue
@@ -93,7 +88,8 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
             return
         }
         do {
-            session = try RecordingSession(settings: settings, homeFolder: home, readyCheckFacts: facts, output: output)
+            session = try RecordingSession(
+                settings: settings, homeFolder: home, readyCheckFacts: facts, output: output, toldNotes: settingsNotes)
         } catch {
             output.tell(.error, "Error: \(ErrorDetail(error).text)\n")
             exitStatus = recordingEndedWithErrorExitCode
@@ -108,17 +104,11 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
         let folderPath = folder.path(percentEncoded: false)
         output.tell(.recordingFolderNotice, "Recording into \(folderPath)\n")
         output.tell(.recordingFolder, folderPath)
-        for signalNumber in [SIGINT, SIGTERM, SIGHUP] {
-            signal(signalNumber, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
-            source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.stopRequested() } }
-            source.resume()
-            signalSources.append(source)
-        }
+        signalSources = onStopSignals { [weak self] in self?.stopRequested() }
         if let duration = record.duration {
             Task { [weak self] in
                 while let self, !self.isStopping {
-                    if let recorder = self.session?.recorder, recorder.elapsedSeconds >= Double(duration.seconds) {
+                    if let seconds = self.session?.recorder?.secondsSinceTheCommonStart, seconds >= Double(duration.seconds) {
                         self.stopRequested()
                         return
                     }
@@ -195,6 +185,19 @@ final class RecordCommandDelegate: NSObject, NSApplicationDelegate {
         let mainMenu = NSMenu()
         mainMenu.addItem(item)
         return mainMenu
+    }
+}
+
+/// Ctrl-C, SIGTERM and SIGHUP, which stop `msr record` and `msr calibrate`: from now on each calls `stop` on the main
+/// actor instead of ending the process. The sources are kept for as long as they should.
+@MainActor
+func onStopSignals(_ stop: @escaping @MainActor () -> Void) -> [any DispatchSourceSignal] {
+    [SIGINT, SIGTERM, SIGHUP].map { signalNumber in
+        signal(signalNumber, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { stop() } }
+        source.resume()
+        return source
     }
 }
 

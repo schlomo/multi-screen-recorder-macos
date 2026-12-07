@@ -116,20 +116,68 @@ public final class VideoFileTicker<File: VideoFileEntry> {
 
     /// `captureStart` in nanoseconds from t0: the file's first tick is
     /// never before it; `decisionDelay`: how long a tick waits for a frame
-    /// captured after it (`TickLoop`), none for a screen, `RecorderValues.cameraDecisionDelay` for a camera.
+    /// captured after its middle (`TickLoop`), none for a screen, `RecorderValues.cameraDecisionDelay` for a camera.
+    /// `startGate`: no file starts before the common start; until it is decided only the newest frame is kept (D94).
+    /// `keepsFrameCaptureTimes`: each file's entry gets its frames' capture times (a calibration run's, `TickLoop`).
     public init(
         captureStart: Int64, decisionDelay: Duration = .zero, drainTimeout: Duration = defaultDrainTimeout,
-        makeWriter: @escaping MakeWriter
+        startGate: StartGate = .open, keepsFrameCaptureTimes: Bool = false, makeWriter: @escaping MakeWriter
     ) {
+        self.keepsFrameCaptureTimes = keepsFrameCaptureTimes
         self.makeWriter = makeWriter
         self.drainTimeout = drainTimeout
-        ticks = TickLoop(notBefore: captureStart, decisionDelay: decisionDelay.nanoseconds)
+        self.captureStart = captureStart
+        self.decisionDelay = decisionDelay
+        self.startGate = startGate
+        gateSource = startGate.expect()
+        ticks = TickLoop(notBefore: captureStart, decisionDelay: decisionDelay.nanoseconds, keepsFrameCaptureTimes: keepsFrameCaptureTimes)
     }
 
+    private let keepsFrameCaptureTimes: Bool
+    private let captureStart: Int64
+    private let decisionDelay: Duration
+    private let startGate: StartGate
+    private let gateSource: Int?
+    private var isStarted = false
+    /// The newest frame before the common start.
+    private var held: (frame: CVPixelBuffer, time: Int64, arrival: Int64)?
+
     /// A frame to write: a screen's that passed the screen check, or a
-    /// camera's, captured at `time` and arrived at `arrival`; the first starts the file.
+    /// camera's, captured at `time` and arrived at `arrival`; the first after the common start starts the file.
     public func receive(_ frame: CVPixelBuffer, capturedAt time: Int64, arrivedAt arrival: Int64) -> Outcome {
+        if !isStarted {
+            guard let start = startGate.start(delivered: gateSource, at: arrival) else {
+                held = (frame, time, arrival)
+                return .none
+            }
+            begin(at: start)
+        }
         ticks.receive(frame, capturedAt: time, arrivedAt: arrival)
+        return startWriter()
+    }
+
+    /// Whether a frame waits for the common start: a screen that does not change sends no further frame, so its
+    /// feed's timer asks with `startIfDue`.
+    public var waitsForTheCommonStart: Bool { !isStarted && held != nil }
+
+    /// Starts the file with the held frame once the common start is decided by `now`.
+    public func startIfDue(now: Int64) -> Outcome {
+        guard waitsForTheCommonStart, let start = startGate.start(delivered: nil, at: now) else { return .none }
+        begin(at: start)
+        return startWriter()
+    }
+
+    /// The tick loop from the common start on, with the frame held until it.
+    private func begin(at start: Int64) {
+        isStarted = true
+        ticks = TickLoop(notBefore: max(captureStart, start), decisionDelay: decisionDelay.nanoseconds, keepsFrameCaptureTimes: keepsFrameCaptureTimes)
+        if let stopMoment { ticks.end(before: stopMoment) }
+        // Held, it arrived before the common start, so it was there then, whatever later display time it carries.
+        if let held { ticks.receive(held.frame, capturedAt: min(held.time, held.arrival), arrivedAt: held.arrival) }
+        held = nil
+    }
+
+    private func startWriter() -> Outcome {
         guard writer == nil, let firstTick = ticks.firstTick else { return .none }
         do {
             let made = try makeWriter(firstTick)
@@ -140,6 +188,23 @@ public final class VideoFileTicker<File: VideoFileEntry> {
             writerError = error
             return .ended(error.isDiskFull ? .diskFull : .writerFailed(error.detail))
         }
+    }
+
+    /// The recording's stop moment: no tick at or after it is written.
+    public func ending(at endAt: Int64) {
+        stopMoment = endAt
+        ticks.end(before: endAt)
+    }
+
+    private var stopMoment: Int64?
+
+    /// The last tick written, but not after the last one before the stop moment: a feed's timer can write a tick
+    /// between the stop moment and `ending(at:)`, and that one must not lengthen the file. A file that started after
+    /// the stop moment ends at its first tick.
+    private var lastTickWithinTheStop: Int64? {
+        guard let written = ticks.lastWrittenTick else { return nil }
+        guard let stopMoment, let lastBefore = ticks.grid.lastTick(atOrBefore: stopMoment - 1) else { return written }
+        return min(written, max(lastBefore, ticks.firstTick ?? lastBefore))
     }
 
     /// Writes the ticks decided by `now`, at the file's end with
@@ -209,12 +274,13 @@ public final class VideoFileTicker<File: VideoFileEntry> {
         now: Int64, writeWaitingTicks: Bool,
         lastMix: (_ videoEnd: Int64) async -> GuideLastMix = { _ in GuideLastMix(pending: [], peeks: [:]) }
     ) async -> VideoFileEnd<File>? {
+        if !isStarted { startGate.withdraw(gateSource, at: now) }
         guard let writer, var file = entry else { return nil }
         var cut: [GuideTrackCut] = []
         if writerError == nil, writeWaitingTicks {
             _ = tick(now: now, waitingForLateFrames: false)
             if writerError == nil { await drain(writer) }
-            if writerError == nil, let lastTick = ticks.lastWrittenTick {
+            if writerError == nil, let lastTick = lastTickWithinTheStop {
                 let perTick = Int64(RecorderValues.audioSampleRate) / Int64(ticks.grid.framesPerSecond)
                 let videoEnd = (lastTick + 1) * perTick
                 let fileStart = writer.firstTick * perTick
@@ -241,21 +307,22 @@ public final class VideoFileTicker<File: VideoFileEntry> {
         }
         waitingGuides = []
         do {
-            try await writer.finish(lastTick: ticks.lastWrittenTick)
+            try await writer.finish(lastTick: lastTickWithinTheStop)
             file.state = .finalized
         } catch {
             writerError = writerError ?? error
             file.state = .notFinalized
         }
-        file.end = ticks.grid.seconds(ofTick: (ticks.lastWrittenTick ?? writer.firstTick - 1) + 1)
+        file.end = ticks.grid.seconds(ofTick: (lastTickWithinTheStop ?? writer.firstTick - 1) + 1)
         file.framesRepeatedForLateness = ticks.framesRepeatedForLateness
+        file.frameCaptureTimes = ticks.frameCaptureTimes?.map { Double($0) / 1_000_000_000 }
         if ticks.decisionDelay > 0, ticks.framesPlacedLate > 0 {
             RecorderLog.detail(
                 DetailLine.framesPlacedLate(file: file.name, count: ticks.framesPlacedLate, largestLateArrival: ticks.largestLateArrival),
                 category: VideoFileWriter.detailCategory)
         }
         self.writer = nil
-        ticks = TickLoop(notBefore: ticks.notBefore, decisionDelay: ticks.decisionDelay)
+        ticks = TickLoop(notBefore: ticks.notBefore, decisionDelay: ticks.decisionDelay, keepsFrameCaptureTimes: keepsFrameCaptureTimes)
         return VideoFileEnd(file: file, error: writerError, guideTracksCut: cut)
     }
 

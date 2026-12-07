@@ -14,6 +14,9 @@ public enum RecorderValues {
     /// writer, a screen file's last mix for its sources' sound up to the
     /// video's end, and an audio file's samples for its writer, also at its end.
     public static let audioWaitBoundSeconds = 2
+    /// How long Stop waits for an audio source's own teardown, after its file is finalized: ScreenCaptureKit's
+    /// stop hung 15 s in replayd once, and the recording must not wait for that.
+    public static let audioSourceStopBound = Duration.seconds(2)
     /// The fragment length of every file: a crash loses at most this much of an audio file, and up to
     /// `guideTrackDelay` more of a video file, its fragment waiting for its guide samples (D80).
     public static let fragmentSeconds = 2
@@ -47,8 +50,26 @@ public enum RecorderValues {
     /// The largest a camera file is: a camera's box is the recording
     /// resolution's limited to this, turned upright for a portrait format (D74).
     public static let cameraLargestSize = FrameSize(width: 1920, height: 1080)
-    /// How long a camera file's tick waits for a frame captured after it (D74).
+    /// How long after its middle a camera file's tick waits for a frame captured after its middle (D74).
     public static let cameraDecisionDelay = Duration.milliseconds(500)
+    /// The common start is not before this, nor before every source expected before it has delivered (D94).
+    public static let commonStartMinimum = Duration.seconds(3)
+    /// The common start is by this at the latest; a source not up yet starts its file when it delivers (D94).
+    public static let commonStartMaximum = Duration.seconds(10)
+    /// How often a recording asks the start gate whether the common start has passed, for the start cues.
+    public static let commonStartPollInterval = Duration.milliseconds(100)
+    /// The wait limit: how long a calibration run's recording may run before its signals, at `msr calibrate`'s prompt or
+    /// in the wizard's camera preview: about 6 GB an hour go to the boot volume's temporary folder, so a forgotten wait stops (D94).
+    public static let calibrationWaitLimit = Duration.seconds(10 * 60)
+    /// How long after its picture of the stop moment a camera on full calibration still records, for that picture to arrive.
+    public static let cameraEndMargin = Duration.milliseconds(200)
+    /// The Core Audio UID of a laptop's internal microphone: the only audio input a closed lid leaves out (the
+    /// headset jack's input, `BuiltInHeadphoneInputDevice`, still works with the lid closed).
+    public static let internalMicrophoneUID = "BuiltInMicrophoneDevice"
+    /// How long after its sound of the stop moment an audio input still records, for that sound to arrive (D94).
+    public static let audioEndMargin = Duration.milliseconds(200)
+    /// How much of an audio source's sound is held until the common start, for its first tick (D94).
+    public static let audioHeldBeforeTheCommonStart = Duration.seconds(1)
     /// How often the free space in the recording folder is checked.
     public static let freeSpaceCheckInterval = Duration.seconds(5)
     /// The longest detail lines wait in memory before the recording log gets them (D64).

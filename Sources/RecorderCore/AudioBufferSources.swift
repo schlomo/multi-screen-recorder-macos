@@ -129,7 +129,7 @@ final class MicrophoneSource: NSObject, AudioBufferSource, AVCaptureAudioDataOut
 }
 
 /// The system audio's buffers: a ScreenCaptureKit stream with
-/// `capturesAudio` and our own process's audio excluded, on the main screen
+/// `capturesAudio` and our own process's audio included, on the main screen
 /// as read when it starts, which `capturing` is told; its video at the
 /// smallest size and rate and dropped (D49).
 final class SystemAudioSource: NSObject, AudioBufferSource, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
@@ -170,19 +170,8 @@ final class SystemAudioSource: NSObject, AudioBufferSource, SCStreamOutput, SCSt
                     endOnce(.disconnected)
                     return
                 }
-                let configuration = SCStreamConfiguration()
-                configuration.capturesAudio = true
-                configuration.excludesCurrentProcessAudio = true
-                configuration.sampleRate = RecorderValues.audioSampleRate
-                configuration.channelCount = GuideTrack.systemAudio.channelCount
-                // The video is not recorded: the smallest size and rate.
-                configuration.width = 2
-                configuration.height = 2
-                configuration.minimumFrameInterval = CMTime(value: 1, timescale: 1)
-                configuration.queueDepth = 3
-                configuration.showsCursor = false
                 let stream = SCStream(filter: SCContentFilter(display: screen, excludingWindows: []),
-                                      configuration: configuration, delegate: self)
+                                      configuration: Self.configuration(), delegate: self)
                 let proceed = withState { state -> Bool in
                     guard !state.isStopped else { return false }
                     state.stream = stream
@@ -197,6 +186,22 @@ final class SystemAudioSource: NSObject, AudioBufferSource, SCStreamOutput, SCSt
                 endOnce(Self.captureEnd(for: error))
             }
         }
+    }
+
+    /// Audio with our own sound too: everything is recorded as is, and the system audio delay is measured by our
+    /// calibration tones. The video is not recorded: the smallest size and rate.
+    static func configuration() -> SCStreamConfiguration {
+        let configuration = SCStreamConfiguration()
+        configuration.capturesAudio = true
+        configuration.excludesCurrentProcessAudio = false
+        configuration.sampleRate = RecorderValues.audioSampleRate
+        configuration.channelCount = GuideTrack.systemAudio.channelCount
+        configuration.width = 2
+        configuration.height = 2
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+        configuration.queueDepth = 3
+        configuration.showsCursor = false
+        return configuration
     }
 
     /// The screen gone (`noCaptureSource`) is no failure.

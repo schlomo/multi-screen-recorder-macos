@@ -11,7 +11,7 @@ public enum RecordingStatusTable {
         return String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
     }
 
-    public static let columns = ["Source", "Records at", "Files", "Written", "State", "Clock drift"]
+    public static let columns = ["Source", "Records at", "Files", "Written", "State", "Clock drift", "Sync"]
     /// The columns the window draws after the text columns, for the audio
     /// rows: the level meter and the input volume's slider (D69).
     public static let audioColumns = ["Level", "Input volume"]
@@ -23,8 +23,10 @@ public enum RecordingStatusTable {
         /// The size of its files on disk, "350 MB" or "1.3 GB".
         public var written: String
         public var state: String
-        /// An audio source's clock drift and its correction, "-116 ppm (+34.9 ms)"; empty for a screen.
+        /// An audio source's clock drift, "-116 ppm" or "measuring"; empty for a screen.
         public var clockDrift: String
+        /// An audio source's audio delay, one of `SyncText`; empty for a screen and a camera.
+        public var sync: String
         /// The audio source of an audio row, for its level meter and its input volume (D69); nil for a screen.
         public var audioSource: AudioTracker.SourceID?
         /// The mouse-over: the source's details and its live facts (`SourceDetails`), its label first.
@@ -33,7 +35,7 @@ public enum RecordingStatusTable {
         public var audioDelay: AudioDelays.Shown?
 
         public init(
-            source: SourceCell, recordsAt: String, files: Int, written: String, state: String, clockDrift: String = "",
+            source: SourceCell, recordsAt: String, files: Int, written: String, state: String, clockDrift: String = "", sync: String = "",
             audioSource: AudioTracker.SourceID? = nil, details: String = ""
         ) {
             self.details = details
@@ -43,11 +45,12 @@ public enum RecordingStatusTable {
             self.written = written
             self.state = state
             self.clockDrift = clockDrift
+            self.sync = sync
             self.audioSource = audioSource
         }
 
         /// The cells after Source.
-        public var values: [String] { [recordsAt, String(files), written, state, clockDrift] }
+        public var values: [String] { [recordsAt, String(files), written, state, clockDrift, sync] }
     }
 
     /// `bytes`: each screen file's size on disk, by its name; a file
@@ -99,9 +102,8 @@ public enum RecordingStatusTable {
 
     /// The audio sources' rows, below the cameras': Records at is the
     /// channels of the source's newest audio file; `clockDrift` the latest
-    /// clock drift correction status of each source's running capture; Clock
-    /// drift adds what `audioDelays` shows for its file being written (D80):
-    /// "-116 ppm (+34.9 ms) · synced 550 ms".
+    /// clock drift correction status of each source's running capture, shown as
+    /// Clock drift; Sync is what `audioDelays` shows for its file being written (D80).
     public static func audioRows(
         sources: [AudioTracker.Source], files: [RecordingManifest.AudioFile], bytes: [String: Int64],
         clockDrift: [AudioTracker.SourceID: ClockDriftCorrection.Status], audioDelays: [String: AudioDelays.Shown] = [:]
@@ -126,22 +128,36 @@ public enum RecordingStatusTable {
             let shown = own.last { $0.end == nil }.flatMap { audioDelays[$0.name] }
             var row = Row(
                 source: cell, recordsAt: channels, files: own.count, written: written, state: text(source.state),
-                clockDrift: [drift, shown.map(audioDelayText) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                clockDrift: drift, sync: shown.map(audioDelayText) ?? "",
                 audioSource: source.id)
             row.audioDelay = shown
             return row
         }
     }
 
-    /// Short, as the column is narrow: "synced 553 ms", "synced 533 ms (carried)", "not synced yet", "no clear
-    /// sound", "not in the guide track, 950 ms from the others"; the mouse-over says why (`audioDelayDetail`).
+    /// Every text the Sync column shows but the out-of-sync one; the window sizes the column from them.
+    public enum SyncText: String, CaseIterable, Sendable {
+        case reference
+        case calibrated
+        case inSync = "in sync"
+        case syncing = "syncing…"
+        case noClearSound = "no clear sound"
+        case calibrateAgain = "calibrate again"
+
+        /// "out of sync by 950 ms": not in the guide track, that far from the inputs it mixes.
+        public static func outOfSync(milliseconds: Int) -> String { "out of sync by \(milliseconds) ms" }
+    }
+
+    /// Short, as the column is narrow; the mouse-over says why and by how much (`audioDelayDetail`).
     static func audioDelayText(_ shown: AudioDelays.Shown) -> String {
         switch shown {
-        case .notInTheGuideTrackYet: "not synced yet"
-        case .notInTheGuideTrack(let apart): "not in the guide track, \(Int((apart * 1000).rounded())) ms from the others"
-        case .noClearSoundToSync: "no clear sound"
-        case .synced(let placed, let carriedOver): "synced \(Int((abs(placed) * 1000).rounded())) ms" + (carriedOver ? " (carried)" : "")
-        case .anchor(let placed): "synced \(Int((abs(placed) * 1000).rounded())) ms"
+        case .notInTheGuideTrackYet: SyncText.syncing.rawValue
+        case .notInTheGuideTrack(let apart): SyncText.outOfSync(milliseconds: Int((apart * 1000).rounded()))
+        case .noClearSoundToSync: SyncText.noClearSound.rawValue
+        case .synced: SyncText.inSync.rawValue
+        case .anchor: SyncText.reference.rawValue
+        case .calibrated: SyncText.calibrated.rawValue
+        case .calibrationNoLongerFits: SyncText.calibrateAgain.rawValue
         }
     }
 
@@ -164,19 +180,15 @@ public enum RecordingStatusTable {
         case .synced(let seconds, carriedOver: false): "\(placed(seconds)); measured"
         case .synced(let seconds, carriedOver: true): "\(placed(seconds)); carried over from its previous file until measured"
         case .anchor(let seconds): placed(seconds)
+        case .calibrationNoLongerFits:
+            "Not in the guide track: its calibration no longer fits; calibrate it again; its own audio track is recorded"
+        case .calibrated(let seconds): "\(placed(seconds)); its calibration's audio input delay applied"
         }
     }
 
-    /// "-116 ppm (+34.9 ms)": the clock drift and the sound added so far;
-    /// `measuring (+0.3 ms)` while the clock drift is not known but a
-    /// correction is applied, and `measuring` before any.
+    /// "-116 ppm": the clock drift; `measuring` while it is not known. The correction is in the mouse-over.
     public static func clockDriftText(_ status: ClockDriftCorrection.Status?) -> String {
-        let correction = status.map { ClockDriftText.signed($0.applied * 1000, decimals: 1, unit: "ms") }
-        guard let status, let ppm = status.clockDriftPpm else {
-            guard let correction, correction != "0 ms" else { return measuring }
-            return "\(measuring) (\(correction))"
-        }
-        return "\(ClockDriftText.signed(ppm, decimals: 0, unit: "ppm")) (\(correction!))"
+        status?.clockDriftPpm.map { ClockDriftText.signed($0, decimals: 0, unit: "ppm") } ?? measuring
     }
 
     public static let measuring = "measuring"

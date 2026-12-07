@@ -50,7 +50,8 @@ pipeline), and so is recording the screens (PR #11), the audio
 [design/recorder.md](design/recorder.md) and
 [design/delivery.md](design/delivery.md); how the recorder is tested
 end to end on a Mac: [design/end-to-end-tests.md](design/end-to-end-tests.md)
-(D35, D37).
+(D35, D37). How a calibration run measures the
+delays: [design/calibration.md](design/calibration.md) (D94).
 
 - **Recorder core:** one capture stream and one file writer per
   screen and per camera, sharing one video file path, plus the audio
@@ -86,7 +87,14 @@ D28).
   changes gets a new screen file (D30); HEVC in `.mov`, no tick ever
   dropped, a timecode track in every file (D21, D31); always SDR (D24).
   The recording resolution None records no screen and no camera:
-  audio only (D62, D74).
+  audio only (D62, D74). Every file starts at the common start: once
+  every source expected has delivered and 3 s have passed, at most
+  10 s, the same tick for all; until then video holds its newest frame
+  and audio its last second, and a source still missing starts its
+  file when it delivers (D94). Until then every recorded screen shows
+  the starting sign; at the common start a green dot shows 2 s on each
+  screen recorded then (start cues, D94). Our own windows are recorded
+  as they are.
 - Cameras (built in PR #27, D74): the camera mode none, default
   camera, all real (the default and auto mode's) or all (virtual
   cameras and iPhone cameras, Continuity Camera and Desk View, too);
@@ -102,7 +110,41 @@ D28).
   that pauses for 2 s is stalled, its file going on, and one that sends
   no frames for 10 s is a failing stream; a suspended one is not
   recorded; the Camera permission is asked only when a camera would be
-  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred).
+  recorded, and denied it records no camera, never blocking Start. A camera's own H.264 stream is not taken as-is (deferred). Basic
+  sync and full calibration (D94): basic sync, what every recording
+  does on its own, and full calibration, an optional upgrade: a camera's
+  frames are stamped earlier by its picture delay, measured per camera
+  and format against the screen files' flashes by a calibration run (`msr
+  calibrate`, the start window's "Full calibration…"; the run's
+  recording starts first and the wizard's previews show its own camera
+  captures, so the flashes come on the running recording), kept in the
+  calibration file and written as `pictureDelay` and `"calibration":
+  "full"` in the manifest; a camera on basic sync is recorded as
+  it comes. A camera's flash is measured on the regions of its
+  picture (a 16×9 grid) that follow the flashes at one delay, the
+  earliest such delay, against the camera's own quiet between the
+  flashes; a camera whose picture follows nothing is refused, never
+  given a guessed delay. A calibration run's recording keeps each video
+  frame's capture time (`frameCaptureTimes`), and cameras and screens
+  are measured on those, not on the ticks; a camera's flash is timed
+  where its brightness crossed halfway up, between frames. A screen's flash is the first brightness rise
+  of at least 0.04 within 3 frames. A camera's flashes agree within a
+  span of at most 1.25 frames, the system audio's
+  tones within a frame either way, a microphone's calibration tones
+  within half a frame either way. With
+  the laptop's lid closed its built-in camera and the internal
+  microphone (by UID) are left out, as a suspended camera is; they join
+  when it opens (the lid watch, beside the camera and audio input
+  watches), the lid's closing and opening are events. An audio input
+  that hears no calibration tone while another input of the run is
+  calibrated is kept as not measurable, never over a measured delay.
+  Every video file's last frame is the last tick before the stop moment,
+  never before its start; a camera's capture runs on at Stop by half a
+  tick, its picture delay when calibrated, and a margin. Each tick shows the
+  newest frame at or before its middle, so a frame shows at the tick
+  nearest its time, and a camera's saved picture delay holds half its
+  frame interval: its flashes land on their sound on average (the
+  owner's ruling, 2026-12-06).
 - Screens (built in PR #11, D45, D46, D47): a screen is known by its
   UUID; a stream starts only after a settle time; every frame is
   checked against its screen and a screen showing another screen's
@@ -128,7 +170,17 @@ D28).
   sound is missing, the inputs are compared pairwise and the sync
   moves to the input most others agree with (D90); a new file of an
   input carries its audio delay over (D80). A source's first 2 s are
-  not measured for its clock drift (D92).
+  not measured for its clock drift (D92). A calibrated microphone's
+  audio is placed earlier by its audio input delay as it comes, and the
+  system audio by its system audio delay, so their own files are on the
+  host clock and the "Audio inputs" zero stays the earliest input's;
+  calibrated inputs are in the guide track from the start, their lag
+  taken as 0, a calibrated input is preferred as the reference while
+  nothing is synced, and one whose calibration no longer fits the mix's
+  wait is left out of the mix (D94). Every audio file still being
+  written at Stop ends at the stop moment, padded with silence to it
+  unless its capture delivered nothing for over 10 s, when it ends at
+  its last sound; a shortfall over 32 ms is told by a gap event (D94).
 - Audio: none, the default microphone, wired (the default microphone
   plus every built-in and wired input) or all inputs, with system audio
   and AGC as separate switches (D12, D44); one audio file per source, every
@@ -145,8 +197,11 @@ D28).
   only under "all inputs" or as the default microphone; a Mac without
   a microphone records screens and system audio; auto mode records
   every real camera (D74). The settings file is
-  only read, never refused or repaired, and written only by the window
-  and by `msr settings` with flags. A recording follows a change of
+  never refused, written only by the window and by `msr settings`
+  with flags, and set aside when it cannot be read (D95). Our own files (settings, state,
+  calibration) never stop a person: a bad entry is dropped and named
+  once, the original set aside as `<name>.set-aside-<date>-<time>`
+  before a cleaned or new file replaces it (D95). A recording follows a change of
   the default microphone (D34, built in PR #12). What AGC does is
   open (D34).
 - A recording folder and one recording manifest per recording;

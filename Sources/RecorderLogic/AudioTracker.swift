@@ -113,10 +113,10 @@ public struct AudioTracker: Sendable {
     private var isAsleep = false
 
     /// Whether a recording records `input`, the one rule wherever an input
-    /// counts as recorded: the audio mode includes it, and it has a Core
-    /// Audio UID to open it by.
+    /// counts as recorded: the audio mode includes it, it has a Core
+    /// Audio UID to open it by and it is not the internal microphone with the lid closed (the headset jack's input stays).
     public static func records(_ input: AudioInputInfo, settings: Settings) -> Bool {
-        settings.audioModeIncludes(input) && input.uid != nil
+        settings.audioModeIncludes(input) && input.uid != nil && !input.isLidClosed
     }
 
     public init(
@@ -457,9 +457,9 @@ public struct AudioTracker: Sendable {
             case .waitingToRestart where !tracked.isPresent: .disconnected
             case .waitingToRestart: .failedRetrying
             case .waitingForRoom: .diskFull
-            case .idle where isAsleep: .asleep
             case .idle where !tracked.isPresent: .disconnected
             case .idle where !tracked.isWanted: .notRecorded
+            case .idle where isAsleep: .asleep
             case .idle: .waiting
             }
             return Source(id: id, number: tracked.number, name: tracked.name, state: state)
