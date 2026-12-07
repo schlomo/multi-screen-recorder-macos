@@ -711,6 +711,18 @@ Still open from D34: what AGC does and whether it is on in auto mode;
     owner's Mac with 3 screens, 3 cameras and every microphone, by
     `update-homepage-screenshots --this-mac` after a recalibration.
 
+64. **A 2048-sample step in the VM's test microphone under load: rig or
+    recorder?** (PR #37, 2026-12-07; first in the queue) `calibration-fuzz`
+    twice saved the test microphone 43 ms short: the first tone right,
+    every later one 43 ms earlier, with the relay's stamps slipping 28
+    and 40.5 ms and its per-sound delays alike (decisions log, "PR #37
+    ready with one VM finding open"). If the VM's Core Audio loses a
+    buffer without a timestamp jump the recorder cannot fill the gap;
+    on a real Mac that would follow audio overloads. Next: the rig keeps
+    its own copy of what it wrote into BlackHole, so a step is placed on
+    the rig's or the recorder's side; then a test-first fix wherever it
+    sits.
+
 ## Deliberately deferred
 
 - **A true-peak guide limiter** (low-pass plus lookahead; the
