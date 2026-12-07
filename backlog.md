@@ -2,30 +2,30 @@
 
 ## Next session starts here
 
-**PR #37 (item 22, branch `camera-calibration`), state on 2026-12-05
-22:55 (Europe/Berlin): a draft again, not ready.** Read
-[docs/design/calibration.md](docs/design/calibration.md) and
-[docs/design/vm-test-devices.md](docs/design/vm-test-devices.md) first.
-Earlier: one top-tier review and seven delta rounds, CI green on
-577afd5 and 2e765b4, the end-to-end suite 15 of 15 on 2e765b4; the
-owner ruled "each file against the truth" and `scripts/test-with-snapshots`
-keeps CI's hang diagnostic (decisions log). New on 2026-12-05:
-calibration measures cameras and screens on each frame's capture time
-(`frameCaptureTimes`, kept by calibration runs only), a camera's flash
-where it crossed halfway up between frames (decisions log, "A camera's
-delay measured on capture times, between frames" and its correction).
-Live proof, 8 unattended runs at 63227c5: all 16 camera values
-calibrated, BRIO 25 to 31 ms, Osmo 139 to 149 ms (the 10 ms bar met by
-the BRIO, missed by the Osmo by 0.3 ms); on the ticks the same runs
-read 33/67 and 133/167 ms. Reviewed (top tier), fixed (599afc4), delta
-review running. Next, in order: the delta review's fixes; the PR
-description rewritten; the end-to-end suite on the head with every
-recording kept for the owner to judge (the owner, 2026-12-05); one
-unmarked commit for CI; then ready. Still open, designs approved but
-not built: sources still settling (the Osmo's microphone slid 659 to
-576 ms over 12 s in 5 of 14 runs) get more flashes and tones and only
-the last ten are judged. Also open: why the VM's BlackHole sometimes
-stalls both ways (rig, not recorder).
+**PR #37 (item 22, branch `camera-calibration`), state on 2026-12-07
+(Europe/Berlin): a draft, converging (the owner's ruling, 2026-12-07,
+"The VM stays a plumbing test" in the decisions log).** Read
+[docs/design/calibration.md](docs/design/calibration.md),
+[docs/design/recorder.md](docs/design/recorder.md) ("Constant 30 fps",
+"Placement") and [docs/design/vm-test-devices.md](docs/design/vm-test-devices.md)
+first. Built since 2026-12-05: centered lip sync (each tick shows the
+frame nearest it, a camera's saved picture delay holds half its frame
+interval), the VM rig judging each file against its own records,
+played clicks, every camera running on at Stop to the last tick's
+middle, the rig's truth ignoring the cover lift; top-tier review of
+8695541..ea058f0 fixed. In flight: the system audio file finalized at
+Stop before the source's teardown (branch
+`camera-calibration-stop-audio`). Next, in order: merge it and review
+the delta; two VM runs green in a row on the head, every recording
+kept for the owner; the acceptance proof on the owner's Mac with the
+owner present, each with a go-ahead: `msr calibrate` (rewrites the
+owner's calibration file, values about 17 ms higher at 30 fps), a
+flash-helper recording, a clap test; the one unmarked commit for CI;
+the PR description rewritten (stale: it names 599afc4 and judged lip
+sync); then ready. Parked in a local stash, not to build: averaging a
+camera's agreeing flashes (reversed the same day). Still open, designs
+approved but not built: sources still settling get more flashes and
+tones. Also open: tart (item 58).
 
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are
@@ -650,6 +650,31 @@ Still open from D34: what AGC does and whether it is on in auto mode;
    `audio input gap` event); nobody is told while recording, and the
    recording still ends `ok`. Cameras have this (`camera stalled`).
    Wanted: the same for audio, told as a problem while recording.
+
+58. **Rule out tart as the VM's trouble** (the owner, 2026-12-07: "we
+   need to exclude that tart is the root cause"; OSMates and VMPal
+   considered). Every macOS guest on Apple silicon runs on Apple's
+   Virtualization framework, so another tool can only rule out tart's
+   own settings. Already known: the guest screen is 1024×768 pixels,
+   not Retina. Plan (analysis in the session, 2026-12-07): on a quiet
+   host, one `calibration` run each with tart's current settings, a
+   fixed-pixel display (`--display 1024x768px`), a window instead of
+   `--no-graphics` (App Nap), and 4 virtual CPUs; then a small probe
+   (real-time thread wake-up lateness, the relay's slip rule into
+   BlackHole, a screenshot loop) in the guest and, with the owner's
+   go-ahead each time (approved 2026-12-07, the owner to confirm the
+   moment), on the host. OSMates (MIT, beta) only if the window run
+   alone helps; VMPal not (closed source, no import of our image).
+59. **A camera's frame interval measured in its capture** (PR #37's
+   review, 2026-12-07): the half frame in a saved picture delay uses
+   the camera's interval as delivered when slower than the ticks, else
+   the rate set from the format's lowest to highest rate, which is off
+   for a format whose rate ranges leave out 30 (5 to 15 and 40 to 60:
+   1/30 instead of 1/40, about 4 ms) and for a camera another app set
+   to another rate. Wanted: the capture measures the interval it
+   delivers and the calibration run uses that. Also: a camera at 40 fps
+   lands 6.7 ms early on average (`CenteredLipSyncTests`, 50 and 60 fps
+   proven).
 
 ## Deliberately deferred
 
