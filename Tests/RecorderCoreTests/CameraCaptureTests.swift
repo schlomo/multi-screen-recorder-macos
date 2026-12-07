@@ -7,9 +7,12 @@ struct CameraCaptureTests {
     private let stop: Int64 = 40_000_000_000
     private let delay: Int64 = 300_000_000
 
-    /// A camera not on full calibration has no picture delay to wait for: its capture stops at Stop.
-    @Test func anUncalibratedCameraDoesNotRunOnAtStop() {
-        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: 0, now: stop) == 0)
+    /// A camera not on full calibration runs on until its frame of the last tick's middle, half a tick after the stop
+    /// moment at most, came, plus the margin: stopped at Stop, its last tick showed the frame before (a repeat) in the
+    /// end-to-end `camera` scenario on 0f01376.
+    @Test func anUncalibratedCameraRunsOnUntilItsFrameOfTheLastTicksMiddleCameAndTheMargin() {
+        let margin = RecorderValues.cameraEndMargin.nanoseconds
+        #expect(CameraCapture.runOnWait(endAt: stop, pictureDelay: 0, now: stop) == TickGrid.recording.halfTick + margin)
     }
 
     /// A camera on full calibration runs on until its picture of the last tick's middle came, half a tick after the

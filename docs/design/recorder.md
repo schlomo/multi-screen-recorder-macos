@@ -1586,11 +1586,13 @@ placed, no file starts for sound at or after it nor at a first tick at or
 after it, the events `no audio started` and `no audio stopped` are not told
 for silence found at or after it, and a file that ends by itself before
 its capture stops ends there too; a calibrated input runs on (its run-on) until its sound of that moment came,
-plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*), and the capture of a camera on full
-calibration runs on at Stop until its frames stamped up to the last tick's middle (half a tick after the stop
-moment at most) have arrived: half a tick plus its picture delay plus a margin of 200 ms
-(`RecorderValues.cameraEndMargin`, *data*), so the last stretch of
-its file, as long as its picture delay, is not a repeated frame, its file still ending at the stop moment. Measured
+plus a margin of 200 ms (`RecorderValues.audioEndMargin`, *data*), and the capture of every camera
+runs on at Stop until its frames stamped up to the last tick's middle (half a tick after the stop
+moment at most) have arrived: half a tick plus its picture delay, if it is on full calibration, plus a margin of
+200 ms (`RecorderValues.cameraEndMargin`, *data*), so the last stretch of
+its file, as long as its picture delay and half a tick, is not a repeated frame, its file still ending at the stop
+moment (an uncalibrated camera stopped at once left its last tick the frame before, a repeat, in the end-to-end
+`camera` scenario on 0f01376). Measured
 on the owner's Mac, 2026-12-02: all files start at 3.0 s, the audio ends at
 35.108 s and the video at 35.133 s (a video file ends at the first tick boundary at or after the stop moment: 35.133 s is the end of the last tick before it).
 A file still being written at Stop whose audio ends before the stop

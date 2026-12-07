@@ -798,10 +798,10 @@ played only on a built-in or wired output (D94).
 
 ## Run-on
 
-After the stop moment, a calibrated source's capture runs on until its
-signal of that moment has come in, plus a margin of 200 ms: an audio
-input by its audio input delay, a camera on full calibration by half a
-tick (the last tick's middle) plus its picture delay. Its file still ends at the stop moment; the run-on only
+After the stop moment, a source's capture runs on until its signal of
+that moment has come in, plus a margin of 200 ms: a calibrated audio
+input by its audio input delay, every camera by half a tick (the last
+tick's middle) plus its picture delay, if it is on full calibration. Its file still ends at the stop moment; the run-on only
 lets the last stretch be real sound and pictures, not silence or a
 repeated frame.
 

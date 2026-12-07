@@ -139,8 +139,8 @@ D28).
   that hears no calibration tone while another input of the run is
   calibrated is kept as not measurable, never over a measured delay.
   Every video file's last frame is the last tick before the stop moment,
-  never before its start; a calibrated camera's capture runs on at Stop
-  by its picture delay, half a tick and a margin. Each tick shows the
+  never before its start; a camera's capture runs on at Stop by half a
+  tick, its picture delay when calibrated, and a margin. Each tick shows the
   newest frame at or before its middle, so a frame shows at the tick
   nearest its time, and a camera's saved picture delay holds half its
   frame interval: its flashes land on their sound on average (the
