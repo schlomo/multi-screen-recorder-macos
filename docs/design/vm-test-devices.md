@@ -79,7 +79,11 @@ knows which feed frame first showed each flash it saw. In the
 recording, the camera file's frame carrying that frame counter is
 where the camera showed the flash. The truth is the median, over the
 flashes, of that time less the screen file's flash before it, both on
-the recording's time. It reads frame counters and brightness from the
+the recording's time. A screen file's flash is a rise of its brightness
+through the middle between its darkest and brightest frame, not one
+still lit `flashLongestLit` (1 s) later: the calibration's cover lifting
+at its end is no flash, and counted it moved the median by a frame
+(`calibration-fuzz` on ea058f0, the lit scene). It reads frame counters and brightness from the
 decoded files with ffmpeg and uses no rule of the recorder. A scene
 effect cannot fool it: the frame counter does not care what the
 picture looks like.

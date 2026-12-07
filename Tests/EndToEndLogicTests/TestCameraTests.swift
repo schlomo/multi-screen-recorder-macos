@@ -573,6 +573,12 @@ import Testing
         let times = (0..<8).map { Double($0) / 30 }
         #expect(FlashOnsets.onsets(brightness: [0.1, 0.1, 0.9, 0.9, 0.1, 0.5, 0.9, 0.1], times: times) == [times[2], times[5]])
         #expect(FlashOnsets.onsets(brightness: [0.1, 0.2, 0.1], times: Array(times.prefix(3))).isEmpty)
+        // A rise that stays lit longer than a flash, the calibration's cover lifting at its end, is no flash; one at
+        // the file's end, too close to it to tell, still is.
+        let long = (0..<80).map { Double($0) / 30 }
+        let lifted = [0.1, 0.9, 0.1] + Array(repeating: 0.1, count: 10) + Array(repeating: 0.9, count: 67)
+        #expect(FlashOnsets.onsets(brightness: lifted, times: long) == [long[1]])
+        #expect(FlashOnsets.onsets(brightness: Array(lifted.prefix(20)), times: Array(long.prefix(20))) == [long[1], long[13]])
     }
 
     /// The truth is picture against picture: each flash's first camera frame less the screen file's flash before it.
