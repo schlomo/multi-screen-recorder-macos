@@ -23,7 +23,29 @@ import Testing
             self.ended = ended
         }
 
-        func stop() async {}
+        private let hang = Mutex<(isHanging: Bool, waiting: CheckedContinuation<Void, Never>?)>((false, nil))
+
+        func stop() async {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let resumeAtOnce = hang.withLock { state in
+                    guard state.isHanging else { return true }
+                    state.waiting = continuation
+                    return false
+                }
+                if resumeAtOnce { continuation.resume() }
+            }
+        }
+
+        /// From now on `stop` returns only after `releaseStop`, like a source whose teardown hangs.
+        func hangsAtStop() { hang.withLock { $0.isHanging = true } }
+
+        func releaseStop() {
+            hang.withLock { state in
+                state.isHanging = false
+                defer { state.waiting = nil }
+                return state.waiting
+            }?.resume()
+        }
 
         /// Hands a buffer to the capture on its queue and waits until it took it.
         func send(_ buffer: CMSampleBuffer) {
@@ -170,7 +192,8 @@ import Testing
 
     private func capture(
         _ id: AudioTracker.SourceID = .input("Razer"), drainTimeout: Duration = .seconds(2),
-        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, calibratedDelay: Double? = nil
+        inputVolume: (@Sendable () -> Double?)? = nil, startGate: StartGate = .open, calibratedDelay: Double? = nil,
+        sourceStopBound: Duration = RecorderValues.audioSourceStopBound
     ) -> AudioCapture {
         let context = RecordingContext(
             folder: FileManager.default.temporaryDirectory, started: Date(), timeZone: TimeZone(identifier: "Europe/Berlin")!,
@@ -180,7 +203,7 @@ import Testing
         let capture = AudioCapture(
             id: id, number: id == .systemAudio ? 0 : 2, name: id == .systemAudio ? "System audio" : "Razer Seiren V3 Mini", source: source, context: context,
             guides: GuideTrackFeed(tracks: [], now: { 0 }), reports: reported.reports, drainTimeout: drainTimeout,
-            now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume, calibratedDelay: calibratedDelay,
+            sourceStopBound: sourceStopBound, now: { arrival.time.withLock { $0 } ?? context.now() }, inputVolume: inputVolume, calibratedDelay: calibratedDelay,
             makeWriter: { _, _, firstTick in
                 writer.firstTick.withLock { $0 = $0 ?? firstTick }
                 return writer
@@ -227,6 +250,29 @@ import Testing
         #expect(end.error == nil)
         #expect(end.file.state == .finalized)
         #expect(end.file.end == end.file.start + 0.1)
+    }
+
+    /// A source whose stop hangs (replayd's teardown took 15 s in a VM): the file is finalized with the audio up to
+    /// the stop moment, and the capture's stop returns after its bound. Polls, so a capture that waits for the source
+    /// fails the test instead of hanging it.
+    @Test func aSourceWhoseStopHangsDoesNotHoldBackTheFileOrTheStop() async throws {
+        let capture = capture(sourceStopBound: .milliseconds(100))
+        for index in 0..<3 { source.send(try buffer(at: time(ofBuffer: index))) }
+        source.hangsAtStop()
+        let stopped = Task { await capture.stop() }
+        var finalized = false
+        for _ in 0..<500 where !finalized {
+            finalized = writer.endPosition != nil
+            if !finalized { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        let returned = Mutex(false)
+        Task { await stopped.value; returned.withLock { $0 = true } }
+        for _ in 0..<500 where !returned.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        source.releaseStop()
+        #expect(finalized)
+        #expect(returned.withLock { $0 })
+        #expect(writer.endPosition == .some(3 * Int64(samplesPerBuffer)))
+        #expect(reported.ended.first?.file.state == .finalized)
     }
 
     @Test func samplesTheWriterNeverTookAreNotCountedAndToldAsLost() async throws {

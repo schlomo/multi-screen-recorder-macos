@@ -1595,6 +1595,12 @@ moment (an uncalibrated camera stopped at once left its last tick the frame befo
 `camera` scenario on 0f01376). Measured
 on the owner's Mac, 2026-12-02: all files start at 3.0 s, the audio ends at
 35.108 s and the video at 35.133 s (a video file ends at the first tick boundary at or after the stop moment: 35.133 s is the end of the last tick before it).
+Stop's order for every audio source: the capture runs on as above, then stops taking buffers and finishes and
+finalizes its file, and only then stops its source, for at most `RecorderValues.audioSourceStopBound` (2 s, *data*): a
+source whose teardown hangs (ScreenCaptureKit's stop took 15 s inside replayd in a VM) cannot hold back a file's
+finalization, and a stop past the bound is told in a detail line (`did not stop within`, see the
+[troubleshooting log](../troubleshooting.md#an-audio-sources-stop-hangs-at-stop)) and goes on. The sources deliver no
+buffer during their stop (both sources drop their delivery callback first), so nothing is lost by this order.
 A file still being written at Stop whose audio ends before the stop
 moment is padded with silence up to it, so it ends there too, in chunks
 of at most 1 s (`RecorderValues.stopPaddingChunk`, *data*), when its audio
