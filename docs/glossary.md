@@ -232,7 +232,7 @@ recording resolution's box, limited to 1920×1080 unless `limitCameras` is off: 
 fps, of any aspect ratio, the one that records the largest size, and of
 those the smallest; for a camera another app uses, the format it runs
 in; for a camera that offers its size in both orientations and delivers its
-picture boxed in the other one, that other orientation (D76). Another app changing that to another frame size starts a new one. Its tick waits up to 0.5 s for a frame captured before it. A camera
+picture boxed in the other one, that other orientation (D76). Another app changing that to another frame size starts a new one. Its tick waits up to the decision delay, 0.5 s after its middle, for a frame captured after its middle. A camera
 that disappears, is suspended, delivers no frames for 10 s, or whose
 stream or writer fails ends its camera file; a new one begins when it is back;
 a stall does not end it (D74).
@@ -358,7 +358,7 @@ A frame that arrived after its tick was decided and was shown on a later
 tick, counted in a detail line at the camera file's end (D74). Not the
 same as a frame repeated for lateness (`framesRepeatedForLateness`): a
 tick written late because the writer was not ready, with the frame of
-its own time (D11).
+its own middle (D11).
 
 ## Timecode
 
@@ -615,6 +615,16 @@ with no problem; they join when the lid opens, as a plugged-in device
 would. The lid closing or opening during a recording is the event
 `lid closed` or `lid opened`, informational: not a problem and not a
 failure.
+
+## Halfway delay
+
+A camera's flash's time, where its brightness crossed halfway up
+between a frame and the one before (`halfwayCrossing`), less the time
+the earliest screen file shows the same flash, on the frames' capture
+times; a calibration run's camera value is the median of these plus
+half the camera's frame interval (see picture delay). The VM's truth for
+the test camera is a halfway delay too, judged against the saved value
+less half a feed frame.
 
 ## Picture delay
 

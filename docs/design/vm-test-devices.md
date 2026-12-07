@@ -176,7 +176,9 @@ played clicks**: each click in the test microphone's file, the file
 placed by `recording.json`'s `started` plus its `start` (not its
 timecode, which rounds the start to a frame: −12.0 to +14.3 ms seen),
 must lie within half a frame and 1 ms either way of when the flash
-helper played it, at least `lineUpLeast` of them (`PlayedClicks`): the
+helper played it (every second from its tone's start, until the helper
+is stopped after the recording, so a click after its last flash counts
+too), at least `lineUpLeast` of them (`PlayedClicks`): the
 saved audio input delay takes the relay delay and the tap offset out.
 **Lip sync** is reported, not judged (the owner's ruling, 2026-12-06):
 the test camera's flashes less the test microphone's clicks (the
@@ -307,6 +309,7 @@ into scratch builds of the recorder, one at a time, and run with seed 11
 | e: camera frames 2 ticks late | red | red (on the ticks) | bound 1 alone, on the ticks; not re-run since capture times, where only the per-flash placement check of the recording after `calibration` can catch it, so `calibration-fuzz` no longer would |
 | f: system audio delay's sign flipped | red | — | the click line-up (not re-run since capture times: with the system audio delay near 0, a flipped sign may stay within the line-up's 17.7 ms) |
 | g: audio input delay applied twice | red | — | the played clicks, unit-tested (lip sync until 2026-12-06, reported since; not re-run) |
+| h: a camera's half frame left out of its saved picture delay, or added twice | green | green | not in the VM: the saved value is judged within one frame of the truth plus half a feed frame and the per-flash placement uses the saved value on both sides, so either passes; only `CenteredLipSyncTests` (synthetic, each seen red) catches it. In the VM on ea058f0, 7 of 8 saved values were the truth plus 16.7 ms within 0.1 ms; the eighth, `calibration-fuzz`'s lit scene, a frame above that, still right within one frame. A tolerance under half a frame would catch h (open, the owner's) |
 
 ## How to run it
 

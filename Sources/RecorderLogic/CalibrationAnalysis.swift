@@ -122,17 +122,13 @@ public enum CalibrationAnalysis {
         public var crossedHalfway: Double?
     }
 
-    /// A camera's own frame interval, as it delivered its frames: the median of the positive gaps between its distinct
-    /// capture times (a frame of the recording without gaps to take it from).
-    public static func frameInterval(times: [Double]) -> Double {
-        let gaps = zip(times, times.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.sorted()
-        return gaps.isEmpty ? frameDuration : gaps[gaps.count / 2]
-    }
-
     /// Frames further apart than this are not interpolated between: a longer gap is frames the camera dropped. It is
-    /// 1.5 times the camera's own frame interval (`frameInterval(times:)`), so a slower camera is interpolated as a faster one.
+    /// 1.5 times the larger of a frame of the recording and the median of the positive gaps between the camera's
+    /// distinct capture times: a slower camera is interpolated at its own rate, and a faster one, whose file keeps only
+    /// its frames on the ticks, one or two of its frames apart, across those gaps.
     public static func halfwayGapAtMost(times: [Double]) -> Double {
-        1.5 * frameInterval(times: times)
+        let gaps = zip(times, times.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.sorted()
+        return 1.5 * max(frameDuration, gaps.isEmpty ? frameDuration : gaps[gaps.count / 2])
     }
 
     /// When the brightness crossed `level` going up to frame `at`: between the frame before and it, in proportion to the

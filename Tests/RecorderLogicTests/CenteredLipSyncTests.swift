@@ -66,7 +66,7 @@ extension Simulations {
             }
         }
 
-        @Test(arguments: [30.0, 25, 60, 15])
+        @Test(arguments: [30.0, 25, 60, 15, 50])
         func aCalibratedCamerasFlashLandsOnItsSoundOnAverage(framesPerSecond: Double) {
             let format = CameraFormat(size: FrameSize(width: 1280, height: 720), maxFramesPerSecond: framesPerSecond)
             let interval = 1 / framesPerSecond
@@ -84,8 +84,15 @@ extension Simulations {
             }
             let mean = all.reduce(0, +) / Double(all.count)
             #expect(abs(mean) <= 0.001, "mean \(mean * 1000) ms at \(framesPerSecond) fps")
-            let bound = (interval + tick) / 2 + 0.001
+            // A camera faster than the ticks at a rate not a multiple of theirs, its file keeping its frames one or two
+            // apart, lands within a tick either way.
+            let irregular = interval < tick && framesPerSecond.truncatingRemainder(dividingBy: Double(grid.framesPerSecond)) != 0
+            let bound = (irregular ? 2 * tick : interval + tick) / 2 + 0.001
             #expect(all.allSatisfy { abs($0) <= bound }, "from \(all.min()! * 1000) to \(all.max()! * 1000) ms, bound \(bound * 1000) ms")
+            if framesPerSecond == 30 {
+                let withinHalf = Double(all.filter { abs($0) <= interval / 2 + 0.001 }.count) / Double(all.count)
+                #expect(withinHalf >= 0.7, "about 3 in 4 within half a frame: \(withinHalf)")
+            }
         }
     }
 }

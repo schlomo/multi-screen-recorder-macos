@@ -382,19 +382,21 @@ import Testing
     /// every click must have a played one within half a second, and at least `lineUpLeast` be found.
     @Test func eachLoopbackClickIsJudgedAgainstWhenItPlayed() {
         let half = EndToEndValues.microphoneCalibrationTolerance
-        let played = (0..<10).map { 100.5 + Double($0) }
-        #expect(PlayedClicks.failure(heard: [101.5 - half + 1e-9, 102.5 + half - 1e-9, 103.5, 104.501], played: played) == nil, "both edges pass")
-        #expect(PlayedClicks.failure(heard: [101.5, 102.5 + half + 0.0005, 103.5], played: played)
+        let toneStart = 100.5
+        #expect(PlayedClicks.failure(heard: [101.5 - half + 1e-9, 102.5 + half - 1e-9, 103.5, 104.501], toneStart: toneStart) == nil, "both edges pass")
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5 + half + 0.0005, 103.5], toneStart: toneStart)
             == String(format: "click 2 of 3 lies %+.1f ms from when it played, outside half a frame either way", (half + 0.0005) * 1000))
-        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5 - half - 0.0005], played: played)
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5 - half - 0.0005], toneStart: toneStart)
             == String(format: "click 3 of 3 lies %+.1f ms from when it played, outside half a frame either way", -(half + 0.0005) * 1000))
         // Fault c (an audio input delay a frame too long) and g (applied twice, a relay delay of 0.25 s and more) stay red.
-        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5].map { $0 - 1.0 / 30 }, played: played) != nil)
-        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5].map { $0 - 0.271 }, played: played) != nil)
-        #expect(PlayedClicks.failure(heard: [101.5, 102.5], played: played)
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5].map { $0 - 1.0 / 30 }, toneStart: toneStart) != nil)
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5].map { $0 - 0.271 }, toneStart: toneStart) != nil)
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5], toneStart: toneStart)
             == "2 of 2 clicks lie within half a second of a played one, fewer than \(EndToEndValues.lineUpLeast)")
-        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5, 200], played: played)
-            == "3 of 4 clicks lie within half a second of a played one")
+        #expect(PlayedClicks.failure(heard: [99.0, 101.5, 102.5, 103.5], toneStart: toneStart)
+            == "3 of 4 clicks lie within half a second of a played one", "a click before the tone started")
+        // The tone clicks every second until the helper is stopped after the recording, past its last flash.
+        #expect(PlayedClicks.failure(heard: [101.5, 102.5, 103.5, 120.5, 121.5], toneStart: toneStart) == nil)
     }
 
     /// The physical offset, reported beside the recording's: each flash as the test camera's input first saw it (the

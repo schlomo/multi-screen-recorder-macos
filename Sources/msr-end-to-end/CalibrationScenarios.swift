@@ -514,15 +514,15 @@ extension Driver {
             if let why = playedClicksSkip {
                 playedClicks.skip(why)
                 details.append("\(what): the rig's: \(why), not judged")
-            } else if let started, let played = playedClickTimes(helper) {
+            } else if let started, let toneStart = helper.toneStart.map(timeOfDay(hostTime:)) {
                 // Placed by `started` and its `start`, not the timecode, which rounds the start to a frame.
                 let heard = try track(loopback, startsAt: started + loopback.start).map(clickStarts) ?? []
-                let offsets = SignalAnalysis.clickOffsets(heard, played).map { -$0 * 1000 }
+                let offsets = heard.map { ($0 - toneStart - ($0 - toneStart).rounded()) * 1000 }
                 details.append("\(what), ms: " + offsets.map { String(format: "%+.1f", $0) }.joined(separator: ", "))
                 playedClicks.judge()
-                if let failure = PlayedClicks.failure(heard: heard, played: played) { failures.append("\(what): \(failure)") }
+                if let failure = PlayedClicks.failure(heard: heard, toneStart: toneStart) { failures.append("\(what): \(failure)") }
             } else {
-                failures.append("\(what): no readable started in recording.json, or the flash helper told no tone start or no flash's time (flash.out)")
+                failures.append("\(what): no readable started in recording.json, or the flash helper told no tone start (flash.out)")
             }
         }
         reportLipSync(helper: helper, cameraFlashes: cameraFlashes, loopbackClicks: loopbackClicks, screenFlashes: screenFlashes, feed: feed)
@@ -571,11 +571,11 @@ extension Driver {
         return now.addingTimeInterval(hostTime - host).timeIntervalSince(Calendar.current.startOfDay(for: now))
     }
 
-    /// When the flash helper played each click of its tone, as times of day: every second from its tone's start to
-    /// its last flash; nil when it told neither.
+    /// When the flash helper played each click of its tone up to its last flash, as times of day: every second from
+    /// its tone's start, the last flash's own click included; nil when it told neither.
     func playedClickTimes(_ helper: FlashHelperOutput) -> [Double]? {
         guard let toneStart = helper.toneStart, let last = helper.flashes.max() else { return nil }
-        return (0..<Int((last - toneStart).rounded(.up))).map { timeOfDay(hostTime: toneStart + Double($0)) }
+        return (0...Int((last - toneStart).rounded())).map { timeOfDay(hostTime: toneStart + Double($0)) }
     }
 
     /// Lip sync of `lineUpFailures`, reported, not judged: the recording's offset, the physical one and their
