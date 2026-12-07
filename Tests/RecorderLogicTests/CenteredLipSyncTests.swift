@@ -36,11 +36,21 @@ extension Simulations {
             }
         }
 
+        /// `count` flashes, `2 * apart` seconds apart after `phase`, the n-th moved on by (n + 0.5) / `count` of
+        /// `interval`, so together they fall at every phase of a frame.
+        private func flashTimes(count: Int, apart: Double, phase: Double, across interval: Double) -> [Double] {
+            (0..<count).map { (index: Int) -> Double in
+                let start: Double = phase + Double(1 + 2 * index) * apart
+                let step: Double = (Double(index) + 0.5) / Double(count) * interval
+                return start + step
+            }
+        }
+
         /// The saved picture delay of a camera whose picture comes `delay` after the light, calibrated against flashes
         /// at every phase of its frames as the file shows them.
         private func calibratedDelay(delay: Double, format: CameraFormat, interval: Double, phase: Double) -> Double? {
             let shownInterval = max(interval, 1 / Double(grid.framesPerSecond))
-            let flashes = (0..<flashCount).map { phase + Double(1 + 2 * $0) * 0.8 + (Double($0) + 0.5) / Double(flashCount) * shownInterval }
+            let flashes = flashTimes(count: flashCount, apart: 0.8, phase: phase, across: shownInterval)
             let exposures = (0..<Int((flashes.last! + 2) / interval)).map { phase + Double($0) * interval }
             let written = ticks(showing: exposures.map { $0 + delay }, until: flashes.last! + 2)
             let times = written.map { exposures[$0.frame] + delay }
@@ -57,7 +67,7 @@ extension Simulations {
         /// frames earlier by the saved picture delay.
         private func landings(delay: Double, saved: Double, interval: Double, phase: Double) -> [Double] {
             let steps = 37
-            let flashes = (0..<steps).map { phase + Double(1 + 2 * $0) * 0.9 + (Double($0) + 0.5) / Double(steps) * interval }
+            let flashes = flashTimes(count: steps, apart: 0.9, phase: phase, across: interval)
             let exposures = (0..<Int((flashes.last! + 2) / interval)).map { phase + Double($0) * interval }
             let written = ticks(showing: exposures.map { $0 + delay - saved }, until: flashes.last! + 2)
             return flashes.map { flash in
