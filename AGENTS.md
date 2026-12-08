@@ -24,7 +24,8 @@ Keep this current when any of it changes.
 - **Pipeline:** GitHub Actions, `.github/workflows/ci.yml`, wiring the
   scripts in `scripts/` on macOS runners; a push without the skip-ci
   marker publishes the PR's snapshot release, a push to `main` that
-  changes more than Markdown and `homepage/` a release; forks and
+  changes more than Markdown and `homepage/` a release (by hand,
+  `gh workflow run CI --ref main`, when GitHub dropped the run); forks and
   Dependabot are never signed or published; only the repository owner
   registers pipelines and edits branch policies. Detail:
   [docs/working-on-this-mac.md](docs/working-on-this-mac.md),

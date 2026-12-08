@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "homepage/**"]
+  # Releases main by hand when GitHub dropped a push run; on any other branch
+  # scripts/version stops the build.
+  workflow_dispatch:
 
 permissions: {}
 
@@ -18,14 +21,14 @@ jobs:
   # app, and hands the ad hoc signed app on as an archive. Forks and
   # Dependabot run this job only. The time limit ends a hanging test.
   test-and-build:
-    if: github.event_name == 'push' || github.event.action != 'closed'
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
       contents: read
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
-      RELEASE_BUILD: ${{ github.event_name == 'push' && 'true' || '' }}
+      RELEASE_BUILD: ${{ github.event_name != 'pull_request' && 'true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,7 +115,7 @@ jobs:
     # anything that came out of the artifact; its scripts come from its own
     # checkout.
     needs: test-and-build
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     permissions:
       contents: write

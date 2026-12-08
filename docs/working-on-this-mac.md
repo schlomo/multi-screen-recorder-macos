@@ -26,7 +26,8 @@ every agent stay in `AGENTS.md`.
   PR without the skip-ci marker the PR's snapshot release (a pre-release tagged `pr-<n>`), for a
   push to `main` that changes more than Markdown files and the homepage
   (`homepage/`) a release `v0.<DATE>.<N>`, so a homepage-only push makes
-  no release; a closed PR's snapshot release is removed (a head commit
+  no release (a push whose run GitHub dropped is released by hand with
+  `gh workflow run CI --ref main`, D96); a closed PR's snapshot release is removed (a head commit
   with the skip-ci marker first needs an unmarked empty commit, see
   "Work branches"). PRs from
   forks and Dependabot are tested, built, smoke-tested and end-to-end

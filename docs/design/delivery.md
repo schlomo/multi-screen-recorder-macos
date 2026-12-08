@@ -65,6 +65,7 @@ compiled code (D29); the end-to-end tests are not in it (D67):
 | Every push to a PR without the skip-ci marker | `test-and-build`, then `snapshot-release` |
 | A PR is closed (not skipped only if its head commit carries no skip-ci marker, see [Work branches](../principles/ai-working-process.md#work-branches)) | `remove-snapshot-release` |
 | A push to `main` that changes more than Markdown files and the homepage (`homepage/`) | `test-and-build`, then `release` |
+| The owner starts CI by hand on `main` (`gh workflow run CI --ref main`), when GitHub dropped a push's run (D96) | `test-and-build`, then `release` |
 | A PR from a fork or from Dependabot | `test-and-build`: tested, built and smoke-tested, never signed or published |
 
 Three things cross from `test-and-build` into a signing job, and the

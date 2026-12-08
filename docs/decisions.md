@@ -4041,3 +4041,19 @@ architect's reading.
 - **PR #37 ready with one VM finding open (2026-12-07, Europe/Berlin, the owner: "Ready"):**
   - On the final code, `calibration-fuzz` twice saved the VM's test microphone 43 ms short in its "noise" run (seeds 846722053 and 960154495): the first tone landed right, every later one 43 ms (about 2048 samples, one buffer) earlier, while the audio relay's stamps slipped 28 and 40.5 ms in that run and its per-sound delays stayed alike. The same seed re-run passed. Hypothesis 22 of vm-test-devices.md puts such values on the rig; the ruling of 2026-12-06 makes a wrong value after a slip that moved no sound a finding.
   - The owner marked the PR ready with it open; backlog item 64 decides rig or recorder. The audio input path is unchanged by PR #37 [ASSUMED: so the step is older than it].
+
+## D96: CI can be started by hand to release `main` (2026-12-08)
+
+- **Context:** GitHub Actions dropped the push run of PR #37's merge
+  (`6a33015`, 2026-12-07 19:24:59 UTC) and its closed-PR run, at the
+  start of an Actions incident (19:29 to 20:09 UTC,
+  https://stspg.io/cnznxb68y8n8). With only push and pull request
+  triggers, the merge could not be released without another code
+  change.
+- **Decision (the owner, 2026-12-08):** CI also runs on
+  `workflow_dispatch`; a run started by hand builds and publishes a
+  release like a push to `main`. Started on any other branch, the build
+  stops (`scripts/version` requires `HEAD` to be `origin/main` for a
+  release), so nothing is signed. Only people with write access can
+  start it, today the owner. Committed directly on `main` at the
+  owner's instruction.
