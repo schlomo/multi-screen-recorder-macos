@@ -2,30 +2,16 @@
 
 ## Next session starts here
 
-**PR #37 (item 22, branch `camera-calibration`), state on 2026-12-07
-(Europe/Berlin), evening: converging to ready, the owner wants it
-shipped for a talk on 2026-12-08.** Read
-[docs/design/calibration.md](docs/design/calibration.md),
-[docs/design/recorder.md](docs/design/recorder.md) ("Constant 30 fps",
-"Placement") and [docs/design/vm-test-devices.md](docs/design/vm-test-devices.md)
-first. Built: centered lip sync, the VM rig judging each file against
-its own records, played clicks, every camera running on at Stop, the
-audio files finalized at Stop before the source's bounded teardown,
-every median of an even group the true median (b82340b), and the
-calibration recommending a white sheet of paper up front for a camera
-that can't see a screen (6c0e272, the owner's wording). Verified on
-real devices by four clap tests on 2026-12-07 (the decisions log and
-calibration.md, "Verified"): every camera within a frame of the
-microphones except a laptop-only built-in camera calibrated without a
-sheet. VM: all 15 scenarios on 6c0e272. Next, in order: the delta
-review of 6c0e272..b82340b; two VM runs green in a row on the head;
-the one unmarked commit for CI; the PR description from the draft
-(session scratch); ready; with the owner's go-ahead, the install,
-a recalibration with every device, and `update-homepage-screenshots
---this-mac`. Parked in a local stash, not to build: averaging a
-camera's agreeing flashes (reversed). Still open, designs approved but
-not built: sources still settling get more flashes and tones. Also
-open: tart (item 58), items 61 to 63.
+**PR #37 (item 22) is merged and released (2026-12-08, Europe/Berlin):**
+release v0.20261208.131, installed on the owner's Mac. The merge's own
+CI run was dropped by a GitHub Actions incident; CI can now be started
+by hand on `main` (D96). Next, with the owner's go-ahead, after the
+owner's talk on 2026-12-08: a recalibration with every device, then
+`update-homepage-screenshots --this-mac` (item 63). Parked in a local
+stash, not to build: averaging a camera's agreeing flashes (reversed).
+Still open, designs approved but not built: sources still settling get
+more flashes and tones. Queued first: item 64 (the VM microphone's
+2048-sample step); also tart (item 58), items 61 to 63.
 
 Simplification first (the owner, 2026-11-26: "it feels like we added a
 lot of complexity to cover edge cases and I'm afraid that we are
@@ -82,22 +68,6 @@ Still open from D34: what AGC does and whether it is on in auto mode;
 2026-11-15).
 
 ## In flight
-
-- **Item 22, A/V sync by measured delays** (D94, revived by the owner
-  2026-12-02, branch `camera-calibration`): a calibration run measures
-  each camera's picture delay against the screen files' flashes (16
-  to 65 ms after the aimed times on the owner's screens), each
-  microphone's audio input delay against the calibration tones' aimed
-  times, and the system audio's delay against the screen files'
-  flashes; a calibrated camera's frames and a calibrated
-  input's or the system audio's sound are shifted in their files, the
-  guide track's zero stays the earliest input (D80), every file starts
-  at the common start and ends at the stop moment, and start cues
-  confirm each recorded screen (D94, amended 2026-12-03). A laptop's
-  own camera is calibrated by the screen's reflection. What is left on
-  the PR: see "Next session starts here". The end-to-end tests with a
-  camera are built (the VM test devices: a camera extension and an
-  audio relay in the tart VM).
 
 - **The lid close sleeps the Mac** (the owner, 2026-11-27): closing
   the lid with external screens now sleeps it briefly and locks it,
@@ -874,6 +844,17 @@ Still open from D34: what AGC does and whether it is on in auto mode;
   the README (D46). Revisit when people struggle with it.
 
 ## Done (recent)
+
+- 2026-12-08: PR #37 merged by the owner (2026-12-07), release
+  0.20261208.131: item 22, lip-synced cameras (D94): `msr calibrate`
+  measures each camera's picture delay, each microphone's and the
+  system audio's delay; every file starts at the common start and ends
+  at Stop; start cues confirm each recorded screen; the VM test devices
+  (a camera extension, an audio relay). Four clap tests on real devices
+  2026-12-07: every camera within a frame of the microphones. The
+  merge's CI run was dropped by a GitHub Actions incident; CI gained a
+  manual trigger to release `main` (D96), the release came from its
+  push.
 
 - 2026-11-27: PR #35 merged by the owner: the CI test time cut
   (`scripts/test` on CI 5 min 16 s, was 11 min 26 s, no case dropped),

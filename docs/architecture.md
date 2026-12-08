@@ -233,7 +233,8 @@ keys (D19).
 v0 arrives as two PRs, the skeleton and pipeline before the recorder
 (D18). GitHub, trunk `main`, squash merges (D3). Every PR builds an
 installable snapshot release, every merge to `main` publishes a GitHub
-release, versions count from the git history and stay 0.x until v1
+release (started by hand on `main` when GitHub dropped the run,
+D96), versions count from the git history and stay 0.x until v1
 (D4); a snapshot release is a pre-release per PR, a release is
 `v0.<YYYYMMDD>.<commits on main>`, the date of its commit in UTC (D23,
 D42). Building and signing run in separate
